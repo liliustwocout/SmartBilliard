@@ -6,6 +6,7 @@ import { dateTime } from '../../format';
 import { BOOKING_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { MascotHints } from '../../ui/MascotHints';
 
 function greeting(): string {
   const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -43,6 +44,7 @@ export function HomePage() {
 
   return (
     <>
+      <MascotHints />
       <section className="member-card" aria-label="Thẻ thành viên">
         <div className="member-top">
           <div>

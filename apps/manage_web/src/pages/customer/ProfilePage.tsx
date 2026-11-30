@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from '../../api';
 import type { GameState } from '../../api';
 import { useAuth } from '../../auth';
+import { useMascotMuted } from '../../mascotPrefs';
 import { useLoad } from '../../useLoad';
 import { Button, Card, Field, useToast } from '../../ui/components';
 import { ThemeToggle } from '../../ui/ThemeToggle';
@@ -10,6 +11,7 @@ import { initials } from './CustomerShell';
 
 export function ProfilePage() {
   const { state, logout, changePassword } = useAuth();
+  const [muted, setMuted] = useMascotMuted();
   const toast = useToast();
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
@@ -76,7 +78,18 @@ export function ProfilePage() {
         </div>
       </Card>
 
-      <Card><div className="row" style={{ justifyContent: 'space-between' }}><span>Giao diện sáng/tối</span><ThemeToggle /></div></Card>
+      <Card>
+        <div className="stack">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span>Giao diện sáng/tối</span>
+            <ThemeToggle />
+          </div>
+          <label className="row" style={{ justifyContent: 'space-between', cursor: 'pointer' }}>
+            <span>Hiện Tròn Vo</span>
+            <input type="checkbox" checked={!muted} onChange={e => setMuted(!e.target.checked)} />
+          </label>
+        </div>
+      </Card>
       <Button variant="danger" size="lg" block onClick={() => void leave()}>Đăng xuất</Button>
     </>
   );

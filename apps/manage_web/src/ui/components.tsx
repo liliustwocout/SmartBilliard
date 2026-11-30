@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { useMascotMuted } from '../mascotPrefs';
 import { FeltTable } from './FeltTable';
 import type { FeltState } from './FeltTable';
+import { Mascot } from './Mascot';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
@@ -58,9 +60,10 @@ export function Skeleton({ width = '100%', height = 16 }: { width?: number | str
 }
 
 export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  const [muted] = useMascotMuted();
   return (
     <div className="empty">
-      <div className="empty-art"><FeltTable title="" /></div>
+      <div className="empty-art">{muted ? <FeltTable title="" /> : <Mascot mood="guide" />}</div>
       <h2>{title}</h2>
       <p>{description}</p>
       {action}
@@ -69,8 +72,10 @@ export function EmptyState({ title, description, action }: { title: string; desc
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const [muted] = useMascotMuted();
   return (
     <div className="empty" role="alert">
+      {!muted && <Mascot mood="warn" size="head" />}
       <h2>Có lỗi xảy ra</h2>
       <p>{message}</p>
       {onRetry && <Button onClick={onRetry}>Thử lại</Button>}
@@ -90,7 +95,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }:
   );
 }
 
-export interface Column<Row> { key: string; header: string; render: (row: Row) => ReactNode; align?: 'left' | 'right' }
+export interface Column<Row> { key: string; header: ReactNode; render: (row: Row) => ReactNode; align?: 'left' | 'right' }
 
 export function DataTable<Row>({ columns, rows, rowKey, empty }:
   { columns: Array<Column<Row>>; rows: Row[]; rowKey: (row: Row) => string; empty: ReactNode }) {
@@ -100,7 +105,9 @@ export function DataTable<Row>({ columns, rows, rowKey, empty }:
       <table className="data-table">
         <thead><tr>{columns.map(c => <th key={c.key} scope="col" className={c.align === 'right' ? 'right' : undefined}>{c.header}</th>)}</tr></thead>
         <tbody>{rows.map(row => (
-          <tr key={rowKey(row)}>{columns.map(c => <td key={c.key} className={c.align === 'right' ? 'right' : undefined}>{c.render(row)}</td>)}</tr>
+          <tr key={rowKey(row)}>{columns.map(c => (
+            <td key={c.key} data-label={typeof c.header === 'string' ? c.header : ''} className={c.align === 'right' ? 'right' : undefined}>{c.render(row)}</td>
+          ))}</tr>
         ))}</tbody>
       </table>
     </div>
@@ -125,13 +132,21 @@ export function Modal({ open, title, onClose, children, actions }:
 }
 
 /** Hành động không hoàn tác phải qua hộp thoại này; nút xác nhận nêu rõ hành động. */
-export function ConfirmDialog({ open, title, description, confirmLabel, danger, onConfirm, onCancel }:
-  { open: boolean; title: string; description: string; confirmLabel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel = 'Huỷ', danger, onConfirm, onCancel }:
+  { open: boolean; title: string; description: string; confirmLabel: string; cancelLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const [muted] = useMascotMuted();
   return (
     <Modal open={open} title={title} onClose={onCancel}
-      actions={<><Button variant="ghost" onClick={onCancel}>Huỷ</Button>
+      actions={<><Button variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
         <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button></>}>
-      <p className="muted">{description}</p>
+      {danger && !muted ? (
+        <div className="tronvo-confirm">
+          <Mascot mood="warn" size="head" />
+          <p className="muted">{description}</p>
+        </div>
+      ) : (
+        <p className="muted">{description}</p>
+      )}
     </Modal>
   );
 }

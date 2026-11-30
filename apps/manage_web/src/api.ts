@@ -124,3 +124,8 @@ export interface RevenueReport {
   top_items: Array<{ name: string; quantity: number; amount: number }>;
   sessions_by_start_hour: number[];
 }
+
+export type HintSeverity = 'warn' | 'remind' | 'info';
+export type MascotMood = 'wave' | 'happy' | 'remind' | 'guide' | 'warn' | 'plead';
+export interface Hint { id: string; kind: string; severity: HintSeverity; mood: MascotMood; message: string; action: { label: string; href: string } | null }
+export interface HintsResponse { server_time: string; hints: Hint[] }

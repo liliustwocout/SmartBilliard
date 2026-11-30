@@ -8,6 +8,7 @@ import { useNow } from '../../useNow';
 import { Button, Card, EmptyState, ErrorState, Field, Modal, SelectField, Skeleton, TableCard, useToast } from '../../ui/components';
 import { Combobox } from '../../ui/Combobox';
 import { InvoiceDialog } from '../../ui/InvoiceDialog';
+import { MascotHints } from '../../ui/MascotHints';
 
 const POLL_MS = 5000;
 
@@ -98,35 +99,51 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
   });
 
   return (
-    <Modal open={table !== null} title={mode === 'pay' ? `Chi tiết ${table?.name ?? ''}` :`Huỷ phiên ${table?.name ?? ''}`} onClose={onClose}
-      actions={<>
-        {isOwner && mode === 'pay' && <Button variant="ghost" onClick={() => setMode('void')}>Huỷ phiên…</Button>}
-        {mode === 'void' && <Button variant="ghost" onClick={() => setMode('pay')}>Quay lại</Button>}
-        <Button onClick={onClose}>Đóng</Button>
-        <Button variant={mode === 'pay' ? 'primary' : 'danger'} loading={busy} disabled={!quote || (mode === 'void' && reason.trim().length < 3)} onClick={() => void confirm()}>
-          {mode === 'pay' ? 'Xác nhận đã thu tiền' : 'Huỷ phiên'}
-        </Button>
-      </>}>
+    <Modal open={table !== null} title={mode === 'pay' ? `Chi tiết ${table?.name ?? ''}` : `Huỷ phiên ${table?.name ?? ''}`} onClose={onClose}
+      actions={mode === 'pay' ? (
+        <>
+          <Button variant="ghost" onClick={onClose}>Đóng</Button>
+          <Button variant="primary" loading={busy} disabled={!quote} onClick={() => void confirm()}>
+            {quote ? `Đã thu ${money(quote.amount_due)}` : 'Xác nhận đã thu tiền'}
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button variant="ghost" onClick={() => setMode('pay')}>Quay lại</Button>
+          <Button variant="danger" loading={busy} disabled={!quote || reason.trim().length < 3} onClick={() => void confirm()}>
+            Huỷ phiên
+          </Button>
+        </>
+      )}>
       {!quote && !error && <Skeleton height={72} />}
       {quote && mode === 'pay' && (
         <>
-          <div className="row" style={{ alignItems: 'flex-end' }}>
-            {isOwner ? (
-              <>
-                <div style={{ width: 140 }}><Field label="Giờ bắt đầu" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} /></div>
-                <Button disabled={busy || !startTime || startTime === localHm(quote.started_at)} onClick={() => void saveStart()}>Lưu giờ</Button>
-                <span className="muted">Dùng khi quên mở bàn đúng lúc (tối đa lùi 24 giờ).</span>
-              </>
-            ) : <span className="muted">Bắt đầu lúc <strong className="num">{localHm(quote.started_at)}</strong> · chỉ chủ quán chỉnh được giờ.</span>}
-          </div>
-          <dl className="credentials">
-            <dt>Đã chơi</dt><dd className="num">{duration(quote.elapsed_seconds)}</dd>
+          <section className="checkout-hero" aria-label="Cần thu">
+            <span className="checkout-label">Cần thu</span>
+            <strong className="num checkout-due" data-testid="quote-amount">{money(quote.amount_due)}</strong>
+            <p className="checkout-meta">
+              <span>{table?.name ?? quote.table_name}</span>
+              <span aria-hidden="true">·</span>
+              <span className="num">{duration(quote.elapsed_seconds)}</span>
+            </p>
+            {(quote.deposit_applied > 0 || quote.voucher_discount > 0) && (
+              <div className="checkout-deductions">
+                {quote.deposit_applied > 0 && (
+                  <span data-testid="deposit-applied">Đã cọc (mô phỏng) − {money(quote.deposit_applied)}</span>
+                )}
+                {quote.voucher_discount > 0 && (
+                  <span data-testid="voucher-discount">Voucher − {money(quote.voucher_discount)}</span>
+                )}
+              </div>
+            )}
+          </section>
+
+          <dl className="credentials checkout-breakdown">
             <dt>Tiền giờ</dt><dd className="num">{quote.billable_minutes} phút × {money(quote.rate_snapshot)}/giờ = {money(quote.table_amount)}</dd>
             <dt>Dịch vụ</dt><dd className="num" data-testid="items-amount">{money(quote.items_amount)}</dd>
-            {quote.voucher_discount > 0 && <><dt>Voucher</dt><dd className="num" data-testid="voucher-discount">− {money(quote.voucher_discount)}</dd></>}
+            {quote.voucher_discount > 0 && <><dt>Voucher</dt><dd className="num">− {money(quote.voucher_discount)}</dd></>}
             <dt>Tổng hoá đơn</dt><dd className="num" data-testid="quote-total">{money(quote.amount_vnd)}</dd>
-            {quote.deposit_applied > 0 && <><dt>Đã cọc (mô phỏng)</dt><dd className="num" data-testid="deposit-applied">− {money(quote.deposit_applied)}</dd></>}
-            <dt>Cần thu</dt><dd className="num" data-testid="quote-amount" style={{ fontSize: 'var(--text-2xl)' }}>{money(quote.amount_due)}</dd>
+            {quote.deposit_applied > 0 && <><dt>Đã cọc (mô phỏng)</dt><dd className="num">− {money(quote.deposit_applied)}</dd></>}
           </dl>
 
           <div className="stack" style={{ gap: 'var(--space-2)' }}>
@@ -167,11 +184,39 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
 
           <fieldset className="method">
             <legend>Hình thức thanh toán</legend>
-            {([['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản']] as const).map(([value, label]) => (
-              <label key={value}><input type="radio" name="method" checked={method === value} onChange={() => setMethod(value)} /> {label}</label>
-            ))}
+            <div className="segmented">
+              {([['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản']] as const).map(([value, label]) => (
+                <label key={value} data-selected={method === value || undefined}>
+                  <input type="radio" name="method" className="sr-only" checked={method === value} onChange={() => setMethod(value)} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
           </fieldset>
           <p className="muted">Số tiền chốt tại thời điểm bạn xác nhận (tiền giờ có thể tăng thêm vài giây).</p>
+
+          {isOwner ? (
+            <details className="disclosure">
+              <summary>Sửa giờ bắt đầu</summary>
+              <div className="disclosure-body">
+                <div className="row" style={{ alignItems: 'flex-end' }}>
+                  <div style={{ width: 140 }}><Field label="Giờ bắt đầu" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} /></div>
+                  <Button disabled={busy || !startTime || startTime === localHm(quote.started_at)} onClick={() => void saveStart()}>Lưu giờ</Button>
+                </div>
+                <p className="muted">Dùng khi quên mở bàn đúng lúc (tối đa lùi 24 giờ).</p>
+              </div>
+            </details>
+          ) : (
+            <p className="muted">Bắt đầu lúc <strong className="num">{localHm(quote.started_at)}</strong> · chỉ chủ quán chỉnh được giờ.</p>
+          )}
+
+          {isOwner && (
+            <div className="checkout-danger-zone">
+              <button type="button" className="danger-link" onClick={() => setMode('void')}>
+                Huỷ phiên mở nhầm…
+              </button>
+            </div>
+          )}
         </>
       )}
       {mode === 'void' && (
@@ -219,6 +264,7 @@ export function ShopDashboardPage() {
 
   return (
     <>
+      <MascotHints />
       <div className="page-head">
         <h1>Tổng quan bàn</h1>
         <Card flat className="revenue">

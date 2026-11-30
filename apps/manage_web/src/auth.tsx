@@ -15,6 +15,10 @@ interface AuthApi {
 
 const AuthContext = createContext<AuthApi | null>(null);
 
+export function useOptionalAuth(): AuthApi | null {
+  return useContext(AuthContext);
+}
+
 export function useAuth(): AuthApi {
   const value = useContext(AuthContext);
   if (!value) throw new Error('useAuth cần nằm trong AuthProvider');

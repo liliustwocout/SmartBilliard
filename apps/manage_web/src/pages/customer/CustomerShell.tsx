@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAuth } from '../../auth';
+import { MascotDock } from '../../ui/MascotDock';
 
 export type CustomerPage = 'home' | 'book' | 'spin' | 'wallet' | 'profile';
 
@@ -46,6 +47,7 @@ export function CustomerShell({ page, back, children }: { page: CustomerPage; ba
           </a>
         ))}
       </nav>
+      <MascotDock bottomOffset={160} />
     </div>
   );
 }

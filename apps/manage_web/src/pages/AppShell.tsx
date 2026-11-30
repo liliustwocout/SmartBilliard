@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '../auth';
 import type { Role } from '../api';
+import { useMascotMuted } from '../mascotPrefs';
+import { useMediaQuery } from '../useMediaQuery';
 import { Button } from '../ui/components';
 import { BrandBall } from '../ui/FeltTable';
+import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
@@ -59,6 +62,70 @@ export const ROLE_LABEL: Record<Role, string> = {
   platform_admin: 'Quản trị hệ thống', owner: 'Chủ quán', staff: 'Nhân viên', customer: 'Khách',
 };
 
+export function mobileTabsFor(role: Role): string[] {
+  if (role === 'platform_admin') return ['#/', '#/venues', '#/audit'];
+  if (role === 'owner' || role === 'staff') return ['#/', '#/bookings', '#/customers', '#/checkin-code'];
+  return [];
+}
+
+function mobileTabLabel(item: NavItem, role: Role): string {
+  if (item.href === '#/' && role !== 'platform_admin') return 'Bàn';
+  if (item.href === '#/customers') return 'Khách';
+  if (item.href === '#/checkin-code') return 'Check-in';
+  return item.label;
+}
+
+function TabIcon({ href, role }: { href: string; role?: Role }) {
+  let glyph: ReactNode;
+  if (href === '#/' && role === 'platform_admin') {
+    glyph = (
+      <>
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+      </>
+    );
+  } else if (href === '#/') {
+    glyph = (
+      <>
+        <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+        <circle cx="9.5" cy="12" r="1.7" />
+        <circle cx="14.5" cy="12" r="1.7" />
+      </>
+    );
+  } else if (href === '#/bookings') {
+    glyph = <path d="M4 6.5h16V20H4zM4 10.5h16M8.5 3.5v5M15.5 3.5v5" />;
+  } else if (href === '#/customers') {
+    glyph = (
+      <>
+        <circle cx="10" cy="8.5" r="3.5" />
+        <path d="M3.5 19.5c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M17.5 11.5a2.5 2.5 0 1 0 0-5M20.5 19.5c-.3-2.3-1.6-3.9-3.5-4.6" />
+      </>
+    );
+  } else if (href === '#/checkin-code') {
+    glyph = (
+      <>
+        <rect x="4" y="4" width="6" height="6" rx="1" />
+        <rect x="14" y="4" width="6" height="6" rx="1" />
+        <rect x="4" y="14" width="6" height="6" rx="1" />
+        <path d="M14 14h2.5v2.5M19.5 14v6h-5.5" />
+      </>
+    );
+  } else if (href === '#/venues') {
+    glyph = <path d="M4 9.5 5.5 4.5h13L20 9.5M5 9.5V20h14V9.5M9.5 20v-5.5h5V20" />;
+  } else if (href === '#/audit') {
+    glyph = <path d="M6 4h12a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 6 4zM8.5 9h7M8.5 13h7M8.5 17h4.5" />;
+  } else {
+    glyph = <path d="M4 7h16M4 12h16M4 17h16" />;
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {glyph}
+    </svg>
+  );
+}
+
 /** Gom mục theo nhóm (giữ thứ tự xuất hiện); mục không có group đứng riêng ở đầu/cuối như trước. */
 function buildSections(items: NavItem[]): Array<{ group: string | null; items: NavItem[] }> {
   const sections: Array<{ group: string | null; items: NavItem[] }> = [];
@@ -89,29 +156,136 @@ function NavGroup({ name, items, route }: { name: string; items: NavItem[]; rout
 
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   const { state, logout } = useAuth();
+  const [muted, setMuted] = useMascotMuted();
+  const isMobile = useMediaQuery('(max-width: 899px)');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef<HTMLDialogElement>(null);
+
   const user = state.status === 'ready' ? state.user : null;
   const items = NAV.filter(item => (!item.devOnly || import.meta.env.DEV) && (!item.roles || (user && item.roles.includes(user.role))));
+  const tabHrefs = user ? mobileTabsFor(user.role) : [];
+  const tabSet = new Set(tabHrefs);
+  const tabItems = tabHrefs
+    .map(href => items.find(i => i.href === href))
+    .filter((i): i is NavItem => Boolean(i));
+  const sheetItems = items.filter(i => !tabSet.has(i.href));
+  const activeItem = items.find(i => i.active(route));
+  const moreActive = !tabItems.some(i => i.active(route));
+  const routeKey = route.name === 'venue' ? `venue:${route.id}` : route.name === 'customer-entry' ? `c:${route.slug}` : route.name;
+
+  useEffect(() => { setSheetOpen(false); }, [routeKey, isMobile]);
+  useEffect(() => {
+    const dialog = sheetRef.current;
+    if (!dialog) return;
+    if (sheetOpen && !dialog.open) dialog.showModal?.();
+    if (!sheetOpen && dialog.open) dialog.close?.();
+  }, [sheetOpen, isMobile]);
+
+  const closeSheet = () => setSheetOpen(false);
+
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><BrandBall />SmartBilliard</div>
-        <nav className="nav" aria-label="Điều hướng chính">
-          {buildSections(items).map(section => section.group
-            ? <NavGroup key={section.group} name={section.group} items={section.items} route={route} />
-            : section.items.map(item => <a key={item.href} href={item.href} aria-current={item.active(route) ? 'page' : undefined}>{item.label}</a>))}
-        </nav>
-        <div className="sidebar-foot">
-          {user && (
-            <div className="hide-sm">
-              <strong style={{ color: '#fff' }}>{user.display_name}</strong>
-              <div>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</div>
-            </div>
-          )}
-          <ThemeToggle />
-          <Button variant="ghost" size="sm" onClick={() => void logout()}>Đăng xuất</Button>
+        <div className="brand">
+          <BrandBall />
+          <span>SmartBilliard</span>
+          {isMobile && activeItem && <span className="sidebar-page">{activeItem.label}</span>}
         </div>
+        {!isMobile && (
+          <>
+            <nav className="nav" aria-label="Điều hướng chính">
+              {buildSections(items).map(section => section.group
+                ? <NavGroup key={section.group} name={section.group} items={section.items} route={route} />
+                : section.items.map(item => <a key={item.href} href={item.href} aria-current={item.active(route) ? 'page' : undefined}>{item.label}</a>))}
+            </nav>
+            <div className="sidebar-foot">
+              {user && (
+                <div className="hide-sm">
+                  <strong style={{ color: '#fff' }}>{user.display_name}</strong>
+                  <div>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</div>
+                </div>
+              )}
+              <Button variant="ghost" size="sm" aria-pressed={muted} onClick={() => setMuted(!muted)}>
+                {muted ? 'Bật Tròn Vo' : 'Tắt Tròn Vo'}
+              </Button>
+              <ThemeToggle />
+              <Button variant="ghost" size="sm" onClick={() => void logout()}>Đăng xuất</Button>
+            </div>
+          </>
+        )}
       </aside>
       <main className="main">{children}</main>
+      {isMobile && user && (
+        <>
+          <nav className="shell-tabs" aria-label="Điều hướng nhanh">
+            {tabItems.map(item => (
+              <a key={item.href} href={item.href} aria-current={item.active(route) ? 'page' : undefined}>
+                <TabIcon href={item.href} role={user.role} />
+                <span>{mobileTabLabel(item, user.role)}</span>
+              </a>
+            ))}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={sheetOpen}
+              aria-current={moreActive ? 'page' : undefined}
+              onClick={() => setSheetOpen(true)}
+            >
+              <TabIcon href="more" />
+              <span>Thêm</span>
+            </button>
+          </nav>
+          <dialog
+            ref={sheetRef}
+            className="sheet"
+            aria-label="Thêm"
+            onClose={closeSheet}
+            onCancel={closeSheet}
+            onClick={e => { if (e.target === e.currentTarget) closeSheet(); }}
+            onKeyDown={e => { if (e.key === 'Escape') closeSheet(); }}
+          >
+            {sheetOpen && (
+              <div className="sheet-body">
+                <div className="sheet-head">
+                  <div className="sheet-user">
+                    <strong>{user.display_name}</strong>
+                    <span>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</span>
+                  </div>
+                  <Button variant="ghost" className="sheet-close" aria-label="Đóng" onClick={closeSheet}>✕</Button>
+                </div>
+                {sheetItems.length > 0 && (
+                  <nav className="sheet-nav" aria-label="Mục khác">
+                    {buildSections(sheetItems).map(section => section.group ? (
+                      <div key={section.group} className="sheet-group">
+                        <div className="sheet-group-label">{section.group}</div>
+                        {section.items.map(item => (
+                          <a key={item.href} href={item.href} aria-current={item.active(route) ? 'page' : undefined} onClick={closeSheet}>
+                            {item.label}
+                          </a>
+                        ))}
+                      </div>
+                    ) : (
+                      section.items.map(item => (
+                        <a key={item.href} href={item.href} aria-current={item.active(route) ? 'page' : undefined} onClick={closeSheet}>
+                          {item.label}
+                        </a>
+                      ))
+                    ))}
+                  </nav>
+                )}
+                <div className="sheet-settings">
+                  <ThemeToggle />
+                  <Button variant="ghost" aria-pressed={muted} onClick={() => setMuted(!muted)}>
+                    {muted ? 'Bật Tròn Vo' : 'Tắt Tròn Vo'}
+                  </Button>
+                  <Button variant="ghost" onClick={() => { closeSheet(); void logout(); }}>Đăng xuất</Button>
+                </div>
+              </div>
+            )}
+          </dialog>
+        </>
+      )}
+      {route.name !== 'design' && <MascotDock bottomOffset={isMobile ? 150 : undefined} />}
     </div>
   );
 }
