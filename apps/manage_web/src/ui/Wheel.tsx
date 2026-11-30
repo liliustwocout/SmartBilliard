@@ -15,8 +15,19 @@ function labelAngle(mid: number): number {
   return mid < 180 ? mid - 90 : mid + 90;
 }
 
-function short(name: string): string {
-  return name.length > 14 ? `${name.slice(0, 13)}…` : name;
+function splitLabel(name: string): string[] {
+  const clean = name.trim();
+  if (clean.length <= 12 || !clean.includes(' ')) return [clean];
+  const words = clean.split(/\s+/);
+  let best = 1;
+  let bestDiff = Infinity;
+  for (let i = 1; i < words.length; i += 1) {
+    const first = words.slice(0, i).join(' ').length;
+    const second = words.slice(i).join(' ').length;
+    const diff = Math.abs(first - second);
+    if (diff < bestDiff) { bestDiff = diff; best = i; }
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
 }
 
 /** Vòng quay: các ô chia đều để dễ nhìn (tỷ lệ thật hiển thị ở bảng bên cạnh). Đích dừng do máy chủ quyết định
@@ -45,12 +56,19 @@ export function Wheel({ prizes, targetIndex, spinning, onDone }:
         {prizes.map((prize, i) => {
           const [x1, y1] = polar(i * slice, R);
           const [x2, y2] = polar((i + 1) * slice, R);
-          const [tx, ty] = polar((i + 0.5) * slice, R * 0.62);
+          const [tx, ty] = polar((i + 0.5) * slice, R * 0.6);
+          const lines = splitLabel(prize.name);
+          const lineHeight = 14;
+          const startDy = lines.length === 1 ? 0 : -((lines.length - 1) * lineHeight) / 2;
           return (
             <g key={prize.id}>
               <path d={`M ${SIZE / 2} ${SIZE / 2} L ${x1} ${y1} A ${R} ${R} 0 0 1 ${x2} ${y2} Z`} fill={COLORS[i % COLORS.length]} stroke="#10282a" strokeWidth="2" />
-              <text x={tx} y={ty} textAnchor="middle" dominantBaseline="middle" fontSize="11" fontWeight="700" fill={i % COLORS.length === 0 ? '#10282a' : '#fff'}
-                transform={`rotate(${labelAngle((i + 0.5) * slice)} ${tx} ${ty})`}>{short(prize.name)}</text>
+              <text x={tx} y={ty} textAnchor="middle" dominantBaseline="middle" fontSize="13" fontWeight="700" fill={i % COLORS.length === 0 ? '#10282a' : '#fff'}
+                transform={`rotate(${labelAngle((i + 0.5) * slice)} ${tx} ${ty})`}>
+                {lines.map((line, lineIdx) => (
+                  <tspan key={lineIdx} x={tx} dy={lineIdx === 0 ? startDy : lineHeight}>{line}</tspan>
+                ))}
+              </text>
             </g>
           );
         })}

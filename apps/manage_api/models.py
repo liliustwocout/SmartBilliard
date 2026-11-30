@@ -177,6 +177,21 @@ class VenueBookingSettings(Base):
     noshow_grace_minutes: Mapped[int] = mapped_column(Integer, default=30)
 
 
+class VenueOpeningHours(Base):
+    """Giờ mở cửa cho đặt bàn online theo từng thứ (0 = Thứ 2 … 6 = Chủ nhật, giờ quán)."""
+    __tablename__ = "venue_opening_hours"
+    __table_args__ = (
+        CheckConstraint("weekday >= 0 AND weekday <= 6"),
+        CheckConstraint("open_minute >= 0 AND open_minute < close_minute AND close_minute <= 1800"),
+        CheckConstraint("open_minute % 30 = 0 AND close_minute % 30 = 0"),
+    )
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    weekday: Mapped[int] = mapped_column(Integer, primary_key=True)
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)
+    open_minute: Mapped[int] = mapped_column(Integer)
+    close_minute: Mapped[int] = mapped_column(Integer)
+
+
 class Booking(Base):
     __tablename__ = "bookings"
     __table_args__ = (

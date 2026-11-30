@@ -5,6 +5,7 @@ import App from './App';
 import { setCsrfToken } from './api';
 import type { AuthUser, GameState } from './api';
 import { toBp, totalBp } from './pages/shop/GamePage';
+import { money } from './format';
 import { parseRoute } from './pages/AppShell';
 
 beforeEach(() => {
@@ -295,7 +296,7 @@ describe('voucher at checkout', () => {
     fireEvent.change(within(dialog).getByLabelText('Voucher của khách'), { target: { value: '5' } });
     await waitFor(() => expect(within(dialog).getByTestId('voucher-discount').textContent).toContain('10.000'));
     expect(within(dialog).getByTestId('quote-amount').textContent).toContain('50.000');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận đã thu tiền' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: `Đã thu ${money(50000)}` }));
     await waitFor(() => expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/checkout')).toEqual({ payment_method: 'cash', voucher_id: 5 }));
   });
 });

@@ -80,8 +80,14 @@ export interface BookingView {
   session_id: string | null; created_at: string; deposit: DepositView | null; customer?: { id: number; name: string; phone: string };
 }
 export interface BookingSettings { deposit_amount: number; hold_minutes: number; refund_before_minutes: number; noshow_grace_minutes: number; payment_is_mock: boolean }
+export interface OpeningDay { weekday: number; closed: boolean; open_minute: number; close_minute: number }
+export interface OpeningHours { days: OpeningDay[]; is_default: boolean; outside_bookings?: number }
 export interface Availability {
   server_time: string; settings: BookingSettings; durations: number[];
+  open_windows?: Array<{ start_at: string; end_at: string }>;
+  closed_today?: boolean;
+  next_open_date?: string | null;
+  hours_text?: string;
   tables: Array<{ id: number; name: string; table_type: TableType; hourly_rate: number; playing_now: boolean; busy: Array<{ start_at: string; end_at: string }> }>;
 }
 export interface MySession { id: string; table_name: string | null; started_at: string; ended_at: string | null; billable_minutes: number | null; total: number | null; deposit_applied: number }
@@ -124,3 +130,8 @@ export interface RevenueReport {
   top_items: Array<{ name: string; quantity: number; amount: number }>;
   sessions_by_start_hour: number[];
 }
+
+export type HintSeverity = 'warn' | 'remind' | 'info';
+export type MascotMood = 'wave' | 'happy' | 'remind' | 'guide' | 'warn' | 'plead';
+export interface Hint { id: string; kind: string; severity: HintSeverity; mood: MascotMood; message: string; action: { label: string; href: string } | null }
+export interface HintsResponse { server_time: string; hints: Hint[] }

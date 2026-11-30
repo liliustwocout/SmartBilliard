@@ -2,6 +2,7 @@ import { api } from '../../api';
 import type { Overview } from '../../api';
 import { useLoad } from '../../useLoad';
 import { Card, ErrorState, Skeleton } from '../../ui/components';
+import { MascotHints } from '../../ui/MascotHints';
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
@@ -16,6 +17,7 @@ export function AdminOverviewPage() {
   const { data, error, loading, reload } = useLoad(() => api<Overview>('/admin/overview'), []);
   return (
     <>
+      <MascotHints />
       <div className="page-head"><h1>Tổng quan hệ thống</h1></div>
       {loading && !data && <div className="grid-cards"><Skeleton height={96} /><Skeleton height={96} /><Skeleton height={96} /></div>}
       {error && <ErrorState message={error} onRetry={reload} />}
