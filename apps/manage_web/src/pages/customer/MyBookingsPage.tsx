@@ -26,12 +26,26 @@ export function MyBookingsPage() {
     } catch (failure) { toast('error', (failure as Error).message); } finally { setCancelling(null); }
   }
 
-  function cancelText(b: BookingView): string {
-    if (b.status === 'PENDING' || !b.deposit || b.deposit.status !== 'PAID') return 'Lịch đặt sẽ bị huỷ.';
+  function cancelInfo(b: BookingView): { description: string; confirmLabel: string } {
+    if (b.status === 'PENDING' || !b.deposit || b.deposit.status !== 'PAID') {
+      return { description: 'Lịch đặt sẽ bị huỷ.', confirmLabel: 'Huỷ lịch' };
+    }
     const limit = settings.data?.refund_before_minutes ?? 60;
     const refundable = Date.now() <= new Date(b.start_at).getTime() - limit * 60_000;
-    return refundable ? `Bạn sẽ được hoàn cọc ${money(b.deposit.amount)}.` : `Còn dưới ${limit} phút tới giờ hẹn nên bạn sẽ mất cọc ${money(b.deposit.amount)}.`;
+    const amount = money(b.deposit.amount);
+    if (refundable) {
+      return {
+        description: `Bạn sẽ được hoàn cọc ${amount}.`,
+        confirmLabel: 'Huỷ lịch, hoàn cọc',
+      };
+    }
+    return {
+      description: `Còn dưới ${limit} phút tới giờ hẹn nên bạn sẽ mất cọc ${amount}.`,
+      confirmLabel: `Huỷ lịch, mất cọc ${amount}`,
+    };
   }
+
+  const cancelDialog = cancelling ? cancelInfo(cancelling) : null;
 
   return (
     <>
@@ -64,8 +78,10 @@ export function MyBookingsPage() {
         )}
       <DepositDialog venueId={venueId} booking={paying} onClose={() => setPaying(null)}
         onPaid={() => { setPaying(null); bookings.reload(); toast('success', 'Đã xác nhận lịch đặt.'); }} />
-      <ConfirmDialog open={cancelling !== null} danger title="Huỷ lịch đặt này?" description={cancelling ? cancelText(cancelling) : ''}
-        confirmLabel="Huỷ lịch đặt" onCancel={() => setCancelling(null)} onConfirm={() => void confirmCancel()} />
+      <ConfirmDialog open={cancelling !== null} danger title="Huỷ lịch đặt này?"
+        description={cancelDialog?.description ?? ''} cancelLabel="Giữ lịch"
+        confirmLabel={cancelDialog?.confirmLabel ?? ''}
+        onCancel={() => setCancelling(null)} onConfirm={() => void confirmCancel()} />
     </>
   );
 }

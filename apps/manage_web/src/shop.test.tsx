@@ -100,7 +100,7 @@ describe('table dashboard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     expect((await within(dialog).findByTestId('quote-amount')).textContent).toBe(money(63000));
     fireEvent.click(within(dialog).getByLabelText('Chuyển khoản'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận đã thu tiền' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: `Đã thu ${money(63000)}` }));
     expect(await screen.findByText(`Đã thu ${money(64000)} · Bàn 2.`)).toBeTruthy(); // số tiền chốt lấy từ phản hồi
     expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/checkout')).toEqual({ payment_method: 'transfer', voucher_id: null });
   });
@@ -114,7 +114,7 @@ describe('table dashboard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Huỷ phiên…' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Huỷ phiên mở nhầm…' }));
     const confirmButton = await screen.findByRole('button', { name: 'Huỷ phiên' });
     expect((confirmButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Lý do huỷ'), { target: { value: 'mở nhầm bàn' } });
@@ -129,7 +129,7 @@ describe('table dashboard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
-    expect(within(dialog).queryByRole('button', { name: 'Huỷ phiên…' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Huỷ phiên mở nhầm…' })).toBeNull();
   });
 
   it('empty state differs for owner and staff', async () => {

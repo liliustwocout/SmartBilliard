@@ -66,8 +66,9 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | Đường dẫn | Vai trò | Ghi chú |
 |---|---|---|
 | `GET/PUT /booking-settings` | đọc: O S C; ghi: O | cọc, thời gian giữ chỗ, hạn hoàn cọc, thời gian chờ khách |
-| `GET /availability?date=` | C | khoảng bận của từng bàn, không lộ ai đặt |
-| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra |
+| `GET/PUT /opening-hours` | đọc: O S C; ghi: O | giờ mở cửa theo thứ (`weekday` 0=Thứ 2…6=Chủ nhật, giờ quán), bước 30 phút, `0 <= open_minute < close_minute <= 1800` (cho phép qua nửa đêm), cờ `closed`; mặc định 07:00–22:00 (`is_default: true` khi chưa cài). `PUT` nhận đủ 7 ngày, không tự huỷ lịch đã có, trả thêm `outside_bookings` (số lịch `PENDING` còn hạn / `CONFIRMED` sắp tới nằm ngoài giờ mới) và ghi audit `opening_hours_updated` |
+| `GET /availability?date=` | C | khoảng bận của từng bàn (không lộ ai đặt), kèm `open_windows` (UTC), `closed_today`, `next_open_date`, `hours_text` |
+| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra; `POST` trả `400` nếu lịch không nằm trọn trong một ca mở cửa (hoặc ngày nghỉ; chỉ áp dụng đặt online, không chặn quầy mở bàn) |
 | `POST /my/bookings/{id}/deposit/mock-pay` | C | giả lập trả cọc → `CONFIRMED`; giữ chỗ quá hạn → `EXPIRED` |
 | `POST /my/bookings/{id}/cancel` | C | trước hạn hoàn cọc: hoàn; muộn: mất cọc |
 | `GET /my/sessions` | C | lịch sử chơi của chính mình |
@@ -90,6 +91,37 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 |---|---|
 | `GET /reports/revenue?date_from&date_to&group=day\|week\|month` | tối đa 366 ngày; doanh thu = tổng hoá đơn (sau voucher, trước trừ cọc) theo ngày chốt phiên; kèm theo bàn, dịch vụ bán chạy, phiên theo giờ bắt đầu |
 | `GET /reports/export.csv?date_from&date_to` | UTF-8 có BOM; ô bắt đầu bằng `= + - @` được thêm dấu nháy để chống chèn công thức; ghi audit `report_exported` |
+
+## Lời nhắc Tròn Vo (`GET /api/hints`)
+
+- **Mục đích:** trả về danh sách lời nhắc theo ngữ cảnh cho linh vật **Tròn Vo**.
+- **Xác thực và phạm vi:** mọi người dùng đã đăng nhập (`platform_admin`, `owner`, `staff`, `customer`); quán được lấy trực tiếp từ tài khoản (không nhận tham số `venue_id`). Tài khoản đang bắt buộc đổi mật khẩu (`must_change_password = true`) nhận danh sách rỗng `[]`.
+- **Đảm bảo chỉ đọc:** chỉ thực hiện truy vấn `SELECT`, tuyệt đối không ghi DB (không tạo bản ghi cài đặt mặc định, không tự quét hay đổi trạng thái vé quay/voucher/đặt bàn quá hạn).
+- **Định dạng trả về:** `{"server_time": "<UTC ISO 8601 đuôi Z>", "hints": [{"id", "kind", "severity", "mood", "message", "action"}]}` (với `action` là `{"label", "href"}` hoặc `null`).
+- **Thứ tự và giới hạn:** sắp xếp theo mức độ `warn` > `remind` > `info`, sau đó theo độ gấp (thời điểm sớm hơn trước, không có thời điểm xếp sau), lấy tối đa **5** lời nhắc.
+
+| Vai trò | `kind` | Mức độ / biểu cảm | Điều kiện & ngưỡng |
+|---|---|---|---|
+| C | `booking_pending_deposit` | `warn` / `warn` | lịch `PENDING` còn hạn giữ chỗ |
+| C | `booking_soon` | `remind` / `remind` | lịch `CONFIRMED` sắp bắt đầu trong **60 phút** và chưa kết thúc |
+| C | `streak_at_risk` | `remind` / `remind` (`plead` từ **18:00** giờ quán) | check-in khả dụng, hôm nay chưa check-in và chuỗi ≥ 2 ngày |
+| C | `checkin_today` | `remind` / `remind` | check-in khả dụng, hôm nay chưa check-in và chuỗi < 2 ngày |
+| C | `spin_ticket` | `remind` / `happy` | vòng quay bật, đủ điều kiện và có vé `UNUSED` còn hạn |
+| C | `voucher_expiring` | `remind` / `plead` | voucher `UNUSED` sắp hết hạn trong **24 giờ** |
+| C | `greeting` | `info` / `wave` | lời chào theo buổi (luôn xếp sau cùng, `action: null`) |
+| O S | `booking_table_busy` | `warn` / `warn` | lịch `CONFIRMED` bắt đầu trong **30 phút** nhưng bàn đang có phiên `ACTIVE` |
+| O S | `booking_noshow_ready` | `warn` / `warn` | lịch `CONFIRMED` đã quá giờ hẹn + thời gian chờ (`noshow_grace_minutes`) |
+| O S | `booking_due` | `remind` / `remind` | lịch `CONFIRMED` trong khoảng **15 phút** trước giờ hẹn đến trước ngưỡng không đến |
+| O S | `long_session` | `remind` / `remind` | phiên `ACTIVE` đã mở quá **300 phút** |
+| O | `setup_checkin_wifi` | `warn` / `warn` | chế độ check-in cần wifi nhưng chưa cài đặt dải IP mạng |
+| O | `setup_wheel` | `warn` / `warn` | vòng quay đang bật nhưng chưa đủ điều kiện hoạt động |
+| O | `setup_tables` | `info` / `guide` | quán chưa có bàn nào |
+| O | `setup_menu` | `info` / `guide` | quán đã có bàn nhưng chưa có món nào trong menu |
+| O S | `all_clear` | `info` / `happy` | không có lời nhắc nào ở trên (`action: null`) |
+| Admin | `venue_owner_disabled` | `warn` / `warn` | quán `ACTIVE` có chủ quán (`owner` nhỏ nhất) đang bị khoá (`DISABLED`); gom nhóm `many` nếu ≥ 2 quán |
+| Admin | `venue_owner_temp_password` | `remind` / `remind` | quán `ACTIVE` có chủ quán `ACTIVE` chưa đổi mật khẩu tạm; gom nhóm `many` nếu ≥ 2 quán |
+| Admin | `venue_no_tables` | `info` / `guide` | quán `ACTIVE` chưa có bàn nào; gom nhóm `many` nếu ≥ 2 quán |
+| Admin | `all_clear` | `info` / `happy` | không có mục nào ở trên (`action: null`) |
 
 ## Cấu hình môi trường
 

@@ -24,6 +24,8 @@ from apps.manage_api.netutil import client_ip, ip_in_networks, normalize_cidr
 
 LEVELS = ((0, "Đồng"), (100, "Bạc"), (500, "Vàng"), (1500, "Kim cương"))
 DEFAULT_MILESTONES = [[3, 20], [7, 50], [14, 100], [30, 300]]
+DEFAULT_CHECKIN_MODE = "wifi"
+DEFAULT_WHEEL_ENABLED = True
 MODES = ("off", "wifi", "code", "wifi_or_code", "wifi_and_code")
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_ATTEMPTS = 10
@@ -84,6 +86,18 @@ def level_for(points: int) -> dict:
     return {"name": LEVELS[index][1], "next_at": nxt}
 
 
+def current_streak(last_checkin_day: str | None, streak: int, today: str) -> int:
+    """Chuỗi hiện tại; nếu bỏ lỡ từ hôm kia trở về trước thì coi như đã đứt."""
+    if last_checkin_day is None:
+        return 0
+    yesterday = (datetime.fromisoformat(today) - timedelta(days=1)).date().isoformat()
+    return streak if last_checkin_day in (today, yesterday) else 0
+
+
+def wheel_ready(prizes: list[WheelPrize]) -> bool:
+    return len(prizes) >= 2 and any(p.kind == "nothing" for p in prizes)
+
+
 def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Callable[[], datetime], timezone_name: str,
                    trusted_proxies: tuple[str, ...] = ()) -> APIRouter:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["game"])
@@ -142,9 +156,6 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return list(db.scalars(select(WheelPrize).where(WheelPrize.venue_id == venue_id, WheelPrize.status == "ACTIVE")
                                .order_by(WheelPrize.position, WheelPrize.id)))
 
-    def wheel_ready(prizes: list[WheelPrize]) -> bool:
-        return len(prizes) >= 2 and any(p.kind == "nothing" for p in prizes)
-
     def prize_view(p: WheelPrize, owner: bool = False) -> dict:
         view = {"id": p.id, "name": p.name, "kind": p.kind, "value": p.value}  # khách không nhận tỷ lệ trúng
         if owner:
@@ -174,11 +185,7 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
 
     # ---------------- khách: trạng thái ----------------
     def streak_view(game: CustomerGame, today: str) -> int:
-        """Chuỗi hiện tại; nếu bỏ lỡ từ hôm kia trở về trước thì coi như đã đứt."""
-        if game.last_checkin_day is None:
-            return 0
-        yesterday = (datetime.fromisoformat(today) - timedelta(days=1)).date().isoformat()
-        return game.streak if game.last_checkin_day in (today, yesterday) else 0
+        return current_streak(game.last_checkin_day, game.streak, today)
 
     @router.get("/my/game")
     def my_game(venue_id: int, principal: Customer, db: Db):

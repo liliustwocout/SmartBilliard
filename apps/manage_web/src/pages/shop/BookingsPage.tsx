@@ -7,6 +7,7 @@ import { dateTime, money } from '../../format';
 import { BOOKING_LABEL, DEPOSIT_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { OpeningHoursEditor } from './OpeningHoursEditor';
 
 function SettingsCard({ venueId }: { venueId: number }) {
   const toast = useToast();
@@ -37,20 +38,17 @@ function SettingsCard({ venueId }: { venueId: number }) {
   if (!settings.data) return settings.error ? <ErrorState message={settings.error} onRetry={settings.reload} /> : <Skeleton height={120} />;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   return (
-    <Card>
-      <form className="stack" onSubmit={save} noValidate>
-        <h2>Luật đặt bàn và tiền cọc</h2>
-        {settings.data.payment_is_mock && <p className="notice" role="note">Cọc đang ở chế độ mô phỏng: khách bấm "Trả cọc" chỉ đổi trạng thái trong hệ thống, không có tiền thật.</p>}
-        <div className="grid-cards" style={{ alignItems: "start" }}>
-          <Field label="Tiền cọc mỗi lượt (₫)" inputMode="numeric" value={form.deposit_amount} onChange={set('deposit_amount')} hint="0 = không cần cọc." />
-          <Field label="Giữ chỗ chờ cọc (phút)" inputMode="numeric" value={form.hold_minutes} onChange={set('hold_minutes')} hint="Quá hạn lịch tự huỷ." />
-          <Field label="Hoàn cọc nếu huỷ trước giờ hẹn (phút)" inputMode="numeric" value={form.refund_before_minutes} onChange={set('refund_before_minutes')} />
-          <Field label="Chờ khách tới (phút)" inputMode="numeric" value={form.noshow_grace_minutes} onChange={set('noshow_grace_minutes')} hint="Sau mức này mới đánh dấu không đến." />
-        </div>
-        {error && <p className="field-error" role="alert">{error}</p>}
-        <div><Button type="submit" variant="primary" loading={busy}>Lưu luật đặt bàn</Button></div>
-      </form>
-    </Card>
+    <form className="stack" onSubmit={save} noValidate>
+      {settings.data.payment_is_mock && <p className="notice" role="note">Cọc đang ở chế độ mô phỏng: khách bấm "Trả cọc" chỉ đổi trạng thái trong hệ thống, không có tiền thật.</p>}
+      <div className="grid-cards" style={{ alignItems: 'start' }}>
+        <Field label="Tiền cọc mỗi lượt (₫)" inputMode="numeric" value={form.deposit_amount} onChange={set('deposit_amount')} hint="0 = không cần cọc." />
+        <Field label="Giữ chỗ chờ cọc (phút)" inputMode="numeric" value={form.hold_minutes} onChange={set('hold_minutes')} hint="Quá hạn lịch tự huỷ." />
+        <Field label="Hoàn cọc nếu huỷ trước giờ hẹn (phút)" inputMode="numeric" value={form.refund_before_minutes} onChange={set('refund_before_minutes')} />
+        <Field label="Chờ khách tới (phút)" inputMode="numeric" value={form.noshow_grace_minutes} onChange={set('noshow_grace_minutes')} hint="Sau mức này mới đánh dấu không đến." />
+      </div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <div><Button type="submit" variant="primary" loading={busy}>Lưu luật đặt bàn</Button></div>
+    </form>
   );
 }
 
@@ -75,16 +73,15 @@ export function BookingsPage() {
   }
 
   const text = {
-    'check-in': { title: 'Nhận bàn cho khách?', body: 'Mở phiên chơi cho khách này. Tiền cọc sẽ được trừ vào hoá đơn khi tính tiền.', label: 'Nhận bàn', danger: false },
-    'no-show': { title: 'Khách không đến?', body: 'Lịch đặt chuyển sang "Không đến" và quán giữ tiền cọc.', label: 'Đánh dấu không đến', danger: true },
-    cancel: { title: 'Huỷ lịch đặt?', body: 'Quầy huỷ thì khách luôn được hoàn cọc.', label: 'Huỷ lịch đặt', danger: true },
+    'check-in': { title: 'Nhận bàn cho khách?', body: 'Mở phiên chơi cho khách này. Tiền cọc sẽ được trừ vào hoá đơn khi tính tiền.', label: 'Nhận bàn', cancelLabel: 'Huỷ', danger: false },
+    'no-show': { title: 'Khách không đến?', body: 'Lịch đặt chuyển sang "Không đến" và quán giữ tiền cọc.', label: 'Đánh dấu không đến', cancelLabel: 'Quay lại', danger: true },
+    cancel: { title: 'Huỷ lịch đặt?', body: 'Quầy huỷ thì khách luôn được hoàn cọc.', label: 'Huỷ lịch đặt', cancelLabel: 'Quay lại', danger: true },
   } as const;
   const current = action ? text[action.kind] : null;
 
   return (
     <>
       <div className="page-head"><h1>Đặt bàn</h1></div>
-      {user?.role === 'owner' && <SettingsCard venueId={venueId} />}
       <div className="stack">
         <h2>Lịch sắp tới</h2>
         {bookings.error ? <Card><ErrorState message={bookings.error} onRetry={bookings.reload} /></Card>
@@ -99,15 +96,37 @@ export function BookingsPage() {
                 { key: 'dep', header: 'Cọc', render: b => b.deposit ? `${money(b.deposit.amount)} · ${DEPOSIT_LABEL[b.deposit.status]}${b.deposit.is_mock ? ' (mô phỏng)' : ''}` : 'Không cọc' },
                 { key: 'status', header: 'Trạng thái', render: b => <Badge tone={BOOKING_LABEL[b.status].tone}>{BOOKING_LABEL[b.status].text}</Badge> },
                 { key: 'act', header: '', align: 'right', render: b => (
-                  <div className="row" style={{ justifyContent: 'flex-end' }}>
-                    {b.status === 'CONFIRMED' && <Button size="sm" variant="primary" onClick={() => setAction({ kind: 'check-in', booking: b })}>Nhận bàn</Button>}
-                    {b.status === 'CONFIRMED' && <Button size="sm" variant="ghost" onClick={() => setAction({ kind: 'no-show', booking: b })}>Không đến</Button>}
-                    {(b.status === 'CONFIRMED' || b.status === 'PENDING') && <Button size="sm" variant="ghost" onClick={() => setAction({ kind: 'cancel', booking: b })}>Huỷ</Button>}
-                  </div>) },
+                  (b.status === 'CONFIRMED' || b.status === 'PENDING') ? (
+                    <div className="booking-actions">
+                      {b.status === 'CONFIRMED' && <Button variant="primary" onClick={() => setAction({ kind: 'check-in', booking: b })}>Nhận bàn</Button>}
+                      <div className="booking-actions-secondary">
+                        {b.status === 'CONFIRMED' && <Button variant="ghost" onClick={() => setAction({ kind: 'no-show', booking: b })}>Không đến</Button>}
+                        <Button variant="ghost" onClick={() => setAction({ kind: 'cancel', booking: b })}>Huỷ</Button>
+                      </div>
+                    </div>
+                  ) : null
+                ) },
               ]} />
           )}
       </div>
-      <ConfirmDialog open={action !== null} title={current?.title ?? ''} description={current?.body ?? ''} confirmLabel={current?.label ?? ''}
+      {user?.role === 'owner' && (
+        <>
+          <details className="disclosure">
+            <summary>Giờ mở cửa</summary>
+            <div className="disclosure-body">
+              <OpeningHoursEditor venueId={venueId} />
+            </div>
+          </details>
+          <details className="disclosure">
+            <summary>Luật đặt bàn và tiền cọc</summary>
+            <div className="disclosure-body">
+              <SettingsCard venueId={venueId} />
+            </div>
+          </details>
+        </>
+      )}
+      <ConfirmDialog open={action !== null} title={current?.title ?? ''} description={current?.body ?? ''}
+        confirmLabel={current?.label ?? ''} cancelLabel={current?.cancelLabel}
         danger={current?.danger} onCancel={() => setAction(null)} onConfirm={() => void run()} />
     </>
   );

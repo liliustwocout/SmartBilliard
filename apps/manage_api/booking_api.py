@@ -12,13 +12,16 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from apps.manage_api.auth import Principal, audit, utc_naive
-from apps.manage_api.models import BilliardTable, Booking, Deposit, PlaySession, User, Venue, VenueBookingSettings
+from apps.manage_api.models import (BilliardTable, Booking, Deposit, PlaySession, User, Venue, VenueBookingSettings,
+                                    VenueOpeningHours)
+from apps.manage_api.opening_hours import (MAX_CLOSE_MINUTE, STEP, DayHours, Schedule, default_schedule, describe_day,
+                                           fits_open_window, load_schedule, next_open_date, windows_for_date)
 from apps.manage_api.payments import PaymentProvider
 
 DURATIONS = (30, 60, 90, 120, 180, 240)
@@ -26,6 +29,7 @@ MAX_DAYS_AHEAD = 14
 MAX_OPEN_BOOKINGS = 3
 EARLY_CHECKIN_MINUTES = 30
 BLOCKING = ("PENDING", "CONFIRMED", "CHECKED_IN")
+DEFAULT_BOOKING_SETTINGS = {"deposit_amount": 50000, "hold_minutes": 15, "refund_before_minutes": 60, "noshow_grace_minutes": 30}
 
 
 class SettingsBody(BaseModel):
@@ -39,6 +43,31 @@ class BookingCreate(BaseModel):
     table_id: int
     start_at: datetime
     duration_minutes: int
+
+
+class OpeningDayBody(BaseModel):
+    weekday: int = Field(ge=0, le=6)
+    closed: bool = False
+    open_minute: int = Field(ge=0, le=MAX_CLOSE_MINUTE)
+    close_minute: int = Field(ge=0, le=MAX_CLOSE_MINUTE)
+
+    @model_validator(mode="after")
+    def check_minutes(self) -> "OpeningDayBody":
+        if self.open_minute % STEP != 0 or self.close_minute % STEP != 0:
+            raise ValueError(f"Giờ mở và đóng phải là bội số của {STEP} phút.")
+        if self.open_minute >= self.close_minute:
+            raise ValueError("Giờ đóng phải lớn hơn giờ mở.")
+        return self
+
+
+class OpeningHoursBody(BaseModel):
+    days: list[OpeningDayBody] = Field(min_length=7, max_length=7)
+
+    @model_validator(mode="after")
+    def check_weekdays(self) -> "OpeningHoursBody":
+        if {d.weekday for d in self.days} != set(range(7)):
+            raise ValueError("Cần đủ 7 ngày từ Thứ 2 (0) đến Chủ nhật (6), mỗi ngày một lần.")
+        return self
 
 
 def iso(value: datetime | None) -> str | None:
@@ -60,8 +89,7 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
     def settings_for(db: Session, venue_id: int) -> VenueBookingSettings:
         row = db.get(VenueBookingSettings, venue_id)
         if row is None:
-            row = VenueBookingSettings(venue_id=venue_id, deposit_amount=50000, hold_minutes=15,
-                                       refund_before_minutes=60, noshow_grace_minutes=30)
+            row = VenueBookingSettings(venue_id=venue_id, **DEFAULT_BOOKING_SETTINGS)
             db.add(row)
             db.flush()
         return row
@@ -155,6 +183,58 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         db.commit()
         return {**settings_view(row), "payment_is_mock": not provider.is_real}
 
+    # ---------------- giờ mở cửa đặt bàn ----------------
+    def opening_hours_view(schedule: Schedule, is_default: bool) -> dict:
+        return {
+            "days": [
+                {"weekday": w, "closed": schedule[w].closed,
+                 "open_minute": schedule[w].open_minute, "close_minute": schedule[w].close_minute}
+                for w in range(7)
+            ],
+            "is_default": is_default,
+        }
+
+    @router.get("/opening-hours")
+    def get_opening_hours(venue_id: int, _: Anyone, db: Db):
+        rows = db.scalars(select(VenueOpeningHours).where(VenueOpeningHours.venue_id == venue_id)).all()
+        schedule = default_schedule()
+        for row in rows:
+            schedule[row.weekday] = DayHours(closed=row.closed, open_minute=row.open_minute, close_minute=row.close_minute)
+        return opening_hours_view(schedule, is_default=len(rows) == 0)
+
+    @router.put("/opening-hours")
+    def put_opening_hours(venue_id: int, body: OpeningHoursBody, principal: OwnerOnly, db: Db):
+        now = now_fn()
+        expire_stale(db, venue_id, now)
+        naive_now = utc_naive(now)
+        existing = {
+            row.weekday: row
+            for row in db.scalars(select(VenueOpeningHours).where(VenueOpeningHours.venue_id == venue_id)).all()
+        }
+        schedule: Schedule = {}
+        for day in body.days:
+            row = existing.get(day.weekday)
+            if row is None:
+                db.add(VenueOpeningHours(venue_id=venue_id, weekday=day.weekday, closed=day.closed,
+                                         open_minute=day.open_minute, close_minute=day.close_minute))
+            else:
+                row.closed = day.closed
+                row.open_minute = day.open_minute
+                row.close_minute = day.close_minute
+            schedule[day.weekday] = DayHours(closed=day.closed, open_minute=day.open_minute, close_minute=day.close_minute)
+        upcoming = db.scalars(select(Booking).where(
+            Booking.venue_id == venue_id,
+            Booking.status.in_(("PENDING", "CONFIRMED")),
+            Booking.start_at > naive_now,
+            (Booking.status != "PENDING") | (Booking.expires_at > naive_now),
+        )).all()
+        outside = sum(1 for b in upcoming if not fits_open_window(schedule, b.start_at, b.end_at, zone))
+        ordered_days = [d.model_dump() for d in sorted(body.days, key=lambda x: x.weekday)]
+        audit(db, now, "opening_hours_updated", actor=principal.user, venue_id=venue_id,
+              detail={"days": ordered_days, "outside_bookings": outside})
+        db.commit()
+        return {**opening_hours_view(schedule, is_default=False), "outside_bookings": outside}
+
     # ---------------- khách: lịch trống ----------------
     @router.get("/availability")
     def availability(venue_id: int, _: Customer, db: Db, date: str):
@@ -172,10 +252,18 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
             Booking.venue_id == venue_id, Booking.start_at < end, Booking.end_at > start, Booking.status.in_(BLOCKING),
             (Booking.status != "PENDING") | (Booking.expires_at > utc_naive(now)))).all()
         settings = settings_for(db, venue_id)
+        schedule = load_schedule(db, venue_id)
+        local_day = day.date()
+        windows = windows_for_date(schedule, local_day, zone)
+        nxt = next_open_date(schedule, local_day)
         db.commit()
         return {
             "server_time": iso(utc_naive(now)), "settings": {**settings_view(settings), "payment_is_mock": not provider.is_real},
             "durations": list(DURATIONS),
+            "open_windows": [{"start_at": iso(ws), "end_at": iso(we)} for ws, we in windows],
+            "closed_today": schedule[local_day.weekday()].closed,
+            "next_open_date": nxt.isoformat() if nxt else None,
+            "hours_text": describe_day(schedule, local_day),
             "tables": [{"id": t.id, "name": t.name, "table_type": t.table_type, "hourly_rate": t.hourly_rate, "playing_now": t.id in busy_now,
                         # Chỉ trả khoảng bận, không lộ ai đặt.
                         "busy": [{"start_at": iso(b.start_at), "end_at": iso(b.end_at)} for b in rows if b.table_id == t.id]} for t in tables],
@@ -200,6 +288,12 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         if start > naive_now + timedelta(days=MAX_DAYS_AHEAD):
             raise HTTPException(400, f"Chỉ đặt trước tối đa {MAX_DAYS_AHEAD} ngày.")
         end = start + timedelta(minutes=body.duration_minutes)
+        schedule = load_schedule(db, venue_id)
+        if not fits_open_window(schedule, start, end, zone):
+            local_day = start.replace(tzinfo=timezone.utc).astimezone(zone).date()
+            if schedule[local_day.weekday()].closed:
+                raise HTTPException(400, "Quán nghỉ ngày này. Hãy chọn ngày khác.")
+            raise HTTPException(400, f"Ngoài giờ mở cửa. Giờ mở cửa ngày này: {describe_day(schedule, local_day)}.")
         lock_table(db, table.id)
         open_count = db.scalar(select(func.count()).select_from(Booking).where(
             Booking.customer_id == principal.user.id, Booking.status.in_(BLOCKING), Booking.end_at > naive_now,

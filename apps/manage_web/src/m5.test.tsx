@@ -199,7 +199,7 @@ describe('my bookings', () => {
     const buttons = await screen.findAllByRole('button', { name: 'Huỷ lịch' });
     fireEvent.click(buttons[0]);
     expect(await screen.findByText(/sẽ mất cọc/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Huỷ lịch đặt' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Huỷ lịch, mất cọc/ }));
     await waitFor(() => expect(calls.some(c => c.key === 'POST /api/venues/1/my/bookings/b-3/cancel')).toBe(true));
     cleanup();
     mock([['GET /api/auth/me', () => json(customer)], ['GET /api/venues/1/booking-settings', () => json(settings)], ['GET /api/venues/1/my/bookings', () => json([confirmed])]]);
@@ -237,6 +237,7 @@ describe('counter: bookings and deposit rules', () => {
     const calls = mock([['GET /api/auth/me', () => json(owner)], ['GET /api/venues/1/bookings', () => json([])],
       ['GET /api/venues/1/booking-settings', () => json(settings)], ['PUT /api/venues/1/booking-settings', () => json(settings)]]);
     render(<App />);
+    fireEvent.click(await screen.findByText('Luật đặt bàn và tiền cọc'));
     const deposit = await screen.findByLabelText('Tiền cọc mỗi lượt (₫)');
     fireEvent.change(deposit, { target: { value: '-5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu luật đặt bàn' }));
