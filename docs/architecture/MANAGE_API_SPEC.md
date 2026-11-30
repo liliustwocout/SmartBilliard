@@ -66,8 +66,9 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | Đường dẫn | Vai trò | Ghi chú |
 |---|---|---|
 | `GET/PUT /booking-settings` | đọc: O S C; ghi: O | cọc, thời gian giữ chỗ, hạn hoàn cọc, thời gian chờ khách |
-| `GET /availability?date=` | C | khoảng bận của từng bàn, không lộ ai đặt |
-| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra |
+| `GET/PUT /opening-hours` | đọc: O S C; ghi: O | giờ mở cửa theo thứ (`weekday` 0=Thứ 2…6=Chủ nhật, giờ quán), bước 30 phút, `0 <= open_minute < close_minute <= 1800` (cho phép qua nửa đêm), cờ `closed`; mặc định 07:00–22:00 (`is_default: true` khi chưa cài). `PUT` nhận đủ 7 ngày, không tự huỷ lịch đã có, trả thêm `outside_bookings` (số lịch `PENDING` còn hạn / `CONFIRMED` sắp tới nằm ngoài giờ mới) và ghi audit `opening_hours_updated` |
+| `GET /availability?date=` | C | khoảng bận của từng bàn (không lộ ai đặt), kèm `open_windows` (UTC), `closed_today`, `next_open_date`, `hours_text` |
+| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra; `POST` trả `400` nếu lịch không nằm trọn trong một ca mở cửa (hoặc ngày nghỉ; chỉ áp dụng đặt online, không chặn quầy mở bàn) |
 | `POST /my/bookings/{id}/deposit/mock-pay` | C | giả lập trả cọc → `CONFIRMED`; giữ chỗ quá hạn → `EXPIRED` |
 | `POST /my/bookings/{id}/cancel` | C | trước hạn hoàn cọc: hoàn; muộn: mất cọc |
 | `GET /my/sessions` | C | lịch sử chơi của chính mình |

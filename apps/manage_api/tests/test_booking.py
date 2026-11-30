@@ -69,6 +69,8 @@ def p(tmp_path):
             ids = (a.id, b.id)
         env = {"app": app, "clock": clock, "a": ids[0], "b": ids[1], "owner": sign_in(app, "owner-a"), "staff": sign_in(app, "staff-a"),
                "owner_b": sign_in(app, "owner-b")}
+        all_day = [{"weekday": w, "closed": False, "open_minute": 0, "close_minute": 1440} for w in range(7)]
+        assert env["owner"].put(f"/api/venues/{env['a']}/opening-hours", json={"days": all_day}).status_code == 200
         env["table"] = env["owner"].post(f"/api/venues/{env['a']}/tables", json={"name": "Bàn 1", "hourly_rate": 60000}).json()
         env["table2"] = env["owner"].post(f"/api/venues/{env['a']}/tables", json={"name": "Bàn 2", "hourly_rate": 60000}).json()
         env["cust"], _ = register(app, "quan-a", "0901111111", "An")

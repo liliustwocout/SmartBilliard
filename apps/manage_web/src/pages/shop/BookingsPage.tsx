@@ -7,6 +7,7 @@ import { dateTime, money } from '../../format';
 import { BOOKING_LABEL, DEPOSIT_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { OpeningHoursEditor } from './OpeningHoursEditor';
 
 function SettingsCard({ venueId }: { venueId: number }) {
   const toast = useToast();
@@ -109,12 +110,20 @@ export function BookingsPage() {
           )}
       </div>
       {user?.role === 'owner' && (
-        <details className="disclosure">
-          <summary>Luật đặt bàn và tiền cọc</summary>
-          <div className="disclosure-body">
-            <SettingsCard venueId={venueId} />
-          </div>
-        </details>
+        <>
+          <details className="disclosure">
+            <summary>Giờ mở cửa</summary>
+            <div className="disclosure-body">
+              <OpeningHoursEditor venueId={venueId} />
+            </div>
+          </details>
+          <details className="disclosure">
+            <summary>Luật đặt bàn và tiền cọc</summary>
+            <div className="disclosure-body">
+              <SettingsCard venueId={venueId} />
+            </div>
+          </details>
+        </>
       )}
       <ConfirmDialog open={action !== null} title={current?.title ?? ''} description={current?.body ?? ''}
         confirmLabel={current?.label ?? ''} cancelLabel={current?.cancelLabel}

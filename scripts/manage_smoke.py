@@ -128,6 +128,7 @@ def run(base: str) -> None:
 
     v = f"/api/venues/{vid}"
     table = owner.call("POST", f"{v}/tables", {"name": "Bàn 1", "hourly_rate": 60000})
+    owner.call("PUT", f"{v}/opening-hours", {"days": [{"weekday": w, "closed": False, "open_minute": 0, "close_minute": 1440} for w in range(7)]})
     product = owner.call("POST", f"{v}/products", {"name": "Nước suối", "price": 10000})
     owner.call("PUT", f"{v}/networks", {"networks": [{"cidr": "127.0.0.1", "label": "Máy smoke"}]})
     settings = owner.call("GET", f"{v}/game-settings")
@@ -162,6 +163,8 @@ def run(base: str) -> None:
     step("khách tự đăng ký và không vào được khu vận hành")
 
     start = (datetime.now(timezone.utc) + timedelta(hours=3)).replace(minute=0, second=0, microsecond=0)
+    avail = customer.call("GET", f"{v}/availability?date={start.astimezone().date().isoformat()}")
+    assert "open_windows" in avail and len(avail["open_windows"]) >= 1
     booking = customer.call("POST", f"{v}/my/bookings", {"table_id": table["id"], "start_at": start.isoformat().replace("+00:00", "Z"), "duration_minutes": 60})
     assert booking["status"] == "PENDING" and booking["deposit"]["is_mock"] is True
     confirmed = customer.call("POST", f"{v}/my/bookings/{booking['id']}/deposit/mock-pay", {})

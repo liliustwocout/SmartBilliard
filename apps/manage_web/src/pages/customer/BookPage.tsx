@@ -30,13 +30,25 @@ export function BookPage() {
 
   const slots = useMemo(() => {
     if (!table) return [];
-    const busy = table.busy.map(b => [new Date(b.start_at).getTime(), new Date(b.end_at).getTime()]);
-    return Array.from({ length: (24 * 60) / SLOT_STEP }, (_, i) => i * SLOT_STEP).map(minute => {
+    if (data?.closed_today && !data.open_windows) return [];
+    const windows = data?.open_windows?.map(w => [new Date(w.start_at).getTime(), new Date(w.end_at).getTime()] as const) ?? null;
+    const busy = table.busy.map(b => [new Date(b.start_at).getTime(), new Date(b.end_at).getTime()] as const);
+    const list: Array<{ minute: number; free: boolean }> = [];
+    for (let minute = 0; minute < 24 * 60; minute += SLOT_STEP) {
       const start = new Date(slotIso(date, minute)).getTime();
+      if (start < serverNow) continue; // giờ đã qua không hiện
       const end = start + duration * 60_000;
-      return { minute, past: start < serverNow, free: !busy.some(([bs, be]) => bs < end && be > start) };
-    }).filter(s => !s.past); // giờ đã qua không hiện
-  }, [table, date, duration, serverNow]);
+      let fitsWindow = true;
+      if (windows !== null) {
+        const matching = windows.filter(([ws, we]) => ws <= start && start < we);
+        if (matching.length === 0) continue;
+        fitsWindow = matching.some(([, we]) => end <= we);
+      }
+      const isBusy = busy.some(([bs, be]) => bs < end && be > start);
+      list.push({ minute, free: fitsWindow && !isBusy });
+    }
+    return list;
+  }, [table, data?.closed_today, data?.open_windows, date, duration, serverNow]);
 
   async function createBooking() {
     if (!table || slot === null) return;
@@ -56,6 +68,10 @@ export function BookPage() {
 
   const today = todayVN();
   const days = Array.from({ length: 15 }, (_, i) => addDays(today, i));
+  const closedToday = Boolean(data.closed_today);
+  const hasWindows = data.open_windows !== undefined;
+  const nextOpenDate = data.next_open_date ?? null;
+  const selectedSlotValid = slot !== null && slots.some(s => s.minute === slot && s.free);
   const endMinute = slot === null ? null : (slot + duration) % (24 * 60);
   const groups = [
     { label: 'Sáng', items: slots.filter(s => s.minute < 12 * 60) },
@@ -82,6 +98,11 @@ export function BookPage() {
                 );
               })}
             </div>
+            {(closedToday || data.hours_text) && (
+              <p className={`hours-line${closedToday ? ' hours-line-closed' : ''}`}>
+                {closedToday ? 'Quán nghỉ ngày này' : `Giờ mở cửa: ${data.hours_text}`}
+              </p>
+            )}
           </section>
 
           <section className="book-step" aria-labelledby="step-table">
@@ -113,7 +134,24 @@ export function BookPage() {
               </div>
             </div>
             <div className="slots" role="radiogroup" aria-label="Giờ bắt đầu">
-              {slots.length === 0 && <p className="muted">{date === today ? 'Hôm nay không còn giờ để đặt. Hãy chọn ngày khác.' : 'Ngày này không còn giờ để đặt.'}</p>}
+              {(closedToday || slots.length === 0) && (
+                <div className="slots-empty" role="status">
+                  <p>
+                    {closedToday
+                      ? 'Quán nghỉ ngày này.'
+                      : hasWindows
+                        ? 'Ngày này không còn giờ trong giờ mở cửa.'
+                        : date === today
+                          ? 'Hôm nay không còn giờ để đặt. Hãy chọn ngày khác.'
+                          : 'Ngày này không còn giờ để đặt.'}
+                  </p>
+                  {nextOpenDate && nextOpenDate !== date && (
+                    <Button variant="secondary" onClick={() => { setDate(nextOpenDate); setSlot(null); }}>
+                      Xem ngày {nextOpenDate.slice(8, 10)}/{nextOpenDate.slice(5, 7)}
+                    </Button>
+                  )}
+                </div>
+              )}
               {groups.map(group => (
                 <div key={group.label} className="slot-group" role="presentation">
                   <span className="slot-group-label" aria-hidden="true">{group.label}</span>
@@ -126,21 +164,23 @@ export function BookPage() {
                 </div>
               ))}
             </div>
-            <p className="slot-legend">
-              <span className="legend-item"><span className="legend-dot legend-free" aria-hidden="true" />Còn trống</span>
-              <span className="legend-item"><span className="legend-dot legend-busy" aria-hidden="true" />Đã có người đặt</span>
-            </p>
+            {slots.length > 0 && (
+              <p className="slot-legend">
+                <span className="legend-item"><span className="legend-dot legend-free" aria-hidden="true" />Còn trống</span>
+                <span className="legend-item"><span className="legend-dot legend-busy" aria-hidden="true" />Đã có người đặt</span>
+              </p>
+            )}
           </section>
 
           <div className="booking-bar">
             <div className="booking-bar-text">
-              {table && slot !== null && endMinute !== null ? (
+              {table && selectedSlotValid && slot !== null && endMinute !== null ? (
                 <><strong>{table.name} · {clockLabel(slot)}–{clockLabel(endMinute)}</strong><span className="muted">{date.slice(8, 10)}/{date.slice(5, 7)} · {money(Math.round(table.hourly_rate * duration / 60))} tiền giờ{data.settings.deposit_amount > 0 ? ` · cọc ${money(data.settings.deposit_amount)}` : ''}</span></>
               ) : table ? (
                 <><strong>{table.name} · chọn giờ bắt đầu</strong><span className="muted">{date.slice(8, 10)}/{date.slice(5, 7)} · {money(table.hourly_rate)}/giờ</span></>
               ) : <span>Chọn bàn và giờ bắt đầu</span>}
             </div>
-            <Button variant="primary" disabled={slot === null} onClick={() => { setError(''); setConfirming(true); }}>Tiếp tục</Button>
+            <Button variant="primary" disabled={!selectedSlotValid} onClick={() => { setError(''); setConfirming(true); }}>Tiếp tục</Button>
           </div>
         </>
       )}

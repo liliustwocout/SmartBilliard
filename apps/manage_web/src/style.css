@@ -547,6 +547,7 @@ body:has(.customer-nav) .toasts { bottom: 92px; }
 .login-form { display: grid; align-content: center; padding: var(--space-6); }
 .login-card { display: grid; gap: var(--space-5); width: min(100%, 400px); margin-inline: auto; }
 .notice { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--info-bg); color: var(--info); font-size: var(--text-sm); }
+.notice-warn { background: var(--warn-bg); color: var(--ink); border-left: 4px solid var(--warn); }
 
 @media (max-width: 899px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
@@ -758,6 +759,67 @@ dialog.sheet::backdrop { background: var(--overlay); }
 .day-chip strong { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.1; color: var(--ink); }
 .day-chip[aria-checked="true"] { background: var(--cloth); border-color: var(--wood); color: #cfe6e3; box-shadow: 0 3px 0 var(--wood); }
 .day-chip[aria-checked="true"] strong { color: #fff; }
+.hours-line { margin: 0; font-size: var(--text-sm); color: var(--ink-soft); }
+.hours-line-closed { color: var(--warn); font-weight: 600; }
+.slots-empty { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink-soft); }
+
+/* ---- Giờ mở cửa (chủ quán) ---- */
+.hours-hint { font-size: var(--text-sm); }
+.hours-list { display: grid; gap: var(--space-2); }
+.hours-row {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.hours-row-closed { background: var(--surface); }
+.hours-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+.hours-day { font-weight: 600; color: var(--ink); }
+.hours-row .switch { gap: var(--space-2); }
+.hours-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+.hours-times .field { min-width: 0; }
+.hours-times .input { min-width: 0; min-height: 44px; padding-inline: var(--space-2); }
+.hours-closed-note { font-size: var(--text-sm); }
+.hours-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 419px) {
+  .hours-times {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 639px) {
+  .hours-actions .btn { width: 100%; }
+}
+@media (min-width: 720px) {
+  .hours-row {
+    grid-template-columns: 92px auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+  }
+  .hours-row-head { display: contents; }
+  .hours-times { gap: var(--space-3); }
+  .hours-times .field {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .hours-times .field > label { flex: none; white-space: nowrap; }
+  .hours-times .input { flex: 1 1 auto; padding-inline: var(--space-3); }
+}
 
 .table-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
 .table-pick { position: relative; display: grid; gap: 2px; justify-items: start; padding: var(--space-3); text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius-md); color: var(--ink); cursor: pointer; }
