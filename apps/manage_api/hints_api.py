@@ -3,7 +3,7 @@
 Module này chỉ thực hiện truy vấn SELECT và tuyệt đối không ghi vào cơ sở dữ liệu
 (không gọi db.add/commit/flush, không tạo bản ghi cài đặt mặc định, không cập nhật trạng thái hết hạn)."""
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Callable, Literal
 from zoneinfo import ZoneInfo
 
@@ -69,8 +69,26 @@ def rank(hints: list[Hint], limit: int = MAX_HINTS) -> list[Hint]:
     )[:limit]
 
 
+def _to_local(value: datetime, zone: ZoneInfo) -> datetime:
+    return value.replace(tzinfo=timezone.utc).astimezone(zone) if value.tzinfo is None else value.astimezone(zone)
+
+
+def _is_end_of_today(value: datetime, today: str, zone: ZoneInfo) -> bool:
+    local = _to_local(value, zone)
+    tomorrow = date.fromisoformat(today) + timedelta(days=1)
+    return (
+        local.date() == tomorrow
+        and local.hour == 0
+        and local.minute == 0
+        and local.second == 0
+        and local.microsecond == 0
+    )
+
+
 def _fmt_time(value: datetime, today: str, zone: ZoneInfo) -> str:
-    local = value.replace(tzinfo=timezone.utc).astimezone(zone) if value.tzinfo is None else value.astimezone(zone)
+    if _is_end_of_today(value, today, zone):
+        return "cuối hôm nay"
+    local = _to_local(value, zone)
     hm = local.strftime("%H:%M")
     return hm if local.date().isoformat() == today else f"{hm} {local.strftime('%d/%m')}"
 
@@ -247,11 +265,20 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                 ).all()
                 if tickets:
                     earliest = tickets[0]
-                    exp_str = _fmt_time(earliest.expires_at, today, zone)
-                    if len(tickets) == 1:
-                        msg = f"Bạn có 1 lượt quay may mắn, hạn dùng đến {exp_str} — thử vận may ngay nhé!"
+                    if _is_end_of_today(earliest.expires_at, today, zone):
+                        if len(tickets) == 1:
+                            msg = "Bạn có 1 lượt quay may mắn, dùng trước khi hết hôm nay nhé!"
+                        else:
+                            msg = (
+                                f"Bạn có {len(tickets)} lượt quay may mắn, lượt sớm nhất hết hạn khi hết hôm nay"
+                                " — quay ngay nhé!"
+                            )
                     else:
-                        msg = f"Bạn có {len(tickets)} lượt quay may mắn, lượt sớm nhất hết hạn lúc {exp_str} — quay ngay nhé!"
+                        exp_str = _fmt_time(earliest.expires_at, today, zone)
+                        if len(tickets) == 1:
+                            msg = f"Bạn có 1 lượt quay may mắn, hạn dùng đến {exp_str} — thử vận may ngay nhé!"
+                        else:
+                            msg = f"Bạn có {len(tickets)} lượt quay may mắn, lượt sớm nhất hết hạn lúc {exp_str} — quay ngay nhé!"
                     hints.append(
                         Hint(
                             id=f"spin:{earliest.id}",

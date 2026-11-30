@@ -5,7 +5,7 @@ import type { GameState } from '../../api';
 import { useAuth } from '../../auth';
 import { useMascotMuted } from '../../mascotPrefs';
 import { useLoad } from '../../useLoad';
-import { Button, Card, Field, useToast } from '../../ui/components';
+import { Button, Card, Field, Switch, useToast } from '../../ui/components';
 import { ThemeToggle } from '../../ui/ThemeToggle';
 import { initials } from './CustomerShell';
 
@@ -84,10 +84,7 @@ export function ProfilePage() {
             <span>Giao diện sáng/tối</span>
             <ThemeToggle />
           </div>
-          <label className="row" style={{ justifyContent: 'space-between', cursor: 'pointer' }}>
-            <span>Hiện Tròn Vo</span>
-            <input type="checkbox" checked={!muted} onChange={e => setMuted(!e.target.checked)} />
-          </label>
+          <Switch label="Hiện Tròn Vo" checked={!muted} onChange={checked => setMuted(!checked)} />
         </div>
       </Card>
       <Button variant="danger" size="lg" block onClick={() => void leave()}>Đăng xuất</Button>

@@ -98,8 +98,10 @@ function MascotDockBody({
 
   const day = serverTime ? venueDay(serverTime) : null;
   const snoozed = day ? snoozedIds(userId, day) : new Set<string>();
-  const visible = hints.filter(hint => !snoozed.has(hint.id));
-  const visibleKey = visible.map(hint => `${hint.id}:${hint.severity}`).join('\0');
+  const allVisible = hints.filter(hint => !snoozed.has(hint.id));
+  const nonGreeting = allVisible.filter(hint => hint.kind !== 'greeting');
+  const visible = nonGreeting.length > 0 ? nonGreeting : allVisible;
+  const visibleKey = visible.map(hint => `${hint.id}:${hint.kind}:${hint.severity}`).join('\0');
 
   useEffect(() => {
     const onResize = () => {
@@ -122,7 +124,7 @@ function MascotDockBody({
     if (visible.length === 0) return;
     const seen = seenIds(userId);
     const firstUnseen = visible.findIndex(
-      hint => !seen.has(hint.id) && (!isPhone || hint.severity === 'warn'),
+      hint => hint.kind !== 'greeting' && !seen.has(hint.id) && (!isPhone || hint.severity === 'warn'),
     );
     if (firstUnseen !== -1) {
       setIndex(firstUnseen);
@@ -132,7 +134,7 @@ function MascotDockBody({
   }, [userId, visibleKey, isPhone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const seen = seenIds(userId);
-  const unseenCount = visible.filter(hint => !seen.has(hint.id)).length;
+  const unseenCount = visible.filter(hint => hint.kind !== 'greeting' && !seen.has(hint.id)).length;
   const safeIndex = visible.length === 0 ? 0 : Math.min(index, visible.length - 1);
   const current = visible[safeIndex] ?? null;
 

@@ -183,6 +183,16 @@ def test_spin_ticket_hint_and_expiry(p):
     assert all(h["kind"] != "spin_ticket" for h in hints_expired)
 
 
+def test_spin_expiring_at_midnight_says_end_of_today(p):
+    checked = p["cust"].post(v(p, "/my/checkin"), json={})
+    assert checked.status_code == 200 and checked.json()["ticket_id"] is not None
+    hints = p["cust"].get("/api/hints").json()["hints"]
+    spin = next(h for h in hints if h["kind"] == "spin_ticket")
+    assert "hết hôm nay" in spin["message"]
+    assert "00:00" not in spin["message"]
+    assert spin["message"] == "Bạn có 1 lượt quay may mắn, dùng trước khi hết hôm nay nhé!"
+
+
 def test_voucher_expiring_within_24h(p):
     naive = START.replace(tzinfo=None)
     with Session(p["app"].state.engine) as db:

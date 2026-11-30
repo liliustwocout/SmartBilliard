@@ -47,6 +47,33 @@ export function SelectField({ label, error, id, children, ...rest }: { label: st
   );
 }
 
+export function Switch({ checked, onChange, label, id }: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  id?: string;
+}) {
+  const auto = useId();
+  const inputId = id ?? auto;
+  return (
+    <label className="switch" htmlFor={inputId}>
+      <span className="switch-label">{label}</span>
+      <span className="switch-control">
+        <input
+          id={inputId}
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          onChange={e => onChange(e.target.checked)}
+        />
+        <span className="switch-track" aria-hidden="true">
+          <span className="switch-thumb" />
+        </span>
+      </span>
+    </label>
+  );
+}
+
 export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'ok' | 'warn' | 'info' | 'danger'; children: ReactNode }) {
   return <span className={`badge${tone === 'neutral' ? '' : ` badge-${tone}`}`}>{children}</span>;
 }
@@ -197,20 +224,20 @@ export function TableCard({ name, state, clock, amount, rate, actions, onOpen }:
         onClick: (e: React.MouseEvent) => { if (!inButton(e.target)) onOpen(); },
         onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(); },
       } : {})}>
-      <header><h3>{name}</h3><Badge tone={label.tone}>{label.text}</Badge></header>
-      <FeltTable state={state} title={`Mặt ${name.toLowerCase()}`} />
+      <header className="table-card-head"><h3>{name}</h3><Badge tone={label.tone}>{label.text}</Badge></header>
+      <div className="table-card-felt"><FeltTable state={state} title={`Mặt ${name.toLowerCase()}`} /></div>
       {state === 'playing' && clock ? (
-        <div className="meta">
+        <div className="meta table-card-live">
           <span className="num clock" aria-label="Thời gian đã chơi">{clock}</span>
-          <span className="num" style={{ fontSize: 'var(--text-xl)', color: 'var(--ink)' }}>{amount}</span>
+          <span className="num table-card-amount">{amount}</span>
         </div>
       ) : (
-        <div className="meta" aria-hidden="true">
+        <div className="meta table-card-live" aria-hidden="true">
           <span className="num clock" style={{ color: 'var(--ink-faint)' }}>--:--:--</span>
         </div>
       )}
-      <div className="meta"><span>Giá giờ</span><span className="num">{rate}</span></div>
-      {actions && <div className="row">{actions}</div>}
+      <div className="meta table-card-rate"><span>Giá giờ</span><span className="num">{rate}</span></div>
+      {actions && <div className="row table-card-actions">{actions}</div>}
     </article>
   );
 }

@@ -3,14 +3,19 @@ import { api } from '../../api';
 import type { GameState, SpinResultView } from '../../api';
 import { useAuth } from '../../auth';
 import { dateTime } from '../../format';
+import { useMascotMuted } from '../../mascotPrefs';
 import { useLoad } from '../../useLoad';
 import { Button, Card, EmptyState, ErrorState, Modal, Skeleton } from '../../ui/components';
+import { Mascot } from '../../ui/Mascot';
 import { Wheel } from '../../ui/Wheel';
 import { prizeText } from './prize';
+
+const CONFETTI_COUNT = 12;
 
 /** Vòng quay may mắn. Không hiển thị tỷ lệ trúng: khách chỉ thấy các phần thưởng và kết quả máy chủ trả về. */
 export function SpinPage() {
   const { state } = useAuth();
+  const [muted] = useMascotMuted();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
   const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
   const [spinning, setSpinning] = useState<{ ticketId: number; result: SpinResultView | null } | null>(null);
@@ -53,11 +58,21 @@ export function SpinPage() {
       <Modal open={revealed !== null} title={revealed?.prize.kind === 'nothing' ? 'Lần này chưa may mắn' : 'Chúc mừng bạn!'} onClose={() => setRevealed(null)}
         actions={<><a className="btn btn-secondary" href="#/my/wallet" onClick={() => setRevealed(null)}>Xem ví</a><Button variant="primary" onClick={() => setRevealed(null)}>Đóng</Button></>}>
         {revealed && (
-          <div className="stack">
+          <div className="stack spin-result">
+            {revealed.prize.kind !== 'nothing' && (
+              <div className="confetti" aria-hidden="true">
+                {Array.from({ length: CONFETTI_COUNT }, (_, i) => <span key={i} className="confetti-piece" />)}
+              </div>
+            )}
+            {!muted && (
+              <div className="spin-result-mascot">
+                <Mascot mood={revealed.prize.kind === 'nothing' ? 'remind' : 'happy'} />
+              </div>
+            )}
             <p className="num" data-testid="prize-result" style={{ fontSize: 'var(--text-2xl)' }}>{prizeText(revealed.prize.kind, revealed.prize.value, revealed.prize.name)}</p>
             {revealed.voucher && <p>Mã voucher: <strong className="num voucher-code">{revealed.voucher.code}</strong><br /><span className="muted">Dùng trước {dateTime(revealed.voucher.expires_at)}</span></p>}
             {revealed.prize.kind === 'points' && <p className="muted">Tổng điểm của bạn: {revealed.points}.</p>}
-            {revealed.prize.kind === 'nothing' && <p className="muted">Check-in ngày mai để nhận thêm lượt quay.</p>}
+            {revealed.prize.kind === 'nothing' && <p className="muted">Không sao đâu! Check-in ngày mai để nhận thêm lượt quay nhé.</p>}
           </div>
         )}
       </Modal>

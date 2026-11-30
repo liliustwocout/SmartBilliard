@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { setCsrfToken } from './api';
-import type { AuthUser, BookingView, SessionView, TableRow } from './api';
+import type { AuthUser, Availability, BookingView, GameState, Hint, HintsResponse, SessionView, TableRow } from './api';
+import { AuthProvider } from './auth';
 import { mobileTabsFor } from './pages/AppShell';
 import { DataTable } from './ui/components';
+import { MascotDock } from './ui/MascotDock';
 import { useMediaQuery } from './useMediaQuery';
 
 function stubMobileMatchMedia() {
@@ -239,5 +241,191 @@ describe('mobile layout and navigation', () => {
       listeners.forEach(cb => cb());
     });
     expect(screen.getByTestId('mq').textContent).toBe('false');
+  });
+
+  const customer: AuthUser = { id: 9, role: 'customer', login: '0901111111', display_name: 'Anh Nam', must_change_password: false, venue, csrf_token: 'tok' };
+  const minimalGame: GameState = {
+    points: 100,
+    level: { name: 'Bạc', next_at: 500 },
+    streak: 2,
+    best_streak: 4,
+    checked_in_today: true,
+    checkin_mode: 'wifi',
+    checkin_points: 10,
+    needs_code: false,
+    calendar: [],
+    next_milestone: null,
+    tickets: [],
+    wheel: { enabled: false, prizes: [], daily_guarantee: false },
+    vouchers: [],
+    ledger: [],
+  };
+
+  it('Hiện Tròn Vo is a 44px switch', async () => {
+    window.location.hash = '#/my/profile';
+    mock([
+      ['GET /api/auth/me', () => json(customer)],
+      ['GET /api/venues/1/my/game', () => json(minimalGame)],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    const toggle = (await screen.findByRole('switch', { name: 'Hiện Tròn Vo' })) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.closest('label.switch')).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(toggle.checked).toBe(false);
+    expect(window.localStorage.getItem(`tronvo:muted:${customer.id}`)).toBe('1');
+  });
+
+  it('booking bar summarises the chosen table', async () => {
+    const availability: Availability = {
+      server_time: new Date().toISOString(),
+      settings: { deposit_amount: 50000, hold_minutes: 15, refund_before_minutes: 60, noshow_grace_minutes: 30, payment_is_mock: true },
+      durations: [60],
+      tables: [
+        { id: 1, name: 'Bàn 1', table_type: 'pool', hourly_rate: 60000, playing_now: false, busy: [] },
+        { id: 2, name: 'Bàn 2', table_type: 'pool', hourly_rate: 80000, playing_now: false, busy: [] },
+      ],
+    };
+    window.location.hash = '#/my/book';
+    mock([
+      ['GET /api/auth/me', () => json(customer)],
+      ['GET /api/venues/1/availability', () => json(availability)],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    const group = await screen.findByRole('radiogroup', { name: 'Chọn bàn' });
+    const card1 = within(group).getByRole('radio', { name: /Bàn 1/ });
+    const card2 = within(group).getByRole('radio', { name: /Bàn 2/ });
+    fireEvent.click(card2);
+    const bar = document.querySelector('.booking-bar') as HTMLElement;
+    expect(bar).toBeTruthy();
+    expect(bar.textContent).toContain('Bàn 2');
+    expect(card2.textContent).toContain('Đã chọn');
+    expect(card1.textContent).not.toContain('Đã chọn');
+  });
+
+  it('spin win shows the happy mascot, a miss does not celebrate', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('reduced-motion'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const spinGame: GameState = {
+      ...minimalGame,
+      tickets: [{ id: 41, day: '2026-11-30', expires_at: '2026-12-01T00:00:00Z' }],
+      wheel: {
+        enabled: true,
+        prizes: [
+          { id: 1, name: '+20 điểm', kind: 'points', value: 20 },
+          { id: 2, name: 'Chúc may mắn', kind: 'nothing', value: 0 },
+        ],
+        daily_guarantee: false,
+      },
+    };
+    window.location.hash = '#/my/spin';
+    mock([
+      ['GET /api/auth/me', () => json(customer)],
+      ['GET /api/venues/1/my/game', () => json(spinGame)],
+      ['POST /api/venues/1/my/spins/41/spin', () => json({
+        duplicate: false,
+        prize: { id: 1, name: '+20 điểm', kind: 'points', value: 20 },
+        prize_index: 0,
+        voucher: null,
+        points: 120,
+      })],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Quay (1 lượt)' }));
+    const winDialog = await screen.findByRole('dialog', { name: 'Chúc mừng bạn!' });
+    expect(winDialog.querySelector('img.tronvo-img')).toBeTruthy();
+    expect(winDialog.querySelector('.confetti')).toBeTruthy();
+
+    cleanup();
+    mock([
+      ['GET /api/auth/me', () => json(customer)],
+      ['GET /api/venues/1/my/game', () => json(spinGame)],
+      ['POST /api/venues/1/my/spins/41/spin', () => json({
+        duplicate: false,
+        prize: { id: 2, name: 'Chúc may mắn', kind: 'nothing', value: 0 },
+        prize_index: 1,
+        voucher: null,
+        points: 100,
+      })],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Quay (1 lượt)' }));
+    const missDialog = await screen.findByRole('dialog', { name: 'Lần này chưa may mắn' });
+    expect(missDialog.querySelector('img.tronvo-img')).toBeTruthy();
+    expect(missDialog.querySelector('.confetti')).toBeNull();
+  });
+
+  it('greeting does not pop the mascot bubble', async () => {
+    const greetingHint: Hint = {
+      id: 'g1',
+      kind: 'greeting',
+      severity: 'info',
+      mood: 'wave',
+      message: 'Chào buổi tối Anh Nam!',
+      action: null,
+    };
+    const remindHint: Hint = {
+      id: 'r1',
+      kind: 'spin',
+      severity: 'remind',
+      mood: 'remind',
+      message: 'Bạn có 1 lượt quay hôm nay.',
+      action: null,
+    };
+
+    const calls1: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${url}`;
+      calls1.push(key);
+      if (key === 'GET /api/auth/me') return json(customer);
+      if (key === 'GET /api/hints') return json({ server_time: '2026-11-30T12:00:00Z', hints: [greetingHint] } satisfies HintsResponse);
+      return json({ detail: 'not mocked' }, 404);
+    }));
+    render(<AuthProvider><MascotDock /></AuthProvider>);
+    await waitFor(() => expect(calls1).toContain('GET /api/hints'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+
+    const cat = screen.getByRole('button', { name: 'Tròn Vo' });
+    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
+    expect(cat.querySelector('.tronvo-badge')).toBeNull();
+
+    fireEvent.click(cat);
+    const greetDialog = screen.getByRole('dialog', { name: 'Tròn Vo nói' });
+    expect(greetDialog.textContent).toContain(greetingHint.message);
+
+    cleanup();
+    window.localStorage.clear();
+    mock([
+      ['GET /api/auth/me', () => json(customer)],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [greetingHint, remindHint] } satisfies HintsResponse)],
+    ]);
+    render(<AuthProvider><MascotDock /></AuthProvider>);
+    const remindDialog = await screen.findByRole('dialog', { name: 'Tròn Vo nói' });
+    expect(remindDialog.textContent).toContain(remindHint.message);
+    expect(remindDialog.textContent).not.toContain(greetingHint.message);
+    expect(screen.queryByRole('button', { name: 'Lời nhắc tiếp theo' })).toBeNull();
+  });
+
+  it('top bar uses the tab label on phones', async () => {
+    stubMobileMatchMedia();
+    window.location.hash = '#/';
+    mock([
+      ['GET /api/auth/me', () => json(owner)],
+      ['GET /api/venues/1/tables', () => json({ server_time: '2026-11-30T12:00:00Z', tables: [] })],
+      ['GET /api/venues/1/revenue/today', () => json({ date: '2026-11-30', total_vnd: 0, session_count: 0, by_table: [] })],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    await screen.findByRole('navigation', { name: 'Điều hướng nhanh' });
+    const topLabel = document.querySelector('.sidebar-page');
+    expect(topLabel?.textContent).toBe('Bàn');
   });
 });

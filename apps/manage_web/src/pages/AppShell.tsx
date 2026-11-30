@@ -170,7 +170,9 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
     .filter((i): i is NavItem => Boolean(i));
   const sheetItems = items.filter(i => !tabSet.has(i.href));
   const activeItem = items.find(i => i.active(route));
-  const moreActive = !tabItems.some(i => i.active(route));
+  const activeTab = tabItems.find(i => i.active(route));
+  const mobilePageLabel = activeTab && user ? mobileTabLabel(activeTab, user.role) : activeItem?.label;
+  const moreActive = !activeTab;
   const routeKey = route.name === 'venue' ? `venue:${route.id}` : route.name === 'customer-entry' ? `c:${route.slug}` : route.name;
 
   useEffect(() => { setSheetOpen(false); }, [routeKey, isMobile]);
@@ -189,7 +191,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
         <div className="brand">
           <BrandBall />
           <span>SmartBilliard</span>
-          {isMobile && activeItem && <span className="sidebar-page">{activeItem.label}</span>}
+          {isMobile && mobilePageLabel && <span className="sidebar-page">{mobilePageLabel}</span>}
         </div>
         {!isMobile && (
           <>

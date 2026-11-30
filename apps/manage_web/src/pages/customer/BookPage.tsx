@@ -87,15 +87,19 @@ export function BookPage() {
           <section className="book-step" aria-labelledby="step-table">
             <h2 id="step-table"><span className="step-ball">2</span>Chọn bàn</h2>
             <div className="table-picks" role="radiogroup" aria-label="Chọn bàn">
-              {data.tables.map(t => (
-                <button key={t.id} type="button" role="radio" aria-checked={t.id === table?.id} className="table-pick"
-                  onClick={() => { setTableId(t.id); setSlot(null); }}>
-                  <FeltTable state={t.playing_now && date === today ? 'playing' : 'free'} title={`Mặt ${t.name.toLowerCase()}`} />
-                  <strong>{t.name}</strong>
-                  <span className="num">{money(t.hourly_rate)}/giờ</span>
-                  {t.playing_now && date === today && <span className="pick-note">Đang có khách chơi</span>}
-                </button>
-              ))}
+              {data.tables.map(t => {
+                const selected = t.id === table?.id;
+                return (
+                  <button key={t.id} type="button" role="radio" aria-checked={selected} className="table-pick"
+                    onClick={() => { setTableId(t.id); setSlot(null); }}>
+                    {selected && <span className="pick-check">✓ Đã chọn</span>}
+                    <FeltTable state={t.playing_now && date === today ? 'playing' : 'free'} title={`Mặt ${t.name.toLowerCase()}`} />
+                    <strong>{t.name}</strong>
+                    <span className="num">{money(t.hourly_rate)}/giờ</span>
+                    {t.playing_now && date === today && <span className="pick-note">Đang có khách chơi</span>}
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -122,13 +126,18 @@ export function BookPage() {
                 </div>
               ))}
             </div>
-            <p className="slot-legend"><span className="legend-free" aria-hidden="true" />Còn trống<span className="legend-busy" aria-hidden="true" />Đã có người đặt hoặc chồng giờ</p>
+            <p className="slot-legend">
+              <span className="legend-item"><span className="legend-dot legend-free" aria-hidden="true" />Còn trống</span>
+              <span className="legend-item"><span className="legend-dot legend-busy" aria-hidden="true" />Đã có người đặt</span>
+            </p>
           </section>
 
           <div className="booking-bar">
             <div className="booking-bar-text">
               {table && slot !== null && endMinute !== null ? (
                 <><strong>{table.name} · {clockLabel(slot)}–{clockLabel(endMinute)}</strong><span className="muted">{date.slice(8, 10)}/{date.slice(5, 7)} · {money(Math.round(table.hourly_rate * duration / 60))} tiền giờ{data.settings.deposit_amount > 0 ? ` · cọc ${money(data.settings.deposit_amount)}` : ''}</span></>
+              ) : table ? (
+                <><strong>{table.name} · chọn giờ bắt đầu</strong><span className="muted">{date.slice(8, 10)}/{date.slice(5, 7)} · {money(table.hourly_rate)}/giờ</span></>
               ) : <span>Chọn bàn và giờ bắt đầu</span>}
             </div>
             <Button variant="primary" disabled={slot === null} onClick={() => { setError(''); setConfirming(true); }}>Tiếp tục</Button>
