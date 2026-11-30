@@ -6,7 +6,14 @@ import importlib.util
 from pathlib import Path
 import sys
 
-from PIL import Image, ImageDraw
+import pytest
+
+PIL = pytest.importorskip(
+    "PIL",
+    reason="Pillow chỉ cần cho script tạo ảnh linh vật; CI không cài.",
+)
+
+from PIL import Image, ImageDraw  # noqa: E402
 
 SCRIPT_PATH = Path(__file__).resolve().parents[3] / "scripts" / "mascot_assets.py"
 
