@@ -661,3 +661,17 @@ def test_owner_stats_list_recent_spins_and_checkins(p, monkeypatch):
     assert stats["checkins_today"] == 1 and stats["plan"]["spins"] == 1 and stats["recent"][0]["customer"] == "Khách 1111"
     assert p["owner_b"].get(v(p, "/game-stats", "b")).json()["checkins_today"] == 0
     assert p["owner_b"].get(v(p, "/game-stats", "a")).status_code == 404
+
+
+def test_current_streak_counts_only_today_or_yesterday():
+    assert game_api.current_streak(None, 0, "2026-11-30") == 0
+    assert game_api.current_streak("2026-11-30", 4, "2026-11-30") == 4
+    assert game_api.current_streak("2026-11-29", 4, "2026-11-30") == 4
+    assert game_api.current_streak("2026-11-28", 4, "2026-11-30") == 0
+
+
+def test_wheel_ready_needs_two_prizes_and_a_blank():
+    from types import SimpleNamespace as P
+    assert not game_api.wheel_ready([P(kind="nothing")])
+    assert not game_api.wheel_ready([P(kind="points"), P(kind="points")])
+    assert game_api.wheel_ready([P(kind="points"), P(kind="nothing")])

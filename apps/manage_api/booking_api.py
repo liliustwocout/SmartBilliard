@@ -26,6 +26,7 @@ MAX_DAYS_AHEAD = 14
 MAX_OPEN_BOOKINGS = 3
 EARLY_CHECKIN_MINUTES = 30
 BLOCKING = ("PENDING", "CONFIRMED", "CHECKED_IN")
+DEFAULT_BOOKING_SETTINGS = {"deposit_amount": 50000, "hold_minutes": 15, "refund_before_minutes": 60, "noshow_grace_minutes": 30}
 
 
 class SettingsBody(BaseModel):
@@ -60,8 +61,7 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
     def settings_for(db: Session, venue_id: int) -> VenueBookingSettings:
         row = db.get(VenueBookingSettings, venue_id)
         if row is None:
-            row = VenueBookingSettings(venue_id=venue_id, deposit_amount=50000, hold_minutes=15,
-                                       refund_before_minutes=60, noshow_grace_minutes=30)
+            row = VenueBookingSettings(venue_id=venue_id, **DEFAULT_BOOKING_SETTINGS)
             db.add(row)
             db.flush()
         return row

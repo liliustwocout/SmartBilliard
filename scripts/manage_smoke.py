@@ -116,6 +116,7 @@ def run(base: str) -> None:
     admin.login("admin@smoke.test", ADMIN_PASSWORD)
     created = admin.call("POST", "/api/admin/venues", {"name": "Bi-a Smoke", "owner": {"login": "chu@smoke.test", "display_name": "Chủ smoke"}})
     vid, slug = created["venue"]["id"], created["venue"]["slug"]
+    admin_hints_before = admin.call("GET", "/api/hints", expect=200)["hints"]
     step("admin tạo quán và nhận mật khẩu tạm của chủ quán")
 
     owner = Client(base)
@@ -184,6 +185,13 @@ def run(base: str) -> None:
     assert "Tổng hoá đơn" in csv_text
     assert staff.call("GET", f"{v}/revenue/today")["total_vnd"] == paid["amount_vnd"]
     step("báo cáo khớp hoá đơn, nhân viên chỉ xem doanh thu hôm nay, xuất CSV")
+
+    assert any(h["kind"] == "venue_owner_temp_password" for h in admin_hints_before)
+    owner_hints = owner.call("GET", "/api/hints", expect=200)["hints"]
+    assert isinstance(owner_hints, list)
+    customer_hints = customer.call("GET", "/api/hints", expect=200)["hints"]
+    assert any(h["kind"] == "greeting" for h in customer_hints)
+    step("Tròn Vo: lời nhắc theo vai")
 
     audit = admin.call("GET", "/api/admin/audit?limit=200")
     actions = {row["action"] for row in audit}

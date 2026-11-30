@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from apps.manage_api import booking_api
 from apps.manage_api.config import ManageSettings
 from apps.manage_api.main import create_app
 from apps.manage_api.models import AuditLog, Booking, Deposit, Payment, User, Venue
@@ -349,3 +350,7 @@ def test_customer_sees_only_own_bookings_and_paid_sessions(p):
     assert stranger.get(v(p, "/my/sessions")).json()["total"] == 0
     with Session(p["app"].state.engine) as db:
         assert db.scalar(select(func.count()).select_from(Booking)) == 2
+
+
+def test_default_booking_settings_are_shared():
+    assert booking_api.DEFAULT_BOOKING_SETTINGS == {"deposit_amount": 50000, "hold_minutes": 15, "refund_before_minutes": 60, "noshow_grace_minutes": 30}
