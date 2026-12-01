@@ -1,0 +1,15 @@
+[Unit]
+Description=SmartBilliard daily database backup
+
+[Service]
+Type=oneshot
+User=smartbilliard
+Group=smartbilliard
+WorkingDirectory=/opt/smartbilliard/app
+Environment=PYTHONPATH=/opt/smartbilliard/app PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/opt/smartbilliard/env
+ExecStart=/opt/smartbilliard/venv/bin/python scripts/manage_backup.py --keep 14
+Nice=10
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/smartbilliard/data

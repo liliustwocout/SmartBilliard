@@ -58,3 +58,34 @@ jobs:
         run: python scripts/smoke.py
       - name: Smoke-test the management room over real HTTP
         run: python scripts/manage_smoke.py
+
+  # Tên job này nằm trong REQUIRED_CHECKS của deploy/vps/update.sh; đổi tên thì phải sửa cả hai.
+  manage-runtime:
+    name: Manage API runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check the VPS update script syntax
+        run: bash -n deploy/vps/update.sh
+      - name: Start the API with only the files and packages the VPS uses
+        run: |
+          set -euo pipefail
+          app="$(mktemp -d)"
+          mkdir -p "$app/apps" "$app/scripts"
+          cp -r apps/manage_api "$app/apps/"
+          rm -rf "$app/apps/manage_api/tests"
+          cp scripts/manage_backup.py scripts/manage_create_admin.py scripts/manage_schema_check.py "$app/scripts/"
+          python -m venv "$app/venv"
+          "$app/venv/bin/pip" install -q --only-binary=:all: -r requirements-manage.txt
+          cd "$app"
+          export PYTHONPATH="$app" MANAGE_DATABASE_URL="sqlite:///$app/manage.db"
+          venv/bin/python scripts/manage_schema_check.py
+          venv/bin/uvicorn apps.manage_api.main:create_app --factory --port 8100 &
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8100/api/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8100/api/health | grep -q '"app":"manage"'
+          venv/bin/python scripts/manage_schema_check.py
+          venv/bin/python scripts/manage_backup.py
