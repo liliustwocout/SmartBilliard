@@ -691,11 +691,13 @@ dialog.sheet::backdrop { background: var(--overlay); }
 .cx-venue-ball { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff9 0 14%, transparent 15%), var(--ball-yellow); }
 .cx-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--primary); color: var(--primary-ink); font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; text-decoration: none; }
 .customer-main { padding-bottom: 120px; }
-.back-link { color: var(--link); text-decoration: none; font-weight: 500; justify-self: start; }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: none; font-weight: 500; justify-self: start; }
 .page-title { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
 .chip-count { padding: 2px 12px; border-radius: 999px; background: var(--primary); color: var(--primary-ink); font-size: var(--text-lg); font-weight: 700; }
 
 .customer-nav { grid-template-columns: repeat(5, 1fr); align-items: end; border-top: 3px solid var(--wood); padding-bottom: env(safe-area-inset-bottom); }
+.customer-nav-guest { grid-template-columns: repeat(4, 1fr); }
+.guest-banner { margin: 0; }
 .customer-nav a { grid-template-rows: auto auto; gap: 2px; place-items: center; align-content: center; min-height: 62px; font-size: var(--text-xs); font-weight: 600; text-align: center; }
 .customer-nav a[aria-current="page"] { background: transparent; color: var(--brand); box-shadow: inset 0 3px 0 var(--primary); }
 .customer-nav .cx-nav-spin { position: relative; }
@@ -974,4 +976,110 @@ dialog.sheet::backdrop { background: var(--overlay); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .tronvo-chat { animation: tronvo-pop .2s cubic-bezier(.2, .8, .2, 1) both; }
+}
+
+/* ---- Trang giới thiệu (375px trước) ---- */
+.landing {
+  width: min(100%, 680px);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) var(--space-7);
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-height: 100dvh;
+}
+.landing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.landing-top .brand { color: var(--brand); }
+.landing-hero {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 4px solid var(--wood);
+  color: #eef7f5;
+  background: radial-gradient(120% 100% at 20% 0%, #12807f 0%, var(--cloth) 50%, var(--cloth-deep) 100%);
+  box-shadow: 0 6px 0 rgb(0 0 0 / .18);
+}
+.landing-hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.landing-hero h1 {
+  font-size: clamp(2rem, 8vw, var(--text-3xl));
+  color: #fff;
+}
+.landing-hero-sub {
+  color: #cfe6e3;
+  margin-top: var(--space-2);
+}
+.landing-hero-note {
+  font-size: var(--text-sm);
+  color: #cfe6e3;
+  text-align: center;
+}
+.landing-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.landing-steps li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.landing-steps li > div {
+  display: grid;
+  gap: 2px;
+}
+.landing-list {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+  color: var(--ink-soft);
+}
+.landing-list strong { color: var(--ink); }
+.landing-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.landing-qr-img {
+  display: block;
+  width: 148px;
+  height: 148px;
+  padding: var(--space-2);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  flex: none;
+}
+.landing-url {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.landing-foot {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+@media (min-width: 640px) {
+  .landing {
+    padding: var(--space-5) var(--space-5) var(--space-7);
+    gap: var(--space-5);
+  }
+  .landing-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

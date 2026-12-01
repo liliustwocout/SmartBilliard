@@ -81,35 +81,54 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def start_server(db_url: str, extra_env: dict[str, str] | None = None) -> tuple[subprocess.Popen, str]:
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    env = {
+        **os.environ,
+        "MANAGE_DATABASE_URL": db_url,
+        "MANAGE_API_PORT": str(port),
+        "MANAGE_GUEST_VENUE_SLUG": "",
+        **(extra_env or {}),
+    }
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "apps.manage_api.main:create_app", "--factory", "--host", "127.0.0.1",
+                               "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(base + "/api/health", timeout=1).read()
+                return server, base
+            except OSError:
+                time.sleep(0.25)
+        raise AssertionError("Máy chủ không khởi động được")
+    except BaseException:
+        stop(server)
+        raise
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
-    port = free_port()
-    base = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         db_url = f"sqlite:///{Path(tmp, 'smoke.db').as_posix()}"
         create_admin(db_url, "admin@smoke.test", "Quản trị smoke", ADMIN_PASSWORD)
-        env = {**os.environ, "MANAGE_DATABASE_URL": db_url, "MANAGE_API_PORT": str(port)}
-        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "apps.manage_api.main:create_app", "--factory", "--host", "127.0.0.1",
-                                   "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server, base = start_server(db_url)
         try:
-            for _ in range(60):
-                try:
-                    urllib.request.urlopen(base + "/api/health", timeout=1).read()
-                    break
-                except OSError:
-                    time.sleep(0.25)
-            else:
-                raise AssertionError("Máy chủ không khởi động được")
-            run(base)
+            vid, slug = run(base)
         finally:
             stop(server)
+        guest_server, guest_base = start_server(db_url, {"MANAGE_GUEST_VENUE_SLUG": slug})
+        try:
+            run_guest(guest_base, vid)
+        finally:
+            stop(guest_server)
     print(f"Smoke phòng quản lý: {len(STEPS)} bước đạt.")
     return 0
 
 
-def run(base: str) -> None:
+def run(base: str) -> tuple[int, str]:
     assert Client(base).call("GET", "/api/health")["app"] == "manage"
+    assert Client(base).call("GET", "/api/public/guest") == {"enabled": False, "venue_name": None}
     step("health trả đúng ứng dụng quản lý")
 
     admin = Client(base)
@@ -200,6 +219,22 @@ def run(base: str) -> None:
     actions = {row["action"] for row in audit}
     assert {"venue_created", "session_paid", "checkin", "wheel_spin", "booking_created", "report_exported"} <= actions
     step("nhật ký audit ghi đủ các thao tác chính")
+    return vid, slug
+
+
+def run_guest(base: str, vid: int) -> None:
+    public = Client(base).call("GET", "/api/public/guest")
+    assert public["enabled"] is True and public["venue_name"] == "Bi-a Smoke"
+    guest = Client(base)
+    joined = guest.call("POST", "/api/auth/guest", {"nickname": "Khách chơi thử"}, expect=201)
+    assert joined["is_guest"] is True and joined["venue"]["id"] == vid
+    guest.csrf = joined["csrf_token"]
+    v = f"/api/venues/{vid}"
+    checkin = guest.call("POST", f"{v}/my/checkin", {})
+    assert checkin["already_checked_in"] is False and checkin["points_added"] == 10 and checkin["ticket_id"]
+    spin = guest.call("POST", f"{v}/my/spins/{checkin['ticket_id']}/spin", {})
+    assert spin["duplicate"] is False and spin["prize"]["kind"] in ("points", "nothing")
+    step("chơi thử: khách mời vào bằng biệt danh, check-in và quay thưởng")
 
 
 if __name__ == "__main__":

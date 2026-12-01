@@ -190,7 +190,7 @@ def test_spin_expiring_at_midnight_says_end_of_today(p):
     spin = next(h for h in hints if h["kind"] == "spin_ticket")
     assert "hết hôm nay" in spin["message"]
     assert "00:00" not in spin["message"]
-    assert spin["message"] == "Bạn có 1 lượt quay may mắn, dùng trước khi hết hôm nay nhé!"
+    assert spin["message"] == "Bạn có 1 lượt quay, hết hôm nay là hết hạn."
 
 
 def test_voucher_expiring_within_24h(p):

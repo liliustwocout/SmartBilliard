@@ -3,8 +3,10 @@ export interface Health { status: string; app: string; time: string }
 export type Role = 'platform_admin' | 'owner' | 'staff' | 'customer';
 export interface AuthUser {
   id: number; role: Role; login: string; display_name: string; must_change_password: boolean;
+  is_guest?: boolean;
   venue: { id: number; name: string; slug: string } | null; csrf_token: string;
 }
+export interface PublicGuest { enabled: boolean; venue_name: string | null }
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }

@@ -18,8 +18,12 @@ export function HomePage() {
   const toast = useToast();
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
+  const isGuest = Boolean(user?.is_guest);
   const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
-  const bookings = useLoad(() => api<BookingView[]>(`/venues/${venueId}/my/bookings`), [venueId]);
+  const bookings = useLoad(
+    () => (isGuest ? Promise.resolve<BookingView[]>([]) : api<BookingView[]>(`/venues/${venueId}/my/bookings`)),
+    [venueId, isGuest],
+  );
   const [code, setCode] = useState('');
   const [checkinError, setCheckinError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,7 +78,7 @@ export function HomePage() {
                   hint={data.checkin_mode === 'wifi_or_code' ? 'Không cần nhập nếu bạn đang dùng wifi của quán.' : undefined} />}
                 {checkinError && <p className="field-error" role="alert">{checkinError}</p>}
                 <Button variant="primary" size="lg" block loading={busy} onClick={() => void doCheckin()}>Check-in (+{data.checkin_points} điểm)</Button>
-                {!data.needs_code && <p className="muted">Hãy kết nối wifi của quán trước khi check-in.</p>}
+                {!data.needs_code && !isGuest && <p className="muted">Hãy kết nối wifi của quán trước khi check-in.</p>}
               </>
             )}
           </div>
@@ -84,11 +88,15 @@ export function HomePage() {
       <div className="tiles">
         <a className="tile" href="#/my/spin"><span className="tile-count num">{data.tickets.length}</span><strong>Lượt quay</strong><span className="muted">{data.tickets.length > 0 ? 'Quay ngay' : 'Check-in để nhận'}</span></a>
         <a className="tile" href="#/my/wallet"><span className="tile-count num">{data.vouchers.length}</span><strong>Voucher</strong><span className="muted">Trong ví của bạn</span></a>
-        <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
-        <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
+        {!isGuest && (
+          <>
+            <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
+            <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
+          </>
+        )}
       </div>
 
-      {upcoming && (
+      {!isGuest && upcoming && (
         <Card className="booking-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2>Lịch đặt sắp tới</h2><Badge tone={BOOKING_LABEL[upcoming.status].tone}>{BOOKING_LABEL[upcoming.status].text}</Badge>

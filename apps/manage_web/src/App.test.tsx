@@ -31,18 +31,21 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('authentication flow', () => {
   it('shows the login form when there is no session', async () => {
+    window.location.hash = '#/login';
     mockApi({ 'GET /api/auth/me': () => json({ detail: 'Cần đăng nhập.' }, 401) });
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
   });
 
   it('shows a connection notice when the server cannot be reached', async () => {
+    window.location.hash = '#/login';
     mockApi({ 'GET /api/auth/me': () => json({}, 503) });
     render(<App />);
     expect(await screen.findByText(/Chưa kết nối được máy chủ/)).toBeTruthy();
   });
 
   it('validates empty fields and shows the server message on a bad login', async () => {
+    window.location.hash = '#/login';
     mockApi({
       'GET /api/auth/me': () => json({ detail: 'x' }, 401),
       'POST /api/auth/login': () => json({ detail: 'Sai tài khoản hoặc mật khẩu.' }, 401),
@@ -57,6 +60,7 @@ describe('authentication flow', () => {
   });
 
   it('logs in, shows the shell, sends the CSRF token on writes, and logs out', async () => {
+    window.location.hash = '#/login';
     const calls = mockApi({
       'GET /api/auth/me': () => json({ detail: 'x' }, 401),
       'POST /api/auth/login': () => json(owner),
@@ -72,9 +76,11 @@ describe('authentication flow', () => {
     expect(await screen.findByText('Chủ quán A')).toBeTruthy();
     expect(screen.getByText(/Chủ quán · Quán A/)).toBeTruthy();
     expect(await screen.findByText('Quán chưa có bàn nào')).toBeTruthy();
+    expect(window.location.hash).toBe('#/');
 
     fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/login');
     const logout = calls.find(c => c.key === 'POST /api/auth/logout');
     expect((logout?.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-123');
   });

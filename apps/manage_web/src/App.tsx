@@ -29,6 +29,8 @@ import { HistoryPage } from './pages/shop/HistoryPage';
 import { ShopDashboardPage } from './pages/shop/ShopDashboardPage';
 import { TablesManagePage } from './pages/shop/TablesManagePage';
 import { DesignPage } from './pages/DesignPage';
+import { GuestJoinPage } from './pages/GuestJoinPage';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { Skeleton, ToastProvider } from './ui/components';
 
@@ -53,11 +55,14 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
   return <ShopDashboardPage />;
 }
 
-function customerPage(route: Route): CustomerPage {
-  if (route.name === 'my-book') return 'book';
+function customerPage(route: Route, isGuest: boolean): CustomerPage {
   if (route.name === 'my-spin') return 'spin';
   if (route.name === 'my-wallet') return 'wallet';
-  if (route.name === 'my-profile' || route.name === 'my-bookings' || route.name === 'my-history') return 'profile';
+  if (route.name === 'my-profile') return 'profile';
+  if (!isGuest) {
+    if (route.name === 'my-book') return 'book';
+    if (route.name === 'my-bookings' || route.name === 'my-history') return 'profile';
+  }
   return 'home';
 }
 
@@ -74,16 +79,25 @@ function Router() {
     return <div className="main" role="status" aria-label="Đang tải"><Skeleton width={220} height={32} /><Skeleton height={160} /></div>;
   }
   if (state.status === 'anonymous') {
-    return route.name === 'customer-entry' ? <CustomerAuthPage slug={route.slug} offline={state.offline} /> : <LoginPage offline={state.offline} />;
+    if (route.name === 'customer-entry') return <CustomerAuthPage slug={route.slug} offline={state.offline} />;
+    if (route.name === 'login') return <LoginPage offline={state.offline} />;
+    if (route.name === 'play') return <GuestJoinPage />;
+    return <LandingPage />;
   }
   if (state.user.must_change_password) return <ChangePasswordPage />;
   if (state.user.role === 'customer') {
+    const isGuest = Boolean(state.user.is_guest);
     const profileBack = { href: '#/my/profile', label: 'Cá nhân' };
+    const showBack = !isGuest && (route.name === 'my-bookings' || route.name === 'my-history');
     return (
-      <CustomerShell page={customerPage(route)} back={route.name === 'my-bookings' || route.name === 'my-history' ? profileBack : undefined}>
-        {route.name === 'my-bookings' ? <MyBookingsPage /> : route.name === 'my-history' ? <MyHistoryPage />
-          : route.name === 'my-book' ? <BookPage /> : route.name === 'my-spin' ? <SpinPage /> : route.name === 'my-wallet' ? <WalletPage />
-          : route.name === 'my-profile' ? <ProfilePage /> : <HomePage />}
+      <CustomerShell page={customerPage(route, isGuest)} back={showBack ? profileBack : undefined}>
+        {!isGuest && route.name === 'my-bookings' ? <MyBookingsPage />
+          : !isGuest && route.name === 'my-history' ? <MyHistoryPage />
+          : !isGuest && route.name === 'my-book' ? <BookPage />
+          : route.name === 'my-spin' ? <SpinPage />
+          : route.name === 'my-wallet' ? <WalletPage />
+          : route.name === 'my-profile' ? <ProfilePage />
+          : <HomePage />}
       </CustomerShell>
     );
   }

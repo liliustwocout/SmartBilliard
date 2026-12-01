@@ -5,7 +5,7 @@ import type { GameState } from '../../api';
 import { useAuth } from '../../auth';
 import { useMascotMuted } from '../../mascotPrefs';
 import { useLoad } from '../../useLoad';
-import { Button, Card, Field, Switch, useToast } from '../../ui/components';
+import { Button, Card, ConfirmDialog, Field, Switch, useToast } from '../../ui/components';
 import { ThemeToggle } from '../../ui/ThemeToggle';
 import { initials } from './CustomerShell';
 
@@ -15,8 +15,10 @@ export function ProfilePage() {
   const toast = useToast();
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
+  const isGuest = Boolean(user?.is_guest);
   const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
   const [changing, setChanging] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -24,9 +26,7 @@ export function ProfilePage() {
   const [busy, setBusy] = useState(false);
 
   async function leave() {
-    const slug = user?.venue?.slug;
     await logout();
-    if (slug) window.location.hash = `#/c/${slug}`;
   }
 
   async function submit(event: FormEvent) {
@@ -44,7 +44,11 @@ export function ProfilePage() {
     <>
       <section className="profile-head">
         <span className="profile-avatar" aria-hidden="true">{initials(user?.display_name)}</span>
-        <div><h1>{user?.display_name}</h1><p className="muted num">{user?.login}</p><p className="muted">{user?.venue?.name}</p></div>
+        <div>
+          <h1>{user?.display_name}</h1>
+          {!isGuest && <p className="muted num">{user?.login}</p>}
+          <p className="muted">{user?.venue?.name}</p>
+        </div>
       </section>
 
       {game.data && (
@@ -56,27 +60,29 @@ export function ProfilePage() {
       )}
 
       <nav className="menu-list" aria-label="Tài khoản">
-        <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>
-        <a href="#/my/history"><span>Lịch sử chơi</span><span aria-hidden="true">›</span></a>
+        {!isGuest && <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>}
+        {!isGuest && <a href="#/my/history"><span>Lịch sử chơi</span><span aria-hidden="true">›</span></a>}
         <a href="#/my/wallet"><span>Ví và voucher</span><span aria-hidden="true">›</span></a>
       </nav>
 
-      <Card>
-        <div className="stack">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2>Mật khẩu</h2>
-            {!changing && <Button size="sm" onClick={() => setChanging(true)}>Đổi mật khẩu</Button>}
+      {!isGuest && (
+        <Card>
+          <div className="stack">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <h2>Mật khẩu</h2>
+              {!changing && <Button size="sm" onClick={() => setChanging(true)}>Đổi mật khẩu</Button>}
+            </div>
+            {changing && (
+              <form className="stack" onSubmit={submit} noValidate>
+                <Field label="Mật khẩu hiện tại" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} />
+                <Field label="Mật khẩu mới" type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} hint="Ít nhất 10 ký tự, không toàn số." />
+                <Field label="Nhập lại mật khẩu mới" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} error={error || undefined} />
+                <div className="row"><Button variant="ghost" onClick={() => { setChanging(false); setError(''); }}>Huỷ</Button><Button type="submit" variant="primary" loading={busy}>Lưu mật khẩu mới</Button></div>
+              </form>
+            )}
           </div>
-          {changing && (
-            <form className="stack" onSubmit={submit} noValidate>
-              <Field label="Mật khẩu hiện tại" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} />
-              <Field label="Mật khẩu mới" type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} hint="Ít nhất 10 ký tự, không toàn số." />
-              <Field label="Nhập lại mật khẩu mới" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} error={error || undefined} />
-              <div className="row"><Button variant="ghost" onClick={() => { setChanging(false); setError(''); }}>Huỷ</Button><Button type="submit" variant="primary" loading={busy}>Lưu mật khẩu mới</Button></div>
-            </form>
-          )}
-        </div>
-      </Card>
+        </Card>
+      )}
 
       <Card>
         <div className="stack">
@@ -87,7 +93,18 @@ export function ProfilePage() {
           <Switch label="Hiện Tròn Vo" checked={!muted} onChange={checked => setMuted(!checked)} />
         </div>
       </Card>
-      <Button variant="danger" size="lg" block onClick={() => void leave()}>Đăng xuất</Button>
+      <Button variant="danger" size="lg" block onClick={() => { if (isGuest) setConfirmLogout(true); else void leave(); }}>Đăng xuất</Button>
+      {isGuest && (
+        <ConfirmDialog
+          open={confirmLogout}
+          danger
+          title="Đăng xuất khỏi bản chơi thử?"
+          description={confirmLogout ? 'Đăng xuất sẽ mất tài khoản chơi thử, gồm điểm và voucher.' : ''}
+          confirmLabel={confirmLogout ? 'Đăng xuất' : ''}
+          onCancel={() => setConfirmLogout(false)}
+          onConfirm={() => { setConfirmLogout(false); void leave(); }}
+        />
+      )}
     </>
   );
 }

@@ -162,7 +162,7 @@ export function OpeningHoursEditor({ venueId }: { venueId: number }) {
       </div>
       {outsideBookings > 0 && (
         <p className="notice notice-warn" role="status">
-          Có {outsideBookings} lịch đặt sắp tới nằm ngoài giờ mới. Lịch không tự huỷ — hãy liên hệ khách hoặc huỷ trong danh sách bên trên.
+          Có {outsideBookings} lịch đặt sắp tới nằm ngoài giờ mới. Các lịch này không tự huỷ. Hãy liên hệ khách hoặc huỷ trong danh sách bên trên.
         </p>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}

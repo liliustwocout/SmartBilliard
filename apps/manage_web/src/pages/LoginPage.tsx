@@ -30,8 +30,8 @@ export function LoginPage({ offline }: { offline?: string }) {
       <aside className="login-art">
         <div className="brand"><BrandBall />SmartBilliard</div>
         <div className="stack">
-          <h1>Mỗi bàn một đồng hồ, mỗi giờ một con số đúng.</h1>
-          <p>Quản lý bàn, khách và doanh thu của quán trong một nơi.</p>
+          <h1>Tính giờ, tính tiền cho quán bi-a.</h1>
+          <p>Mở bàn, thu tiền, nhận lịch đặt và xem doanh thu của quán.</p>
         </div>
         <FeltTable rack title="Bàn bi-a với 15 bi đã xếp sẵn và bi cái" />
       </aside>
@@ -45,7 +45,7 @@ export function LoginPage({ offline }: { offline?: string }) {
           <Field label="Email hoặc số điện thoại" autoComplete="username" value={account} error={errors.account}
             onChange={e => setAccount(e.target.value)} />
           <Field label="Mật khẩu" type="password" autoComplete="current-password" value={password} error={errors.password}
-            onChange={e => setPassword(e.target.value)} hint="Quên mật khẩu? Liên hệ quản trị viên hoặc chủ quán." />
+            onChange={e => setPassword(e.target.value)} hint="Quên mật khẩu? Nhân viên hỏi chủ quán, chủ quán hỏi quản trị viên." />
           {failure && <p className="field-error" role="alert">{failure}</p>}
           <Button type="submit" variant="primary" size="lg" block loading={busy}>Đăng nhập</Button>
         </form>

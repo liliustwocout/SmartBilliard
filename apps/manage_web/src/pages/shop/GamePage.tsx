@@ -226,7 +226,7 @@ export function GamePage() {
   return (
     <>
       <div className="page-head">
-        <h1>Gamification</h1>
+        <h1>Tích điểm, quay thưởng</h1>
         {tab !== 'today' && tab !== 'wheel' && <Button variant="primary" loading={busy} onClick={() => void save()}>Lưu cài đặt</Button>}
       </div>
       <p className="muted">Phần thưởng chỉ là điểm và voucher dùng tại quán, không quy đổi thành tiền. Hãy kiểm tra quy định về khuyến mại, quay thưởng trước khi chạy thật.</p>

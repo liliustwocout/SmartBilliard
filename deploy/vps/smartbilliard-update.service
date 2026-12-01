@@ -1,0 +1,13 @@
+[Unit]
+Description=SmartBilliard pull-based update from GitHub main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/smartbilliard-update
+Nice=10
+CPUWeight=30
+IOWeight=30
+MemoryMax=300M
+TimeoutStartSec=600
