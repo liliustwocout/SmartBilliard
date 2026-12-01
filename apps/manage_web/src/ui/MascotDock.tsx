@@ -414,7 +414,7 @@ function MascotDockBody({
             </div>
           </div>
           <p className="tronvo-msg" aria-live="polite">
-            {current ? current.message : 'Mọi thứ ổn, Tròn Vo đang canh chừng giúp bạn!'}
+            {current ? current.message : 'Hiện chưa có gì cần nhắc bạn.'}
           </p>
           <div className="tronvo-actions">
             {current?.action && (

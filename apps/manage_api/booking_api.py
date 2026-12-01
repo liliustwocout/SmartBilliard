@@ -17,7 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.manage_api.auth import Principal, audit, utc_naive
+from apps.manage_api.auth import Principal, audit, is_guest, utc_naive
 from apps.manage_api.models import (BilliardTable, Booking, Deposit, PlaySession, User, Venue, VenueBookingSettings,
                                     VenueOpeningHours)
 from apps.manage_api.opening_hours import (MAX_CLOSE_MINUTE, STEP, DayHours, Schedule, default_schedule, describe_day,
@@ -272,6 +272,8 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
     # ---------------- khách: đặt bàn ----------------
     @router.post("/my/bookings", status_code=201)
     def create_booking(venue_id: int, body: BookingCreate, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            raise HTTPException(403, "Bản chơi thử không đặt bàn.")
         now = now_fn()
         expire_stale(db, venue_id, now)
         table = db.get(BilliardTable, body.table_id)

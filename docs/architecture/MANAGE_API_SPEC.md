@@ -5,8 +5,8 @@ OpenAPI sinh tự động tại `/docs` khi chạy. Tài liệu này ghi **vai t
 
 ## Quy ước chung
 
-- **Xác thực:** cookie `sb_manage_session` (HttpOnly, SameSite=Lax; `Secure` khi `MANAGE_COOKIE_SECURE=true`), phiên hết hạn sau 12 giờ ở phía máy chủ.
-  Mọi request **ghi** (`POST/PUT/PATCH/DELETE`) cần header `X-CSRF-Token` lấy từ `login`/`register`/`me`, và `Origin` (nếu có) phải thuộc danh sách cho phép.
+- **Xác thực:** cookie `sb_manage_session` (HttpOnly, SameSite=Lax; `Secure` khi `MANAGE_COOKIE_SECURE=true`), phiên hết hạn sau 12 giờ ở phía máy chủ (168 giờ / 7 ngày với tài khoản khách mời chơi thử).
+  Mọi request **ghi** (`POST/PUT/PATCH/DELETE`) cần header `X-CSRF-Token` lấy từ `login`/`register`/`guest`/`me`, và `Origin` (nếu có) phải thuộc danh sách cho phép. Mọi object người dùng trả về đều có `is_guest: bool`.
 - **Vai trò:** `platform_admin`, `owner`, `staff`, `customer`. Quyền kiểm tra ở backend trên từng endpoint. Thứ tự lỗi: chưa đăng nhập `401` → sai vai trò `403` → sai quán `404` (không lộ quán khác có tồn tại hay không).
 - **Cô lập quán:** mọi đường `/api/venues/{venue_id}/...` chỉ cho người dùng thuộc đúng quán đó; admin nền tảng dùng nhóm `/api/admin`.
 - **Thời gian/tiền:** UTC ISO 8601 (đuôi `Z`); VND số nguyên; **backend là nguồn thời gian, giá và tiền** (client không gửi giờ hay số tiền). "Ngày" của quán tính theo `MANAGE_TIMEZONE` (mặc định `Asia/Ho_Chi_Minh`).
@@ -20,11 +20,13 @@ OpenAPI sinh tự động tại `/docs` khi chạy. Tài liệu này ghi **vai t
 |---|---|---|
 | `GET /api/health` | ai cũng gọi | `{status, app: "manage"}` |
 | `GET /api/public/venues/{slug}` | ai cũng gọi | chỉ trả `name`, `slug`; quán tạm ngưng = 404 |
-| `POST /api/auth/login` | ai cũng gọi | `{login, password, venue_slug?}`; `venue_slug` chỉ cho khách. Khoá tài khoản 15 phút sau 5 lần sai; giới hạn 30 lần/5 phút/IP |
-| `POST /api/auth/register` | ai cũng gọi | khách tự đăng ký **trong một quán**; SĐT chuẩn hoá `0xxxxxxxxx` |
-| `GET /api/auth/me` | đã đăng nhập | trả thêm `csrf_token` |
+| `GET /api/public/guest` | ai cũng gọi | `{"enabled": bool, "venue_name": str \| null}`; chỉ bật khi `MANAGE_GUEST_VENUE_SLUG` được cấu hình và quán `ACTIVE` |
+| `POST /api/auth/login` | ai cũng gọi | `{login, password, venue_slug?}`; `venue_slug` chỉ cho khách. Khoá tài khoản 15 phút sau 5 lần sai; giới hạn `MANAGE_IP_MAX_ATTEMPTS` lần/5 phút/IP (lấy IP theo `MANAGE_TRUSTED_PROXIES`). Tài khoản khách mời (`guest-…`) không đăng nhập được bằng mật khẩu (401) |
+| `POST /api/auth/register` | ai cũng gọi | khách tự đăng ký **trong một quán**; SĐT chuẩn hoá `0xxxxxxxxx`; dùng chung giới hạn theo IP với `login` |
+| `POST /api/auth/guest` | ai cũng gọi | `{nickname}` (2–24 ký tự sau khi gộp khoảng trắng, không ký tự điều khiển Unicode `C*`); 201 cùng dạng `/api/auth/register` (`is_guest: true`), phiên 168 giờ, không áp throttle theo IP mà dùng trần toàn hệ thống theo giờ/ngày (`429`), 404 khi tắt, ghi audit `guest_joined`. Nếu tắt cấu hình hoặc đổi quán chơi thử, phiên khách mời cũ trả `401` |
+| `GET /api/auth/me` | đã đăng nhập | trả thêm `csrf_token` và `is_guest` |
 | `POST /api/auth/logout` | đã đăng nhập | |
-| `POST /api/auth/change-password` | đã đăng nhập | thu hồi phiên ở thiết bị khác; gỡ cờ `must_change_password` |
+| `POST /api/auth/change-password` | đã đăng nhập | thu hồi phiên ở thiết bị khác; gỡ cờ `must_change_password`; khách mời bị từ chối (`403`) |
 
 ## Admin nền tảng (`/api/admin`, chỉ `platform_admin`)
 
@@ -68,7 +70,7 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | `GET/PUT /booking-settings` | đọc: O S C; ghi: O | cọc, thời gian giữ chỗ, hạn hoàn cọc, thời gian chờ khách |
 | `GET/PUT /opening-hours` | đọc: O S C; ghi: O | giờ mở cửa theo thứ (`weekday` 0=Thứ 2…6=Chủ nhật, giờ quán), bước 30 phút, `0 <= open_minute < close_minute <= 1800` (cho phép qua nửa đêm), cờ `closed`; mặc định 07:00–22:00 (`is_default: true` khi chưa cài). `PUT` nhận đủ 7 ngày, không tự huỷ lịch đã có, trả thêm `outside_bookings` (số lịch `PENDING` còn hạn / `CONFIRMED` sắp tới nằm ngoài giờ mới) và ghi audit `opening_hours_updated` |
 | `GET /availability?date=` | C | khoảng bận của từng bàn (không lộ ai đặt), kèm `open_windows` (UTC), `closed_today`, `next_open_date`, `hours_text` |
-| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra; `POST` trả `400` nếu lịch không nằm trọn trong một ca mở cửa (hoặc ngày nghỉ; chỉ áp dụng đặt online, không chặn quầy mở bàn) |
+| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra; `POST` trả `400` nếu lịch không nằm trọn trong một ca mở cửa (hoặc ngày nghỉ; chỉ áp dụng đặt online, không chặn quầy mở bàn); khách mời gọi `POST` bị từ chối `403` (`"Bản chơi thử không đặt bàn."`) |
 | `POST /my/bookings/{id}/deposit/mock-pay` | C | giả lập trả cọc → `CONFIRMED`; giữ chỗ quá hạn → `EXPIRED` |
 | `POST /my/bookings/{id}/cancel` | C | trước hạn hoàn cọc: hoàn; muộn: mất cọc |
 | `GET /my/sessions` | C | lịch sử chơi của chính mình |
@@ -83,7 +85,7 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | `GET/PUT /wheel` | O | tổng tỷ lệ đúng 100%, cần ô "chúc may mắn" |
 | `GET /game-stats` | O | check-in/quay hôm nay, thưởng đảm bảo đã phát |
 | `GET /checkin-code` | O S | mã đổi theo chu kỳ (kỳ trước vẫn dùng được thêm một kỳ) |
-| `GET /my/game`, `POST /my/checkin`, `POST /my/spins/{ticket_id}/spin` | C | kết quả quay do máy chủ quyết định bằng `secrets` |
+| `GET /my/game`, `POST /my/checkin`, `POST /my/spins/{ticket_id}/spin` | C | kết quả quay do máy chủ quyết định bằng `secrets`. Khách mời có `needs_code: false` và check-in qua luôn (`method: "guest"`) với mọi `checkin_mode` khác `off` (vẫn giữ luật 1 lần/ngày; `off` trả `409`) |
 
 ## Báo cáo (chỉ chủ quán)
 
@@ -126,4 +128,5 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 ## Cấu hình môi trường
 
 `MANAGE_DATABASE_URL`, `MANAGE_TIMEZONE`, `MANAGE_API_PORT`, `MANAGE_WEB_PORT`, `MANAGE_COOKIE_SECURE`, `MANAGE_ALLOWED_HOSTS`, `MANAGE_EXTRA_ORIGINS`,
-`MANAGE_PAYMENT_PROVIDER` (chỉ `mock`), `MANAGE_TRUSTED_PROXIES` (CIDR của reverse proxy được tin `X-Forwarded-For`). Giá trị sai làm máy chủ **không khởi động**.
+`MANAGE_PAYMENT_PROVIDER` (chỉ `mock`), `MANAGE_TRUSTED_PROXIES` (CIDR của reverse proxy được tin `X-Forwarded-For`),
+`MANAGE_IP_MAX_ATTEMPTS` (mặc định 30, ≥ 1), `MANAGE_GUEST_VENUE_SLUG` (mặc định rỗng/tắt), `MANAGE_GUEST_MAX_PER_HOUR` (mặc định 300, ≥ 1), `MANAGE_GUEST_MAX_PER_DAY` (mặc định 2000, ≥ 1). Giá trị sai làm máy chủ **không khởi động**.

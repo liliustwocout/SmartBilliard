@@ -72,7 +72,7 @@ export function SpinPage() {
             <p className="num" data-testid="prize-result" style={{ fontSize: 'var(--text-2xl)' }}>{prizeText(revealed.prize.kind, revealed.prize.value, revealed.prize.name)}</p>
             {revealed.voucher && <p>Mã voucher: <strong className="num voucher-code">{revealed.voucher.code}</strong><br /><span className="muted">Dùng trước {dateTime(revealed.voucher.expires_at)}</span></p>}
             {revealed.prize.kind === 'points' && <p className="muted">Tổng điểm của bạn: {revealed.points}.</p>}
-            {revealed.prize.kind === 'nothing' && <p className="muted">Không sao đâu! Check-in ngày mai để nhận thêm lượt quay nhé.</p>}
+            {revealed.prize.kind === 'nothing' && <p className="muted">Mai bạn check-in để nhận thêm lượt quay nhé.</p>}
           </div>
         )}
       </Modal>

@@ -67,7 +67,16 @@ def create_app(settings: ManageSettings | None = None,
         with Session(engine) as db:
             yield db
 
-    auth_router, current_principal, require_roles, venue_scope, require_venue_roles = build_auth(get_db, clock, settings.cookie_secure)
+    auth_router, current_principal, require_roles, venue_scope, require_venue_roles = build_auth(
+        get_db,
+        clock,
+        settings.cookie_secure,
+        trusted_proxies=settings.trusted_proxies,
+        ip_max_attempts=settings.ip_max_attempts,
+        guest_venue_slug=settings.guest_venue_slug,
+        guest_max_per_hour=settings.guest_max_per_hour,
+        guest_max_per_day=settings.guest_max_per_day,
+    )
     app.include_router(auth_router)
     app.include_router(build_admin(get_db, require_roles, clock))
     app.include_router(build_venue_api(get_db, require_venue_roles, clock, settings.timezone))

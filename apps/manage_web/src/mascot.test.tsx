@@ -489,7 +489,7 @@ describe('Tròn Vo app integration', () => {
     expect(await screen.findByRole('button', { name: 'Tròn Vo' })).toBeTruthy();
 
     cleanup();
-    window.location.hash = '#/';
+    window.location.hash = '#/login';
     mockRoutes([
       ['GET /api/auth/me', () => json({ detail: 'Cần đăng nhập' }, 401)],
     ]);

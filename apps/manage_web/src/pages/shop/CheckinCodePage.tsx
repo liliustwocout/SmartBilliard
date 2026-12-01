@@ -31,7 +31,7 @@ export function CheckinCodePage() {
     <>
       <div className="page-head"><h1>Mã check-in</h1></div>
       {!code.data.enabled ? (
-        <Card><p className="muted">Quán đang dùng chế độ check-in không cần mã. Chủ quán có thể bật mã trong phần Gamification.</p></Card>
+        <Card><p className="muted">Quán đang dùng chế độ check-in không cần mã. Chủ quán có thể bật mã trong mục Tích điểm, quay thưởng.</p></Card>
       ) : (
         <Card className="code-card">
           <p className="muted">Khách nhập mã này trong mục Quà tặng để check-in</p>

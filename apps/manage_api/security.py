@@ -3,14 +3,18 @@ import base64
 import hashlib
 import hmac
 import secrets
+import threading
 
 _N, _R, _P = 2 ** 14, 8, 1
 MIN_PASSWORD_LENGTH = 10
+MAX_CONCURRENT_HASHES = 4
+_HASH_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_HASHES)
 
 
 def hash_password(password: str, *, n: int = _N) -> str:
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, n=n, r=_R, p=_P, dklen=32)
+    with _HASH_SEMAPHORE:
+        digest = hashlib.scrypt(password.encode(), salt=salt, n=n, r=_R, p=_P, dklen=32)
     return "scrypt${}${}${}${}${}".format(n, _R, _P, base64.b64encode(salt).decode(), base64.b64encode(digest).decode())
 
 
@@ -20,7 +24,10 @@ def verify_password(password: str, stored: str) -> bool:
         if scheme != "scrypt":
             return False
         expected = base64.b64decode(digest)
-        actual = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p), dklen=len(expected))
+        salt_bytes = base64.b64decode(salt)
+        n_int, r_int, p_int = int(n), int(r), int(p)
+        with _HASH_SEMAPHORE:
+            actual = hashlib.scrypt(password.encode(), salt=salt_bytes, n=n_int, r=r_int, p=p_int, dklen=len(expected))
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(actual, expected)

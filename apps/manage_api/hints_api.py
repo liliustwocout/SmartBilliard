@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from apps.manage_api.auth import Principal, utc_naive
+from apps.manage_api.auth import Principal, is_guest, utc_naive
 from apps.manage_api.booking_api import DEFAULT_BOOKING_SETTINGS
 from apps.manage_api.game_api import (
     DEFAULT_CHECKIN_MODE,
@@ -153,7 +153,7 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     kind="booking_pending_deposit",
                     severity="warn",
                     mood="warn",
-                    message=f"Lịch đặt {table_name} đang chờ đặt cọc, giữ chỗ đến {deadline} — bạn nhớ xác nhận nhé!",
+                    message=f"Lịch đặt {table_name} đang chờ cọc. Bạn đặt cọc trước {deadline} để giữ chỗ nhé.",
                     action={"label": "Đặt cọc", "href": "#/my/bookings"},
                     sort_at=booking.expires_at,
                 )
@@ -172,9 +172,9 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                 refund_deadline = booking.start_at - timedelta(minutes=refund_before_min)
                 if naive_now < refund_deadline:
                     refund_str = _fmt_time(refund_deadline, today, zone)
-                    msg = f"Sắp tới giờ chơi ở {table_name} lúc {start_str}. Huỷ trước {refund_str} vẫn được hoàn cọc nhé!"
+                    msg = f"Sắp tới giờ chơi ở {table_name} lúc {start_str}. Huỷ trước {refund_str} vẫn được hoàn cọc."
                 else:
-                    msg = f"Sắp tới giờ chơi ở {table_name} lúc {start_str} — Tròn Vo hẹn gặp bạn ở quán nhé!"
+                    msg = f"Sắp tới giờ chơi ở {table_name} lúc {start_str}. Hẹn gặp bạn ở quán!"
                 hints.append(
                     Hint(
                         id=f"booking:{booking.id}",
@@ -198,7 +198,8 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
             has_network = (
                 db.scalar(select(VenueNetwork.id).where(VenueNetwork.venue_id == venue_id).limit(1)) is not None
             )
-        checkin_available = mode != "off" and not (mode in ("wifi", "wifi_and_code") and not has_network)
+        # Khách mời check-in không cần wifi hay mã, nên thiếu cấu hình mạng không chặn lời nhắc.
+        checkin_available = mode != "off" and (is_guest(user) or not (mode in ("wifi", "wifi_and_code") and not has_network))
 
         if checkin_available:
             checked_today = (
@@ -218,11 +219,11 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     next_bonus = next((bonus for days, bonus in (milestones or ()) if days == streak + 1), None)
                     if next_bonus:
                         msg = (
-                            f"Bạn đang có chuỗi {streak} ngày liên tiếp! Check-in hôm nay để đạt mốc "
-                            f"{streak + 1} ngày và nhận thêm {next_bonus} điểm thưởng nhé!"
+                            f"Bạn đã check-in {streak} ngày liên tiếp. Check-in hôm nay là đủ "
+                            f"{streak + 1} ngày, được thêm {next_bonus} điểm."
                         )
                     else:
-                        msg = f"Bạn đang giữ chuỗi {streak} ngày liên tiếp — nhớ check-in hôm nay kẻo đứt chuỗi nhé!"
+                        msg = f"Bạn đã check-in {streak} ngày liên tiếp. Hôm nay nhớ check-in để không đứt chuỗi nhé."
                     hints.append(
                         Hint(
                             id=f"streak:{today}",
@@ -240,7 +241,7 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                             kind="checkin_today",
                             severity="remind",
                             mood="remind",
-                            message="Hôm nay bạn chưa check-in đâu nhé! Ghé check-in cùng Tròn Vo để tích điểm nha.",
+                            message="Hôm nay bạn chưa check-in. Check-in để tích điểm nhé.",
                             action={"label": "Check-in", "href": "#/"},
                         )
                     )
@@ -267,18 +268,17 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     earliest = tickets[0]
                     if _is_end_of_today(earliest.expires_at, today, zone):
                         if len(tickets) == 1:
-                            msg = "Bạn có 1 lượt quay may mắn, dùng trước khi hết hôm nay nhé!"
+                            msg = "Bạn có 1 lượt quay, hết hôm nay là hết hạn."
                         else:
                             msg = (
-                                f"Bạn có {len(tickets)} lượt quay may mắn, lượt sớm nhất hết hạn khi hết hôm nay"
-                                " — quay ngay nhé!"
+                                f"Bạn có {len(tickets)} lượt quay. Lượt sớm nhất hết hạn khi hết hôm nay."
                             )
                     else:
                         exp_str = _fmt_time(earliest.expires_at, today, zone)
                         if len(tickets) == 1:
-                            msg = f"Bạn có 1 lượt quay may mắn, hạn dùng đến {exp_str} — thử vận may ngay nhé!"
+                            msg = f"Bạn có 1 lượt quay, dùng được đến {exp_str}."
                         else:
-                            msg = f"Bạn có {len(tickets)} lượt quay may mắn, lượt sớm nhất hết hạn lúc {exp_str} — quay ngay nhé!"
+                            msg = f"Bạn có {len(tickets)} lượt quay. Lượt sớm nhất hết hạn lúc {exp_str}."
                     hints.append(
                         Hint(
                             id=f"spin:{earliest.id}",
@@ -312,7 +312,7 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     kind="voucher_expiring",
                     severity="remind",
                     mood="plead",
-                    message=f"Voucher \"{voucher.label}\" sắp hết hạn lúc {exp_str} — bạn nhớ dùng kẻo lỡ nhé!",
+                    message=f"Voucher \"{voucher.label}\" hết hạn lúc {exp_str}. Nhớ dùng trước giờ đó nhé.",
                     action={"label": "Xem ví", "href": "#/my/wallet"},
                     sort_at=voucher.expires_at,
                 )
@@ -424,7 +424,7 @@ def operator_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     kind="booking_noshow_ready",
                     severity="warn",
                     mood="warn",
-                    message=f"{table_name} — khách {customer_name} đặt lúc {start_str} đã quá giờ hẹn, có thể đánh dấu không đến.",
+                    message=f"{table_name}: khách {customer_name} đặt lúc {start_str} đã quá giờ hẹn, có thể đánh dấu không đến.",
                     action={"label": "Xử lý", "href": "#/bookings"},
                     sort_at=booking.start_at,
                 )
@@ -436,7 +436,7 @@ def operator_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
             start_str = _fmt_time(booking.start_at, today, zone)
             if naive_now > booking.start_at:
                 late_min = max(1, int((naive_now - booking.start_at).total_seconds() // 60))
-                msg = f"{table_name} — khách {customer_name} đặt lúc {start_str} (trễ {late_min} phút)."
+                msg = f"{table_name}: khách {customer_name} đặt lúc {start_str} (trễ {late_min} phút)."
             else:
                 msg = f"{table_name} sắp tới giờ nhận bàn lúc {start_str} — khách {customer_name}."
             hints.append(
@@ -461,7 +461,7 @@ def operator_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     kind="long_session",
                     severity="remind",
                     mood="remind",
-                    message=f"{table_name} đã mở {hours} giờ {minutes} phút — kiểm tra xem có quên tính tiền không?",
+                    message=f"{table_name} đã mở {hours} giờ {minutes} phút. Kiểm tra xem có quên tính tiền không?",
                     action={"label": "Xem bàn", "href": "#/"},
                     sort_at=session.started_at,
                 )

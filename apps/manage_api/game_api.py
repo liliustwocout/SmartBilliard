@@ -17,7 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.manage_api.auth import Principal, audit, utc_naive
+from apps.manage_api.auth import Principal, audit, is_guest, utc_naive
 from apps.manage_api.models import (Checkin, CustomerGame, GameSettings, PointLedger, SpinResult, SpinTicket, User,
                                     VenueNetwork, Voucher, WheelDailyPlan, WheelPrize)
 from apps.manage_api.netutil import client_ip, ip_in_networks, normalize_cidr
@@ -211,7 +211,7 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return {
             "points": game.points, "level": level_for(game.points), "streak": streak, "best_streak": game.best_streak,
             "checked_in_today": today in checked, "checkin_mode": settings.checkin_mode, "checkin_points": settings.checkin_points,
-            "needs_code": settings.checkin_mode in ("code", "wifi_or_code", "wifi_and_code"),
+            "needs_code": (not is_guest(principal.user)) and settings.checkin_mode in ("code", "wifi_or_code", "wifi_and_code"),
             "calendar": [{"day": d, "checked": d in checked} for d in days],
             "next_milestone": {"days": upcoming[0], "bonus": upcoming[1]} if upcoming else None,
             "tickets": [{"id": t.id, "day": t.day, "expires_at": iso(t.expires_at)} for t in tickets],
@@ -236,34 +236,37 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             return {"already_checked_in": True, "points_added": 0, "streak": streak_view(game, today), "ticket_id": None}
 
         ip = client_ip(request.client.host if request.client else None, request.headers.get("x-forwarded-for"), trusted_proxies)
-        networks = [n.cidr for n in db.scalars(select(VenueNetwork).where(VenueNetwork.venue_id == venue_id))]
-        wants_wifi = settings.checkin_mode in ("wifi", "wifi_or_code", "wifi_and_code")
-        wants_code = settings.checkin_mode in ("code", "wifi_or_code", "wifi_and_code")
-        if wants_wifi and not networks and settings.checkin_mode != "wifi_or_code":
-            raise HTTPException(409, "Quán chưa cài đặt mạng wifi để xác minh check-in.")
-        wifi_ok = wants_wifi and ip_in_networks(ip, networks)
-        code_ok = False
-        if wants_code and body.code:
-            hits = code_attempts[uid]
-            ts = now.timestamp()
-            while hits and ts - hits[0] > CODE_WINDOW:
-                hits.popleft()
-            if len(hits) >= CODE_ATTEMPTS:
-                raise HTTPException(429, "Nhập sai mã quá nhiều lần. Đợi vài phút rồi thử lại.")
-            code_ok = valid_code(settings, venue_id, body.code, now)
-            if not code_ok:
-                hits.append(ts)
-        mode = settings.checkin_mode
-        passed = {"wifi": wifi_ok, "code": code_ok, "wifi_or_code": wifi_ok or code_ok, "wifi_and_code": wifi_ok and code_ok}[mode]
-        if not passed:
-            messages = {"wifi": "Bạn cần kết nối wifi của quán để check-in.", "code": "Mã check-in không đúng hoặc đã hết hạn.",
-                        "wifi_or_code": "Hãy kết nối wifi của quán hoặc nhập mã check-in đang hiện tại quầy.",
-                        "wifi_and_code": "Cần kết nối wifi của quán và nhập đúng mã check-in tại quầy."}
-            audit(db, now, "checkin_rejected", actor=principal.user, venue_id=venue_id, detail={"mode": mode, "wifi": wifi_ok, "code": code_ok})
-            db.commit()
-            raise HTTPException(403, messages[mode])
+        if is_guest(principal.user):
+            method = "guest"
+        else:
+            networks = [n.cidr for n in db.scalars(select(VenueNetwork).where(VenueNetwork.venue_id == venue_id))]
+            wants_wifi = settings.checkin_mode in ("wifi", "wifi_or_code", "wifi_and_code")
+            wants_code = settings.checkin_mode in ("code", "wifi_or_code", "wifi_and_code")
+            if wants_wifi and not networks and settings.checkin_mode != "wifi_or_code":
+                raise HTTPException(409, "Quán chưa cài đặt mạng wifi để xác minh check-in.")
+            wifi_ok = wants_wifi and ip_in_networks(ip, networks)
+            code_ok = False
+            if wants_code and body.code:
+                hits = code_attempts[uid]
+                ts = now.timestamp()
+                while hits and ts - hits[0] > CODE_WINDOW:
+                    hits.popleft()
+                if len(hits) >= CODE_ATTEMPTS:
+                    raise HTTPException(429, "Nhập sai mã quá nhiều lần. Đợi vài phút rồi thử lại.")
+                code_ok = valid_code(settings, venue_id, body.code, now)
+                if not code_ok:
+                    hits.append(ts)
+            mode = settings.checkin_mode
+            passed = {"wifi": wifi_ok, "code": code_ok, "wifi_or_code": wifi_ok or code_ok, "wifi_and_code": wifi_ok and code_ok}[mode]
+            if not passed:
+                messages = {"wifi": "Bạn cần kết nối wifi của quán để check-in.", "code": "Mã check-in không đúng hoặc đã hết hạn.",
+                            "wifi_or_code": "Hãy kết nối wifi của quán hoặc nhập mã check-in đang hiện tại quầy.",
+                            "wifi_and_code": "Cần kết nối wifi của quán và nhập đúng mã check-in tại quầy."}
+                audit(db, now, "checkin_rejected", actor=principal.user, venue_id=venue_id, detail={"mode": mode, "wifi": wifi_ok, "code": code_ok})
+                db.commit()
+                raise HTTPException(403, messages[mode])
 
-        method = "+".join(m for m, ok in (("wifi", wifi_ok), ("code", code_ok)) if ok)
+            method = "+".join(m for m, ok in (("wifi", wifi_ok), ("code", code_ok)) if ok)
         record = Checkin(venue_id=venue_id, customer_id=uid, day=today, method=method, ip=ip[:45], created_at=utc_naive(now))
         db.add(record)
         try:

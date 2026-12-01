@@ -130,7 +130,7 @@ export function CustomersPage() {
         : !customers.data ? <Skeleton height={180} />
         : (
           <DataTable rows={customers.data.items} rowKey={c => String(c.id)}
-            empty={<EmptyState title={debounced ? 'Không có khách khớp' : 'Quán chưa có khách'} description={debounced ? 'Thử từ khoá khác.' : 'Thêm khách tại quầy hoặc để khách tự đăng ký ở bản tới.'} />}
+            empty={<EmptyState title={debounced ? 'Không có khách khớp' : 'Quán chưa có khách'} description={debounced ? 'Thử từ khoá khác.' : 'Thêm khách tại quầy hoặc gửi link để khách tự đăng ký.'} />}
             columns={[
               { key: 'name', header: 'Tên', render: c => <strong>{c.display_name}</strong> },
               { key: 'login', header: 'Số điện thoại', render: c => <span className="num">{c.login}</span> },

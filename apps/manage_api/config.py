@@ -27,6 +27,10 @@ class ManageSettings:
     extra_origins: tuple[str, ...] = field(default_factory=tuple)
     payment_provider: str = "mock"
     trusted_proxies: tuple[str, ...] = field(default_factory=tuple)
+    ip_max_attempts: int = 30
+    guest_venue_slug: str | None = None
+    guest_max_per_hour: int = 300
+    guest_max_per_day: int = 2000
 
     def __post_init__(self):
         if not self.database_url.startswith("sqlite:"):
@@ -37,6 +41,15 @@ class ManageSettings:
             raise ValueError("Cổng không hợp lệ")
         if self.payment_provider != "mock":
             raise ValueError("MANAGE_PAYMENT_PROVIDER hiện chỉ hỗ trợ 'mock' (cọc giả lập, không thu tiền thật)")
+        if self.ip_max_attempts < 1:
+            raise ValueError("MANAGE_IP_MAX_ATTEMPTS phải lớn hơn hoặc bằng 1")
+        if self.guest_max_per_hour < 1:
+            raise ValueError("MANAGE_GUEST_MAX_PER_HOUR phải lớn hơn hoặc bằng 1")
+        if self.guest_max_per_day < 1:
+            raise ValueError("MANAGE_GUEST_MAX_PER_DAY phải lớn hơn hoặc bằng 1")
+        if self.guest_venue_slug is not None:
+            cleaned = self.guest_venue_slug.strip().lower()
+            object.__setattr__(self, "guest_venue_slug", cleaned or None)
         ZoneInfo(self.timezone)
 
     @property
@@ -60,4 +73,8 @@ class ManageSettings:
             extra_origins=csv("MANAGE_EXTRA_ORIGINS"),
             payment_provider=os.environ.get("MANAGE_PAYMENT_PROVIDER", cls.payment_provider),
             trusted_proxies=csv("MANAGE_TRUSTED_PROXIES"),
+            ip_max_attempts=int(os.environ.get("MANAGE_IP_MAX_ATTEMPTS", cls.ip_max_attempts)),
+            guest_venue_slug=os.environ.get("MANAGE_GUEST_VENUE_SLUG", "").strip().lower() or None,
+            guest_max_per_hour=int(os.environ.get("MANAGE_GUEST_MAX_PER_HOUR", cls.guest_max_per_hour)),
+            guest_max_per_day=int(os.environ.get("MANAGE_GUEST_MAX_PER_DAY", cls.guest_max_per_day)),
         )

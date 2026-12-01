@@ -163,7 +163,7 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
               <div style={{ flex: '1 1 160px' }}>
                 <SelectField label="Thêm món" value={productId} onChange={e => setProductId(e.target.value)} disabled={products.length === 0}>
                   <option value="">{products.length === 0 ? 'Menu trống' : 'Chọn món…'}</option>
-                  {products.map(p => <option key={p.id} value={p.id}>{p.name} — {money(p.price)}</option>)}
+                  {products.map(p => <option key={p.id} value={p.id}>{p.name} · {money(p.price)}</option>)}
                 </SelectField>
               </div>
               <div style={{ width: 84 }}><Field label="Số lượng" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></div>

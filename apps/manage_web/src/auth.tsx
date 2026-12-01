@@ -9,8 +9,15 @@ interface AuthApi {
   state: AuthState;
   login: (login: string, password: string, venueSlug?: string) => Promise<void>;
   register: (venueSlug: string, displayName: string, phone: string, password: string) => Promise<void>;
+  joinGuest: (nickname: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
+}
+
+function resetEntryHash() {
+  if (window.location.hash === '#/login' || window.location.hash === '#/play') {
+    window.location.hash = '#/';
+  }
 }
 
 const AuthContext = createContext<AuthApi | null>(null);
@@ -45,13 +52,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthApi>(() => ({
     state,
     login: async (login, password, venueSlug) => {
-      accept(await api<AuthUser>('/auth/login', { body: { login, password, venue_slug: venueSlug || null } }));
+      const user = await api<AuthUser>('/auth/login', { body: { login, password, venue_slug: venueSlug || null } });
+      resetEntryHash();
+      accept(user);
     },
     register: async (venueSlug, displayName, phone, password) => {
       accept(await api<AuthUser>('/auth/register', { body: { venue_slug: venueSlug, display_name: displayName, phone, password } }));
     },
+    joinGuest: async (nickname) => {
+      const user = await api<AuthUser>('/auth/guest', { body: { nickname } });
+      resetEntryHash();
+      accept(user);
+    },
     logout: async () => {
-      try { await api('/auth/logout', { method: 'POST', body: {} }); } finally { setCsrfToken(''); setState({ status: 'anonymous' }); }
+      const current = state.status === 'ready' ? state.user : null;
+      try {
+        await api('/auth/logout', { method: 'POST', body: {} });
+      } finally {
+        setCsrfToken('');
+        if (current) {
+          if (current.role === 'customer') {
+            window.location.hash = current.is_guest ? '#/' : current.venue?.slug ? `#/c/${current.venue.slug}` : '#/';
+          } else {
+            window.location.hash = '#/login';
+          }
+        }
+        setState({ status: 'anonymous' });
+      }
     },
     changePassword: async (current, next) => {
       await api('/auth/change-password', { body: { current_password: current, new_password: next } });

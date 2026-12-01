@@ -194,8 +194,8 @@ describe('counter check-in code', () => {
       ['GET /api/venues/1/tables', () => json({ server_time: 't', tables: [] })], ['GET /api/venues/1/revenue/today', () => json({ date: 'd', total_vnd: 0, session_count: 0, by_table: [] })]]);
     render(<App />);
     expect((await screen.findByTestId('checkin-code')).textContent).toBe('K7M2PQ');
-    expect(screen.getByText(/0[12]:\d\d/)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Gamification' })).toBeNull(); // nhân viên không cấu hình gamification
+    expect(await screen.findByText(/0[12]:\d\d/)).toBeTruthy(); // đồng hồ nhận giá trị sau một nhịp effect
+    expect(screen.queryByRole('link', { name: 'Tích điểm, quay thưởng' })).toBeNull(); // nhân viên không cấu hình gamification
     cleanup();
     mock([['GET /api/auth/me', () => json(staff)], ['GET /api/venues/1/checkin-code', () => json({ mode: 'wifi', enabled: false, code: 'K7M2PQ', expires_in_seconds: 125, rotation_seconds: 300 })]]);
     render(<App />);
@@ -273,7 +273,7 @@ describe('owner gamification page', () => {
       ['GET /api/venues/1/revenue/today', () => json({ date: 'd', total_vnd: 0, session_count: 0, by_table: [] })]]);
     render(<App />);
     expect(await screen.findByText('Tổng quan bàn')).toBeTruthy();
-    expect(screen.queryByText('Gamification')).toBeNull();
+    expect(screen.queryByText('Tích điểm, quay thưởng')).toBeNull();
   });
 });
 

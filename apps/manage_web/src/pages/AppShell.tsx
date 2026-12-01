@@ -10,11 +10,13 @@ import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   const path = hash.replace(/^#/, '');
+  if (path === '/login') return { name: 'login' };
+  if (path === '/play') return { name: 'play' };
   if (path === '/venues') return { name: 'venues' };
   const venue = /^\/venues\/(\d+)$/.exec(path);
   if (venue) return { name: 'venue', id: Number(venue[1]) };
@@ -48,7 +50,7 @@ const NAV: NavItem[] = [
   { href: '#/tables', group: 'Thiết lập quán', label: 'Bàn và giá', roles: ['owner'], active: r => r.name === 'tables' },
   { href: '#/bookings', group: 'Vận hành', label: 'Đặt bàn', roles: ['owner', 'staff'], active: r => r.name === 'bookings' },
   { href: '#/checkin-code', group: 'Vận hành', label: 'Mã check-in', roles: ['owner', 'staff'], active: r => r.name === 'checkin-code' },
-  { href: '#/game', group: 'Thiết lập quán', label: 'Gamification', roles: ['owner'], active: r => r.name === 'game' },
+  { href: '#/game', group: 'Thiết lập quán', label: 'Tích điểm, quay thưởng', roles: ['owner'], active: r => r.name === 'game' },
   { href: '#/customers', group: 'Vận hành', label: 'Khách hàng', roles: ['owner', 'staff'], active: r => r.name === 'customers' },
   { href: '#/menu', group: 'Thiết lập quán', label: 'Menu dịch vụ', roles: ['owner'], active: r => r.name === 'menu' },
   { href: '#/staff', group: 'Thiết lập quán', label: 'Nhân viên', roles: ['owner'], active: r => r.name === 'staff' },
