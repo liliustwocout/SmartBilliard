@@ -201,8 +201,9 @@ def run(base: str) -> tuple[int, str]:
     assert customer.call("POST", f"{v}/my/spins/{checkin['ticket_id']}/spin", {})["duplicate"] is True
     step("check-in qua IP quán, quay thưởng một lần cho mỗi vé")
 
-    today = datetime.now().astimezone().date().isoformat()
-    report = owner.call("GET", f"{v}/reports/revenue?date_from={(datetime.now().astimezone().date() - timedelta(days=1)).isoformat()}&date_to={today}")
+    business_day = datetime.now(timezone(timedelta(hours=7))).date()  # báo cáo tính theo giờ Việt Nam, không theo giờ máy chạy
+    today = business_day.isoformat()
+    report = owner.call("GET", f"{v}/reports/revenue?date_from={(business_day - timedelta(days=1)).isoformat()}&date_to={today}")
     assert report["totals"]["revenue"] == paid["amount_vnd"] and report["totals"]["sessions"] == 1
     staff.call("GET", f"{v}/reports/revenue", expect=403)
     csv_text = owner.call("GET", f"{v}/reports/export.csv?date_from={today}&date_to={today}")
