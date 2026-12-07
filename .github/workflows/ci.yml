@@ -1,5 +1,10 @@
 name: Phase 2 checks
 
+# Đẩy thêm commit vào PR thì huỷ lượt cũ; trên main luôn chạy hết vì VPS cần kết quả.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 on:
   pull_request:
     branches: [main]
@@ -35,7 +40,7 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r requirements.lock.txt
       - name: Test API, billing and decision engine
-        run: python -m pytest
+        run: python -m pytest -n auto
       - name: Install frontend dependencies
         working-directory: apps/web
         run: npm ci
