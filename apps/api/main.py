@@ -10,7 +10,7 @@ from typing import Callable
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import JSONResponse
@@ -23,10 +23,12 @@ from apps.api.billing import quote, utc
 from apps.api.config import ROOT, Settings
 from apps.api.runtime_settings import (RateUpdate, SettingsUpdate, apply_overrides, load_overrides,
                                        merge_decision, save_overrides)
-from apps.api.models import Base, DetectionEvent, PlaySession, Table, LATEST_DETECTION_EVENTS_INDEX
+from apps.api.models import Base, DetectionEvent, HighlightClip, PlaySession, Table, LATEST_DETECTION_EVENTS_INDEX
 from apps.api.schemas import (
     ExtractDatasetRequest,
     GenerateDemoRequest,
+    HighlightCaptureRequest,
+    HighlightToggleRequest,
     IngestionObservation,
     SimulatedObservation,
     VideoActionRequest,
@@ -34,6 +36,7 @@ from apps.api.schemas import (
 from scripts.evaluate_video import evaluate_video, generate_synthetic_demo_video
 from scripts.extract_frames import VIDEO_EXTS, extract_dataset
 from pydantic import ValidationError
+from services.highlight.manager import CooldownError, HighlightManager
 from services.vision.adapters import sanitize_uri
 from services.vision.decision import Memory, Observation, advance
 from services.vision.annotator import create_standby_frame_jpeg
@@ -83,6 +86,7 @@ def create_app(settings: Settings | None = None,
         logger.warning("Ignoring invalid runtime settings overrides: %s", err)
         overrides = {}
     recordings_dir = data_root / "recordings"
+    highlights_dir = data_root / "highlights"
     datasets_dir = data_root / "datasets" / "cue_v1"
     engine = create_engine(settings.database_url, connect_args={"check_same_thread": False},
                            **({"poolclass": StaticPool} if url.database in (None, "", ":memory:") else {}))
@@ -201,6 +205,40 @@ def create_app(settings: Settings | None = None,
         except Exception:
             pass
 
+    def _zone_for_table(table_id: int):
+        try:
+            cfg = load_calibration_config(Path(settings.zones_config), ROOT / "configs/zones.example.json")
+            return next((t for t in cfg.tables if t.table_id == table_id and t.enabled), None)
+        except Exception:
+            return None
+
+    def _on_highlight_complete(clip_id: str, status: str, info: dict) -> None:
+        try:
+            with Session(engine) as db:
+                clip = db.get(HighlightClip, clip_id)
+                if clip is not None:
+                    clip.status = status
+                    clip.size_bytes = info.get("size_bytes")
+                    clip.duration_seconds = info.get("duration_seconds")
+                    clip.file_name = info.get("file_name")
+                    clip.thumb_name = info.get("thumb_name")
+                    clip.error_message = info.get("error_message")
+                for expired_id in info.get("expired_clip_ids", ()):
+                    old = db.get(HighlightClip, expired_id)
+                    if old is not None:
+                        db.delete(old)
+                db.commit()
+            changed()
+        except Exception as err:
+            logger.error("Lỗi cập nhật trạng thái highlight %s: %s", clip_id, err)
+
+    highlight_manager = HighlightManager(
+        settings.highlight,
+        highlights_dir,
+        zone_provider=_zone_for_table,
+        on_complete=_on_highlight_complete,
+    )
+
     runner = CameraRunner(
         source=settings.camera_source,
         camera_id=settings.camera_id,
@@ -211,6 +249,7 @@ def create_app(settings: Settings | None = None,
         cue_model_path=ROOT / "models/yolov8n-cue.onnx",
         performance=settings.vision,
         on_observation=on_camera_observation,
+        on_frame=lambda frame, ts: highlight_manager.push_frame(frame, ts),
     )
 
     @asynccontextmanager
@@ -231,6 +270,7 @@ def create_app(settings: Settings | None = None,
             runner.start()
         yield
         runner.stop()
+        highlight_manager.shutdown()
         engine.dispose()
 
     app = FastAPI(title="SmartBilliard · Phase 2", version="0.1.0", lifespan=lifespan)
@@ -238,6 +278,7 @@ def create_app(settings: Settings | None = None,
     app.state.engine = engine
     app.state.settings = settings
     app.state.runner = runner
+    app.state.highlight_manager = highlight_manager
 
     allowed_origins = {"http://127.0.0.1:5173", "http://localhost:5173",
                        "http://127.0.0.1:8000", "http://localhost:8000"}
@@ -904,6 +945,115 @@ def create_app(settings: Settings | None = None,
                             headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
         except Exception as err:
             raise HTTPException(500, f"Lỗi tạo ảnh preview: {err}")
+
+    def _serialize_highlight(clip: HighlightClip) -> dict:
+        return {
+            "id": clip.id,
+            "table_id": clip.table_id,
+            "session_id": clip.session_id,
+            "status": clip.status,
+            "pre_seconds": clip.pre_seconds,
+            "post_seconds": clip.post_seconds,
+            "duration_seconds": clip.duration_seconds,
+            "size_bytes": clip.size_bytes,
+            "error_message": clip.error_message,
+            "created_at": iso(clip.created_at),
+            "video_url": f"/api/highlights/{clip.id}/video" if clip.status == "READY" else None,
+            "thumb_url": f"/api/highlights/{clip.id}/thumb" if clip.status == "READY" and clip.thumb_name else None,
+        }
+
+    def _safe_clip_file(filename: str) -> Path:
+        highlights_dir.mkdir(parents=True, exist_ok=True)
+        base = highlights_dir.resolve()
+        target = (base / Path(filename).name).resolve()
+        if target.parent != base or not target.is_file():
+            raise HTTPException(404, "Không tìm thấy tệp highlight")
+        return target
+
+    @app.get("/api/highlights/status")
+    async def highlight_status():
+        return highlight_manager.status_dict()
+
+    @app.post("/api/highlights/toggle")
+    async def highlight_toggle(payload: HighlightToggleRequest):
+        enabled = highlight_manager.set_enabled(payload.enabled)
+        return {"enabled": enabled, **highlight_manager.status_dict()}
+
+    @app.post("/api/highlights/capture", status_code=202)
+    async def highlight_capture(payload: HighlightCaptureRequest):
+        with Session(engine) as db:
+            table = require_table(db, payload.table_id)
+            session = active_session(db, table.id)
+            clip_id = str(uuid4())
+            try:
+                res = highlight_manager.capture_async(
+                    table_id=table.id,
+                    pre_seconds=payload.pre_seconds,
+                    post_seconds=payload.post_seconds,
+                    clip_id=clip_id,
+                    table_name=table.name,
+                )
+            except CooldownError as err:
+                raise HTTPException(429, str(err)) from err
+            except ValueError as err:
+                raise HTTPException(400, str(err)) from err
+            except RuntimeError as err:
+                raise HTTPException(409, str(err)) from err
+
+            clip = HighlightClip(
+                id=res.clip_id,
+                table_id=table.id,
+                session_id=session.id if session else None,
+                status="PROCESSING",
+                pre_seconds=res.pre_seconds,
+                post_seconds=res.post_seconds,
+                created_at=utc(clock()),
+            )
+            db.add(clip)
+            db.commit()
+            db.refresh(clip)
+            return _serialize_highlight(clip)
+
+    @app.get("/api/highlights")
+    async def list_highlights(table_id: int | None = None, limit: int = 30):
+        with Session(engine) as db:
+            query = select(HighlightClip)
+            if table_id is not None:
+                query = query.where(HighlightClip.table_id == table_id)
+            rows = db.scalars(query.order_by(HighlightClip.created_at.desc()).limit(max(1, min(limit, 100)))).all()
+            return {"items": [_serialize_highlight(r) for r in rows]}
+
+    @app.get("/api/highlights/{clip_id}/video")
+    async def get_highlight_video(clip_id: str):
+        with Session(engine) as db:
+            clip = db.get(HighlightClip, clip_id)
+            if clip is None or clip.status != "READY" or not clip.file_name:
+                raise HTTPException(404, "Video highlight chưa sẵn sàng")
+            path = _safe_clip_file(clip.file_name)
+        return FileResponse(path, media_type="video/mp4", filename=f"highlight-{clip_id[:8]}.mp4")
+
+    @app.get("/api/highlights/{clip_id}/thumb")
+    async def get_highlight_thumb(clip_id: str):
+        with Session(engine) as db:
+            clip = db.get(HighlightClip, clip_id)
+            if clip is None or clip.status != "READY" or not clip.thumb_name:
+                raise HTTPException(404, "Ảnh xem trước không tồn tại")
+            path = _safe_clip_file(clip.thumb_name)
+        return FileResponse(path, media_type="image/jpeg")
+
+    @app.delete("/api/highlights/{clip_id}")
+    async def delete_highlight(clip_id: str):
+        with Session(engine) as db:
+            clip = db.get(HighlightClip, clip_id)
+            if clip is None:
+                raise HTTPException(404, "Không tìm thấy highlight")
+            if clip.file_name:
+                (highlights_dir / Path(clip.file_name).name).unlink(missing_ok=True)
+            if clip.thumb_name:
+                (highlights_dir / Path(clip.thumb_name).name).unlink(missing_ok=True)
+            db.delete(clip)
+            db.commit()
+        return {"deleted": True, "id": clip_id}
 
     @app.websocket("/ws")
     async def websocket(socket: WebSocket):

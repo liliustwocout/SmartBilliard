@@ -14,7 +14,32 @@ interface AuthApi {
   changePassword: (current: string, next: string) => Promise<void>;
 }
 
+const AFTER_AUTH_KEY = 'sb_after_auth';
+
+export function savePendingRoute(hash: string) {
+  try {
+    if (hash.startsWith('#/t/') || hash.startsWith('#/my/')) {
+      window.sessionStorage.setItem(AFTER_AUTH_KEY, hash);
+    }
+  } catch { /* ignore storage errors */ }
+}
+
+function consumePendingRoute(): string | null {
+  try {
+    const val = window.sessionStorage.getItem(AFTER_AUTH_KEY);
+    if (val) window.sessionStorage.removeItem(AFTER_AUTH_KEY);
+    return val;
+  } catch {
+    return null;
+  }
+}
+
 function resetEntryHash() {
+  const pending = consumePendingRoute();
+  if (pending) {
+    window.location.hash = pending;
+    return;
+  }
   if (window.location.hash === '#/login' || window.location.hash === '#/play') {
     window.location.hash = '#/';
   }
@@ -57,7 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accept(user);
     },
     register: async (venueSlug, displayName, phone, password) => {
-      accept(await api<AuthUser>('/auth/register', { body: { venue_slug: venueSlug, display_name: displayName, phone, password } }));
+      const user = await api<AuthUser>('/auth/register', { body: { venue_slug: venueSlug, display_name: displayName, phone, password } });
+      const pending = consumePendingRoute();
+      if (pending) window.location.hash = pending;
+      accept(user);
     },
     joinGuest: async (nickname) => {
       const user = await api<AuthUser>('/auth/guest', { body: { nickname } });

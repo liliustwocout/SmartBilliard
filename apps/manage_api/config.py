@@ -31,6 +31,10 @@ class ManageSettings:
     guest_venue_slug: str | None = None
     guest_max_per_hour: int = 300
     guest_max_per_day: int = 2000
+    highlight_storage_dir: str = str(ROOT / "data/manage_highlights")
+    highlight_ttl_days: int = 7
+    highlight_max_clip_mb: int = 15
+    highlight_max_venue_mb: int = 500
 
     def __post_init__(self):
         if not self.database_url.startswith("sqlite:"):
@@ -47,6 +51,12 @@ class ManageSettings:
             raise ValueError("MANAGE_GUEST_MAX_PER_HOUR phải lớn hơn hoặc bằng 1")
         if self.guest_max_per_day < 1:
             raise ValueError("MANAGE_GUEST_MAX_PER_DAY phải lớn hơn hoặc bằng 1")
+        if not 1 <= self.highlight_ttl_days <= 90:
+            raise ValueError("MANAGE_HIGHLIGHT_TTL_DAYS phải trong khoảng 1..90")
+        if not 1 <= self.highlight_max_clip_mb <= 100:
+            raise ValueError("MANAGE_HIGHLIGHT_MAX_CLIP_MB phải trong khoảng 1..100")
+        if self.highlight_max_venue_mb < self.highlight_max_clip_mb:
+            raise ValueError("MANAGE_HIGHLIGHT_MAX_VENUE_MB phải >= MANAGE_HIGHLIGHT_MAX_CLIP_MB")
         if self.guest_venue_slug is not None:
             cleaned = self.guest_venue_slug.strip().lower()
             object.__setattr__(self, "guest_venue_slug", cleaned or None)
@@ -77,4 +87,8 @@ class ManageSettings:
             guest_venue_slug=os.environ.get("MANAGE_GUEST_VENUE_SLUG", "").strip().lower() or None,
             guest_max_per_hour=int(os.environ.get("MANAGE_GUEST_MAX_PER_HOUR", cls.guest_max_per_hour)),
             guest_max_per_day=int(os.environ.get("MANAGE_GUEST_MAX_PER_DAY", cls.guest_max_per_day)),
+            highlight_storage_dir=os.environ.get("MANAGE_HIGHLIGHT_STORAGE_DIR", cls.highlight_storage_dir),
+            highlight_ttl_days=int(os.environ.get("MANAGE_HIGHLIGHT_TTL_DAYS", cls.highlight_ttl_days)),
+            highlight_max_clip_mb=int(os.environ.get("MANAGE_HIGHLIGHT_MAX_CLIP_MB", cls.highlight_max_clip_mb)),
+            highlight_max_venue_mb=int(os.environ.get("MANAGE_HIGHLIGHT_MAX_VENUE_MB", cls.highlight_max_venue_mb)),
         )

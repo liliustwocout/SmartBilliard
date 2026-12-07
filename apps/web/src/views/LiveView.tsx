@@ -1,3 +1,4 @@
+import { HighlightPanel } from '../HighlightPanel';
 import { VideoAutomationPanel } from '../VideoAutomationPanel';
 import type { Snapshot } from '../types';
 
@@ -129,6 +130,13 @@ export function LiveView({
             Chuyển sang Hiệu chuẩn ROI ⛶
           </button>
         </div>
+
+        <HighlightPanel
+          tables={data.tables}
+          timezone={data.timezone}
+          onNotice={onNotice}
+          onError={onError}
+        />
       </div>
     </section>
     </div>

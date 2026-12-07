@@ -16,8 +16,11 @@ from starlette.responses import JSONResponse
 from apps.manage_api.config import ManageSettings
 from apps.manage_api.admin import build_admin
 from apps.manage_api.booking_api import build_booking_api
+from apps.manage_api.clip_storage import LocalDiskClipStorage
 from apps.manage_api.game_api import build_game_api
+from apps.manage_api.highlight_api import build_highlight_api
 from apps.manage_api.hints_api import build_hints_api
+from apps.manage_api.match_api import build_match_api
 from apps.manage_api.report_api import build_report_api
 from apps.manage_api.payments import provider_for
 from apps.manage_api.shop_api import build_shop_api
@@ -87,6 +90,22 @@ def create_app(settings: ManageSettings | None = None,
     app.include_router(build_report_api(get_db, require_venue_roles, clock, settings.timezone))
     app.include_router(build_game_api(get_db, require_venue_roles, clock, settings.timezone, settings.trusted_proxies,
                                       require_roles, settings.guest_venue_slug))
+    match_router, match_public = build_match_api(get_db, require_venue_roles, clock, settings.timezone, settings.guest_venue_slug)
+    app.include_router(match_router)
+    app.include_router(match_public)
+    clip_storage = LocalDiskClipStorage(Path(settings.highlight_storage_dir))
+    hl_router, hl_edge_router, hl_public_router = build_highlight_api(
+        get_db,
+        require_venue_roles,
+        clock,
+        clip_storage,
+        ttl_days=settings.highlight_ttl_days,
+        max_clip_mb=settings.highlight_max_clip_mb,
+        max_venue_mb=settings.highlight_max_venue_mb,
+    )
+    app.include_router(hl_router)
+    app.include_router(hl_edge_router)
+    app.include_router(hl_public_router)
     app.include_router(build_hints_api(get_db, current_principal, clock, settings.timezone))
     app.state.clock = clock
 

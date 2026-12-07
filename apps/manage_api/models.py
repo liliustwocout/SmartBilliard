@@ -391,3 +391,140 @@ class Voucher(Base):
     source_result_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     used_session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+# ---------------- QR Matching & Xếp hạng ----------------
+
+class TableQrToken(Base):
+    """Mã QR cố định theo bàn (có thể xoay mã khi cần), tách bảng riêng để giữ nguyên schema billiard_tables."""
+    __tablename__ = "table_qr_tokens"
+    table_id: Mapped[int] = mapped_column(ForeignKey("billiard_tables.id"), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    code: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    rotated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Match(Base):
+    """Trận thi đấu qua QR tại bàn. Độc lập với tính tiền phiên chơi."""
+    __tablename__ = "matches"
+    __table_args__ = (
+        CheckConstraint("game_type IN ('pool_8', 'pool_9', 'pool_10', 'carom', 'snooker')"),
+        CheckConstraint("mode IN ('ranked', 'friendly')"),
+        CheckConstraint("race_to >= 1 AND race_to <= 21"),
+        CheckConstraint("status IN ('WAITING', 'IN_PROGRESS', 'PENDING_CONFIRM', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'EXPIRED')"),
+        CheckConstraint("score1 >= 0 AND score1 <= 99 AND score2 >= 0 AND score2 <= 99"),
+        Index(
+            "one_active_match_per_table",
+            "table_id",
+            unique=True,
+            sqlite_where=text("status IN ('WAITING', 'IN_PROGRESS', 'PENDING_CONFIRM')"),
+        ),
+        Index("ix_matches_venue_status", "venue_id", "status"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    table_id: Mapped[int] = mapped_column(ForeignKey("billiard_tables.id"), index=True)
+    session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    game_type: Mapped[str] = mapped_column(String(16), default="pool_8")
+    mode: Mapped[str] = mapped_column(String(16), default="ranked")
+    race_to: Mapped[int] = mapped_column(Integer, default=5)
+    status: Mapped[str] = mapped_column(String(20), default="WAITING")
+    player1_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    player2_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    score1: Mapped[int] = mapped_column(Integer, default=0)
+    score2: Mapped[int] = mapped_column(Integer, default=0)
+    winner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    submitted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    confirm_deadline_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    confirm_method: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    dispute_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    join_code: Mapped[str] = mapped_column(String(10), index=True)
+    open_challenge: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PlayerRating(Base):
+    """Bảng điểm Elo của cơ thủ tại từng quán."""
+    __tablename__ = "player_ratings"
+    __table_args__ = (
+        CheckConstraint("elo >= 100"),
+        CheckConstraint("matches_played >= 0 AND wins >= 0 AND losses >= 0"),
+    )
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    elo: Mapped[int] = mapped_column(Integer, default=1000)
+    matches_played: Mapped[int] = mapped_column(Integer, default=0)
+    wins: Mapped[int] = mapped_column(Integer, default=0)
+    losses: Mapped[int] = mapped_column(Integer, default=0)
+    win_streak: Mapped[int] = mapped_column(Integer, default=0)
+    best_streak: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class MatchRatingLedger(Base):
+    """Sổ biến động Elo theo trận; ràng buộc duy nhất (match_id, customer_id) chống cộng trùng."""
+    __tablename__ = "match_rating_ledger"
+    __table_args__ = (
+        Index("uq_rating_ledger_match_player", "match_id", "customer_id", unique=True),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[str] = mapped_column(ForeignKey("matches.id"), index=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    elo_before: Mapped[int] = mapped_column(Integer)
+    elo_delta: Mapped[int] = mapped_column(Integer)
+    elo_after: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+# ---------------- Highlight Edge <-> Cloud ----------------
+
+class VenueEdgeAgent(Base):
+    """Máy Edge đặt tại quán để cắt clip Highlight cục bộ và đẩy MP4 lên Cloud."""
+    __tablename__ = "venue_edge_agents"
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'REVOKED')"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(12), default="ACTIVE")
+    highlight_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class VenueHighlightClip(Base):
+    """Yêu cầu và tệp MP4 Highlight gắn với bàn/trận đấu QR tại quán."""
+    __tablename__ = "venue_highlight_clips"
+    __table_args__ = (
+        CheckConstraint("status IN ('QUEUED', 'PROCESSING', 'READY', 'FAILED', 'EXPIRED')"),
+        CheckConstraint("pre_seconds >= 3 AND pre_seconds <= 60"),
+        CheckConstraint("post_seconds >= 0 AND post_seconds <= 15"),
+        Index("ix_venue_highlights_venue_created", "venue_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    table_id: Mapped[int] = mapped_column(ForeignKey("billiard_tables.id"), index=True)
+    match_id: Mapped[str | None] = mapped_column(ForeignKey("matches.id"), nullable=True, index=True)
+    session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    edge_agent_id: Mapped[int | None] = mapped_column(ForeignKey("venue_edge_agents.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="QUEUED")
+    pre_seconds: Mapped[int] = mapped_column(Integer, default=20)
+    post_seconds: Mapped[int] = mapped_column(Integer, default=3)
+    duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
+    size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    storage_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    share_token: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)

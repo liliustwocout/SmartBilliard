@@ -52,3 +52,19 @@ class DetectionEvent(Base):
 LATEST_DETECTION_EVENTS_INDEX = Index(
     "ix_detection_events_latest", DetectionEvent.timestamp.desc(), DetectionEvent.id.desc(),
 )
+
+
+class HighlightClip(Base):
+    __tablename__ = "highlight_clips"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    table_id: Mapped[int] = mapped_column(ForeignKey("tables.id"), index=True)
+    session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="PROCESSING")
+    file_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    thumb_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    pre_seconds: Mapped[float]
+    post_seconds: Mapped[float]
+    duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
+    size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)

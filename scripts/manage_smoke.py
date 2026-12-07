@@ -7,6 +7,7 @@ Thoát mã khác 0 nếu bất kỳ bước nào sai. Không đụng vào data/m
 import http.cookiejar
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -111,13 +112,14 @@ def main() -> int:
         stream.reconfigure(encoding="utf-8")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         db_url = f"sqlite:///{Path(tmp, 'smoke.db').as_posix()}"
+        hl_dir = str(Path(tmp, "highlights"))
         create_admin(db_url, "admin@smoke.test", "Quản trị smoke", ADMIN_PASSWORD)
-        server, base = start_server(db_url)
+        server, base = start_server(db_url, {"MANAGE_HIGHLIGHT_STORAGE_DIR": hl_dir})
         try:
             vid, slug = run(base)
         finally:
             stop(server)
-        guest_server, guest_base = start_server(db_url, {"MANAGE_GUEST_VENUE_SLUG": slug})
+        guest_server, guest_base = start_server(db_url, {"MANAGE_GUEST_VENUE_SLUG": slug, "MANAGE_HIGHLIGHT_STORAGE_DIR": hl_dir})
         try:
             run_guest(guest_base, vid)
         finally:
@@ -219,6 +221,44 @@ def run(base: str) -> tuple[int, str]:
     actions = {row["action"] for row in audit}
     assert {"venue_created", "session_paid", "checkin", "wheel_spin", "booking_created", "report_exported"} <= actions
     step("nhật ký audit ghi đủ các thao tác chính")
+
+    # QR Matching + Edge Highlight upload
+    qr = owner.call("GET", f"{v}/tables/{table['id']}/qr")
+    assert Client(base).call("GET", f"/api/public/tables/{qr['code']}")["table_id"] == table["id"]
+    p2 = Client(base)
+    p2_pw = f"Smk-{secrets.token_urlsafe(12)}"
+    p2.call("POST", "/api/auth/register", {"venue_slug": slug, "display_name": "Khách 2", "phone": "0912345679", "password": p2_pw})
+    p2_me = p2.call("GET", "/api/auth/me")
+    p2.csrf = p2_me["csrf_token"]
+    m = customer.call("POST", f"{v}/matches", {"table_id": table["id"], "game_type": "pool_8", "mode": "ranked", "race_to": 5})
+    p2.call("POST", f"{v}/matches/{m['id']}/join", {})
+
+    agent_res = owner.call("POST", f"{v}/edge-agents", {"name": "Edge Smoke"})
+    edge_key = agent_res["edge_key"]
+    owner.call("PATCH", f"{v}/edge-agents/{agent_res['agent']['id']}", {"highlight_enabled": True}, expect=200)
+    # PATCH via urllib
+    hl_req = customer.call("POST", f"{v}/highlights/request", {"table_id": table["id"], "match_id": m["id"]}, expect=202)
+
+    edge_headers = {"Authorization": f"Bearer {edge_key}"}
+    job_req = urllib.request.Request(base + "/api/edge/highlight-jobs", headers=edge_headers, method="GET")
+    with urllib.request.urlopen(job_req, timeout=10) as resp:
+        job_data = json.loads(resp.read())
+    assert job_data["job"]["id"] == hl_req["id"]
+
+    mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isomsmoke-clip"
+    up_req = urllib.request.Request(
+        base + f"/api/edge/highlight-jobs/{hl_req['id']}/upload?duration_seconds=20.0",
+        data=mp4_bytes,
+        headers={**edge_headers, "Content-Type": "video/mp4"},
+        method="POST",
+    )
+    with urllib.request.urlopen(up_req, timeout=10) as resp:
+        assert json.loads(resp.read())["status"] == "READY"
+
+    customer.call("POST", f"{v}/matches/{m['id']}/submit", {"score1": 5, "score2": 2})
+    done_m = p2.call("POST", f"{v}/matches/{m['id']}/confirm", {})
+    assert done_m["status"] == "COMPLETED" and done_m["player1"]["elo"] == 1016
+    step("QR Matching (nhập tỷ số cuối, xác nhận, Elo) + Edge Highlight upload")
     return vid, slug
 
 
