@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '../auth';
 import type { Role } from '../api';
@@ -143,13 +143,13 @@ function buildSections(items: NavItem[]): Array<{ group: string | null; items: N
   return sections;
 }
 
-function NavGroup({ name, items, route }: { name: string; items: NavItem[]; route: Route }) {
+function NavGroup({ name, items, route, onToggle }: { name: string; items: NavItem[]; route: Route; onToggle?: () => void }) {
   const hasActive = items.some(i => i.active(route));
   const [open, setOpen] = useState(hasActive);
   const expanded = open || hasActive; // nhóm chứa trang đang xem luôn mở
   return (
     <div className="nav-group" data-open={expanded}>
-      <button type="button" className="nav-group-head" aria-expanded={expanded} onClick={() => setOpen(!open)}>
+      <button type="button" className="nav-group-head" aria-expanded={expanded} onClick={() => { setOpen(!open); onToggle?.(); }}>
         <span>{name}</span><span className="nav-caret" aria-hidden="true">▾</span>
       </button>
       <div className="nav-group-items">
@@ -165,6 +165,9 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const isMobile = useMediaQuery('(max-width: 899px)');
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetRef = useRef<HTMLDialogElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
+  const [navTick, setNavTick] = useState(0);
 
   const user = state.status === 'ready' ? state.user : null;
   const items = NAV.filter(item => (!item.devOnly || import.meta.env.DEV) && (!item.roles || (user && item.roles.includes(user.role))));
@@ -181,6 +184,21 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const routeKey = route.name === 'venue' ? `venue:${route.id}` : route.name === 'customer-entry' ? `c:${route.slug}` : route.name;
 
   useEffect(() => { setSheetOpen(false); }, [routeKey, isMobile]);
+  useLayoutEffect(() => {
+    if (isMobile) {
+      setIndicator(null);
+      return;
+    }
+    const measure = () => {
+      const active = navRef.current?.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!active) { setIndicator(null); return; }
+      const next = { top: active.offsetTop, height: active.offsetHeight };
+      setIndicator(prev => (prev && prev.top === next.top && prev.height === next.height ? prev : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [routeKey, isMobile, user?.role, navTick]);
   useEffect(() => {
     const dialog = sheetRef.current;
     if (!dialog) return;
@@ -200,9 +218,10 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
         </div>
         {!isMobile && (
           <>
-            <nav className="nav" aria-label="Điều hướng chính">
+            <nav className="nav" ref={navRef} aria-label="Điều hướng chính">
+              {indicator && <span className="side-indicator" aria-hidden="true" style={{ top: indicator.top, height: indicator.height }} />}
               {buildSections(items).map(section => section.group
-                ? <NavGroup key={section.group} name={section.group} items={section.items} route={route} />
+                ? <NavGroup key={section.group} name={section.group} items={section.items} route={route} onToggle={() => setNavTick(n => n + 1)} />
                 : section.items.map(item => <a key={item.href} href={item.href} aria-current={item.active(route) ? 'page' : undefined}>{item.label}</a>))}
             </nav>
             <div className="sidebar-foot">

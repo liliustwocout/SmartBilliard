@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { animate, stagger } from 'animejs';
+import { animate } from 'animejs';
 import type { FormEvent } from 'react';
 import { api } from '../api';
 import type { PublicGuest } from '../api';
@@ -9,6 +9,8 @@ import { BrandBall } from '../ui/FeltTable';
 import { Art } from '../ui/Illustrations';
 import type { ArtName } from '../ui/Illustrations';
 import { Mascot } from '../ui/Mascot';
+import { floatText, hop, lively, shake, starBurst } from '../ui/motion';
+import { NAME_IDEAS } from '../ui/nicknames';
 import { PoolBalls } from '../ui/PoolBalls';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
@@ -16,79 +18,10 @@ const STEPS: [ArtName, string, string][] = [
   ['name', 'Nhập biệt danh', 'Không hỏi số điện thoại hay mật khẩu.'],
   ['wheel', 'Quay thưởng', 'Quà trúng được nằm sẵn trong ví của bạn.'],
 ];
-// Biệt danh gợi ý, kiểu Gen Z, tối đa 24 ký tự.
-const NAME_IDEAS = [
-  'Cơ thủ số 8',
-  'Bi Vàng',
-  'Gậy Thần',
-  'Vua Băng Đôi',
-  'Bi Đỏ Lì Đòn',
-  'Thánh Ăn Lỗ Góc',
-  'Sát Thủ Bi Cái',
-  'Chill Guy Bi-a',
-  'Gà Mờ Có Võ',
-  'Cơ Thủ Hệ Chill',
-  'Đỉnh Nóc Kịch Trần',
-  'Bi-a Pro Max',
-  'Khum Biết Chơi',
-  'Flex Nhẹ Cú Băng',
-  'Gậy Ơi Gánh Tui',
-  'Real Cơ Thủ',
-  'Trùm Đánh Trượt',
-  'Ăn Bi Như Ăn Kẹo',
-  'Bi Hệ Giải Trí',
-  'Tấu Hài Bàn 3',
-  'Báo Thủ Bi Cái',
-  'Hệ Tâm Linh Ngắm Bi',
-  'Ét O Ét Bi Lăn',
-  'Mãi Đỉnh Mãi Đỉnh',
-  'Sigma Bi Số 8',
-  'Slay Ba Băng',
-  'Cơ Thủ Ét Xì Ti',
-  'Thánh Đánh Hụt',
-  'Bi Cái Lạc Trôi',
-  'Cú Lừa Bàn 5',
-  'Tiểu Tam Bi Số 8',
-  'Ny Của Gậy Cơ',
-  'Chúa Hề Lỗ Giữa',
-  'Mấy Ai Ngờ Vào Lỗ',
-  'Xịn Xò Từng Cú',
-  'Hơi Bị Đỉnh',
-  'Ông Hoàng Đánh Hụt',
-];
+
 
 const READY_LEN = 2;
 const FULL_LEN = 8;
-/** Có chạy hiệu ứng không: cần matchMedia (trình duyệt thật) và người dùng không chọn giảm chuyển động. */
-const lively = () => typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Chữ bay lên rồi tan (kiểu "+5 XP" trong game). */
-function floatText(from: HTMLElement | null, text: string) {
-  if (!from || !lively()) return;
-  const tag = document.createElement('span');
-  tag.className = 'play-float';
-  tag.textContent = text;
-  from.appendChild(tag);
-  animate(tag, { y: [0, -46], opacity: [1, 0], scale: [0.8, 1.15], duration: 900, ease: 'outCubic', onComplete: () => tag.remove() });
-}
-
-/** Sao bung ra quanh một điểm. */
-function starBurst(at: HTMLElement | null) {
-  if (!at || !lively()) return;
-  const stars = Array.from({ length: 10 }, () => {
-    const s = document.createElement('span');
-    s.className = 'play-star';
-    s.textContent = '★';
-    at.appendChild(s);
-    return s;
-  });
-  animate(stars, {
-    x: () => (Math.random() - 0.5) * 160, y: () => -20 - Math.random() * 70,
-    rotate: () => (Math.random() - 0.5) * 360, scale: [0.3, 1.2], opacity: [1, 0],
-    duration: 900, delay: stagger(25), ease: 'outExpo',
-    onComplete: () => stars.forEach(s => s.remove()),
-  });
-}
 
 /** Trang vào chơi thử: chỉ cần biệt danh. Nền nỉ có bi lăn như trang giới thiệu. */
 export function GuestJoinPage() {
@@ -107,8 +40,8 @@ export function GuestJoinPage() {
 
   // Billy nhảy lên mỗi lần có thao tác (bấm vào Billy, gieo tên, vào chơi).
   useEffect(() => {
-    if (!boost || !billy.current || !lively()) return;
-    animate(billy.current, { y: [0, -28, 0, -10, 0], rotate: [0, -8, 6, 0], scale: [1, 1.08, 0.96, 1], duration: 750, ease: 'outQuad' });
+    if (!boost) return;
+    hop(billy.current);
   }, [boost]);
   const len = nickname.trim().length;
   const ready = len >= READY_LEN;
@@ -153,7 +86,7 @@ export function GuestJoinPage() {
     if (busyRef.current) return;
     if (!nickname.trim()) {
       setError('Nhập biệt danh từ 2 đến 24 ký tự.');
-      if (card.current && lively()) animate(card.current, { x: [0, -12, 12, -8, 8, -3, 0], duration: 450, ease: 'inOutSine' });
+      shake(card.current);
       return;
     }
     setBoost(b => b + 1);
@@ -164,7 +97,7 @@ export function GuestJoinPage() {
       await joinGuest(nickname);
     } catch (failure) {
       setError((failure as Error).message);
-      if (card.current && lively()) animate(card.current, { x: [0, -12, 12, -8, 8, -3, 0], duration: 450, ease: 'inOutSine' });
+      shake(card.current);
     } finally {
       busyRef.current = false;
       setBusy(false);

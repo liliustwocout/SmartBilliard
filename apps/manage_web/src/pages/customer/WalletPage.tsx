@@ -5,6 +5,7 @@ import { useAuth } from '../../auth';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
 import { Card, EmptyState, ErrorState, Skeleton, Tabs } from '../../ui/components';
+import { CountUp } from '../../ui/CountUp';
 import { REASON } from './prize';
 
 type Tab = 'vouchers' | 'points';
@@ -23,8 +24,8 @@ export function WalletPage() {
     <>
       <h1>Ví của tôi</h1>
       <section className="wallet-hero">
-        <div><span>Điểm hiện có</span><strong className="num">{data.points}</strong></div>
-        <div><span>Voucher</span><strong className="num">{data.vouchers.length}</strong></div>
+        <div><span>Điểm hiện có</span><strong className="num"><CountUp value={data.points} /></strong></div>
+        <div><span>Voucher</span><strong className="num"><CountUp value={data.vouchers.length} /></strong></div>
         <div><span>Hạng</span><strong>{data.level.name}</strong></div>
       </section>
       <Tabs label="Nội dung ví" value={tab} onChange={setTab} tabs={[{ id: 'vouchers', label: 'Voucher' }, { id: 'points', label: 'Lịch sử điểm' }]} />
@@ -35,7 +36,7 @@ export function WalletPage() {
           : (
             <div className="stack">
               {data.vouchers.map(v => (
-                <article key={v.id} className="voucher-ticket">
+                <article key={v.id} className={`voucher-ticket voucher-kind-${v.kind}`}>
                   <div className="voucher-main"><strong>{v.label}</strong><span className="muted">Hạn dùng {dateTime(v.expires_at)}</span></div>
                   <div className="voucher-stub"><span>Mã</span><span className="num voucher-code" data-testid="voucher-code">{v.code}</span></div>
                 </article>
