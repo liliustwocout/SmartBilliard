@@ -21,21 +21,37 @@ export function HomePage() {
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
   const isGuest = Boolean(user?.is_guest);
+  const isTrial = Boolean(user?.is_guest && user?.is_trial !== false);
+  const isQrGuest = Boolean(user?.is_guest && user?.is_trial === false);
   const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
-  const bookings = useLoad(() => api<BookingView[]>(`/venues/${venueId}/my/bookings`), [venueId]);
+  const bookings = useLoad(
+    () => (isQrGuest ? Promise.resolve<BookingView[]>([]) : api<BookingView[]>(`/venues/${venueId}/my/bookings`)),
+    [venueId, isQrGuest],
+  );
   const [code, setCode] = useState('');
   const [checkinError, setCheckinError] = useState('');
   const [busy, setBusy] = useState(false);
   const memberCardRef = useRef<HTMLElement>(null);
   const checkinBtnRef = useRef<HTMLDivElement>(null);
   const [activeMatch, setActiveMatch] = useState<MatchView | null>(null);
+  const [myRating, setMyRating] = useState<MyMatchesResponse['rating']>(null);
 
   useEffect(() => {
     if (!venueId) return;
     let cancelled = false;
     api<MyMatchesResponse>(`/venues/${venueId}/my/matches?limit=5`)
-      .then(res => { if (!cancelled) setActiveMatch(res.active_match); })
-      .catch(() => { if (!cancelled) setActiveMatch(null); });
+      .then(res => {
+        if (!cancelled) {
+          setActiveMatch(res.active_match);
+          setMyRating(res.rating);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveMatch(null);
+          setMyRating(null);
+        }
+      });
     return () => { cancelled = true; };
   }, [venueId]);
 
@@ -84,13 +100,13 @@ export function HomePage() {
         <p className="member-streak"><strong className="num" data-testid="streak">🔥 {data.streak} ngày</strong> liên tiếp{data.best_streak > data.streak ? ` · kỷ lục ${data.best_streak} ngày` : ''}</p>
       </section>
 
-      {(data.checkin_mode !== 'off' || isGuest) && (
+      {(data.checkin_mode !== 'off' || isTrial) && (
         <Card>
           <div className="stack">
             {data.checked_in_today ? (
               <>
                 <p className="notice" role="status">Bạn đã check-in hôm nay. Hẹn gặp lại ngày mai!</p>
-                {isGuest && (
+                {isTrial && (
                   <>
                     {checkinError && <p className="field-error" role="alert">{checkinError}</p>}
                     <div ref={checkinBtnRef} className="checkin-action">
@@ -119,12 +135,24 @@ export function HomePage() {
       <div className="tiles">
         <a className="tile" href="#/my/spin"><span className="tile-count num">{data.tickets.length}</span><strong>Lượt quay</strong><span className="muted">{data.tickets.length > 0 ? 'Quay ngay' : 'Check-in để nhận'}</span></a>
         <a className="tile" href="#/my/wallet"><span className="tile-count num">{data.vouchers.length}</span><strong>Voucher</strong><span className="muted">Trong ví của bạn</span></a>
-        <a className="tile" href="#/my/rank"><span className="tile-count" aria-hidden="true">★</span><strong>Xếp hạng</strong><span className="muted">Bảng Elo &amp; lịch sử đấu</span></a>
-        {isGuest && (
+        <a className="tile" href="#/my/rank">
+          <span className="tile-count num" aria-hidden={isGuest || !myRating}>{!isGuest && myRating ? myRating.elo : '★'}</span>
+          <strong>Xếp hạng</strong>
+          <span className="muted">
+            {!isGuest && myRating
+              ? (myRating.rank ? `Hạng #${myRating.rank} · ${myRating.tier?.name ?? 'Elo'}` : `${myRating.tier?.name ?? 'Bảng Elo & lịch sử đấu'}`)
+              : 'Bảng Elo & lịch sử đấu'}
+          </span>
+        </a>
+        {isTrial && (
           <a className="tile" href="#/t/choi-thu"><span className="tile-count" aria-hidden="true">⚡</span><strong>Ghép trận QR</strong><span className="muted">Bàn mô phỏng, không cần quét</span></a>
         )}
-        <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
-        <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
+        {!isQrGuest && (
+          <>
+            <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
+            <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
+          </>
+        )}
       </div>
 
       {activeMatch && (

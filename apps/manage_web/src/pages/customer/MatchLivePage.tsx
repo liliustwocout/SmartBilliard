@@ -4,7 +4,7 @@ import { api } from '../../api';
 import type { MatchView, VenueHighlightClipItem } from '../../api';
 import { useAuth } from '../../auth';
 import { dateTime } from '../../format';
-import { GAME_LABEL, MATCH_MODE_LABEL, MATCH_STATUS_LABEL } from '../../labels';
+import { GAME_LABEL, MATCH_MODE_LABEL, MATCH_STATUS_LABEL, RATING_STATUS_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
 
@@ -22,7 +22,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
   const toast = useToast();
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
-  const isGuest = Boolean(user?.is_guest);
+  const isTrial = Boolean(user?.is_guest && user?.is_trial !== false);
 
   const { data: match, error, reload } = useLoad(
     () => api<MatchView>(`/venues/${venueId}/matches/${matchId}`),
@@ -222,14 +222,22 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
             <div>
               <strong>{match.player1?.name ?? 'Cơ thủ 1'}</strong>
               {match.player1?.elo !== null && match.player1?.elo !== undefined && (
-                <div className="muted num">Elo {match.player1.elo}{match.player1.elo_delta !== null ? ` (${match.player1.elo_delta >= 0 ? '+' : ''}${match.player1.elo_delta})` : ''}</div>
+                <div className="muted num">
+                  Elo {match.player1.elo}
+                  {match.player1.tier ? ` · ${match.player1.tier.name}` : ''}
+                  {match.player1.elo_delta !== null ? ` (${match.player1.elo_delta >= 0 ? '+' : ''}${match.player1.elo_delta})` : ''}
+                </div>
               )}
             </div>
             <div className="num" style={{ fontSize: 28, fontWeight: 700 }}>{match.score1} – {match.score2}</div>
             <div style={{ textAlign: 'right' }}>
               <strong>{match.player2?.name ?? 'Đang chờ...'}</strong>
               {match.player2?.elo !== null && match.player2?.elo !== undefined && (
-                <div className="muted num">Elo {match.player2.elo}{match.player2.elo_delta !== null ? ` (${match.player2.elo_delta >= 0 ? '+' : ''}${match.player2.elo_delta})` : ''}</div>
+                <div className="muted num">
+                  Elo {match.player2.elo}
+                  {match.player2.tier ? ` · ${match.player2.tier.name}` : ''}
+                  {match.player2.elo_delta !== null ? ` (${match.player2.elo_delta >= 0 ? '+' : ''}${match.player2.elo_delta})` : ''}
+                </div>
               )}
             </div>
           </div>
@@ -244,7 +252,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
             <h2>Đang chờ đối thủ vào trận</h2>
             <p className="muted">Đối thủ có thể quét mã QR tại bàn hoặc nhập mã phòng bên dưới:</p>
             <p className="num checkin-code" data-testid="match-join-code">{match.join_code}</p>
-            {isGuest && (
+            {isTrial && (
               <Button variant="primary" size="lg" block loading={busy} onClick={() => void runTrial('opponent-join')}>
                 Giả lập đối thủ vào trận
               </Button>
@@ -272,7 +280,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
                 </div>
               </div>
               <Button type="submit" variant="primary" size="lg" block loading={busy}>Gửi kết quả cuối cùng</Button>
-              {isGuest && (
+              {isTrial && (
                 <Button variant="secondary" block loading={busy} onClick={() => void runTrial('opponent-submit')}>
                   Giả lập đối thủ gửi kết quả
                 </Button>
@@ -314,7 +322,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
                 Xác nhận kết quả đúng
               </Button>
             )}
-            {isGuest && isSubmitter && (
+            {isTrial && isSubmitter && (
               <Button variant="primary" size="lg" block loading={busy} onClick={() => void runTrial('opponent-confirm')}>
                 Giả lập đối thủ xác nhận
               </Button>
@@ -340,7 +348,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
           <div className="stack">
             <h2>Trận đang chờ quầy phân xử</h2>
             <p className="muted">Lý do: {match.dispute_reason || 'Cơ thủ báo sai tỷ số'}. Hệ thống đã tạm dừng tự chốt — hãy nhờ nhân viên quầy xử lý.</p>
-            {isGuest && (
+            {isTrial && (
               <Button variant="primary" size="lg" block loading={busy} onClick={() => void runTrial('staff-resolve')}>
                 Giả lập quầy phân xử
               </Button>
@@ -357,6 +365,12 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
               Cách chốt: {match.confirm_method === 'auto_timeout' ? 'Tự chốt sau 5 phút' : match.confirm_method === 'staff' ? 'Quầy phân xử' : 'Đối thủ xác nhận'}
               {match.mode === 'friendly' ? ' · Trận Giao hữu (không tính Elo)' : ''}
             </p>
+            {match.rating_status === 'daily_pair_cap' && (
+              <p className="notice" role="status">{RATING_STATUS_LABEL.daily_pair_cap}</p>
+            )}
+            {match.rating_status === 'guest' && (
+              <p className="muted">{RATING_STATUS_LABEL.guest}</p>
+            )}
             <div className="row">
               <a className="btn btn-primary" href="#/my/rank">Bảng xếp hạng</a>
               <a className="btn btn-secondary" href="#/">Về trang chủ</a>
@@ -370,7 +384,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
           <div className="stack">
             <h2>Khoảnh khắc bàn đấu</h2>
             <p className="muted">
-              {isGuest
+              {isTrial
                 ? 'Bản chơi thử: nhận về một video minh hoạ dựng sẵn, không phải hình từ camera.'
                 : 'Lưu thủ công 20 giây vừa qua từ camera của bàn này (cần máy tại quán đang bật).'}
             </p>
@@ -388,7 +402,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
             {clips.map(clip => (
               <div key={clip.id} className="stack" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong>{clip.status === 'READY' ? `Clip ${clip.duration_seconds ?? clip.pre_seconds}s` : clip.status === 'FAILED' ? 'Lỗi xử lý' : isGuest ? 'Đang giả lập cắt video...' : 'Đang cắt trên máy quán...'}</strong>
+                  <strong>{clip.status === 'READY' ? `Clip ${clip.duration_seconds ?? clip.pre_seconds}s` : clip.status === 'FAILED' ? 'Lỗi xử lý' : isTrial ? 'Đang giả lập cắt video...' : 'Đang cắt trên máy quán...'}</strong>
                   <span className="muted">{dateTime(clip.requested_at)}</span>
                 </div>
                 {clip.error_message && <p className="field-error">{clip.error_message}</p>}

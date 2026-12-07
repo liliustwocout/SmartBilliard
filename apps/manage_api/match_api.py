@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,16 +20,46 @@ from apps.manage_api.models import (
     Match,
     MatchRatingLedger,
     PlaySession,
+    PlayerDisciplineRating,
     PlayerRating,
     TableQrToken,
     User,
     Venue,
+    VenueMatchSettings,
 )
-from apps.manage_api.rating import INITIAL_ELO, MAX_RANKED_PAIR_PER_DAY, calculate_elo_update
+from apps.manage_api.rating import (
+    DISCIPLINES,
+    INITIAL_ELO,
+    MAX_RANKED_PAIR_PER_DAY,
+    calculate_elo_update,
+    discipline_for_game,
+    elo_tier,
+    win_rate_pct,
+)
+from apps.manage_api.textutil import fold
 from apps.manage_api.trial import CHALLENGE_ID, GuestTrial
 
 GameType = Literal["pool_8", "pool_9", "pool_10", "carom", "snooker"]
 MatchMode = Literal["ranked", "friendly"]
+
+ALL_GAME_TYPES: tuple[GameType, ...] = ("pool_8", "pool_9", "pool_10", "carom", "snooker")
+TABLE_ALLOWED_GAMES: dict[str, tuple[GameType, ...]] = {
+    "pool": ("pool_8", "pool_9", "pool_10"),
+    "carom": ("carom",),
+    "snooker": ("snooker",),
+    "other": ALL_GAME_TYPES,
+}
+TABLE_TYPE_LABEL: dict[str, str] = {
+    "pool": "Pool",
+    "carom": "Carom",
+    "snooker": "Snooker",
+    "other": "Khác",
+}
+
+
+def allowed_games_for_table(table_type: str) -> tuple[GameType, ...]:
+    """Danh sách thể thức thi đấu hợp lệ với loại bàn."""
+    return TABLE_ALLOWED_GAMES.get(table_type, ALL_GAME_TYPES)
 
 WAIT_MINUTES = 15
 CONFIRM_MINUTES = 5
@@ -65,6 +95,18 @@ class ResolveMatchBody(BaseModel):
     reason: str = Field(default="", max_length=200)
 
 
+class MatchSettingsBody(BaseModel):
+    allow_friendly: bool
+    allow_guest_qr: bool
+
+
+class CorrectMatchBody(BaseModel):
+    action: Literal["update_score", "cancel"]
+    score1: int | None = Field(default=None, ge=0, le=99)
+    score2: int | None = Field(default=None, ge=0, le=99)
+    reason: str = Field(min_length=3, max_length=200)
+
+
 def iso(value: datetime | None) -> str | None:
     return value.isoformat() + "Z" if value else None
 
@@ -82,15 +124,9 @@ def build_match_api(
     require_venue_roles: Callable,
     now_fn: Callable[[], datetime],
     timezone_name: str,
-def build_match_api(
-    get_db: Callable,
-    require_venue_roles: Callable,
-    now_fn: Callable[[], datetime],
-    timezone_name: str,
     guest_venue_slug: str | None,
     trial: GuestTrial,
     on_alert: Callable[..., None] | None = None,
-) -> tuple[APIRouter, APIRouter]:
 ) -> tuple[APIRouter, APIRouter]:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["matches"])
     public = APIRouter(prefix="/api/public", tags=["public"])
@@ -145,6 +181,107 @@ def build_match_api(
             db.add(rating)
             db.flush()
         return rating
+
+    def get_or_init_discipline_rating(
+        db: Session,
+        venue_id: int,
+        customer_id: int,
+        discipline: str,
+        naive_now: datetime,
+    ) -> PlayerDisciplineRating:
+        rating = db.get(PlayerDisciplineRating, (venue_id, customer_id, discipline))
+        if rating is None:
+            rating = PlayerDisciplineRating(
+                venue_id=venue_id,
+                customer_id=customer_id,
+                discipline=discipline,
+                elo=INITIAL_ELO,
+                matches_played=0,
+                wins=0,
+                losses=0,
+                win_streak=0,
+                best_streak=0,
+                updated_at=naive_now,
+            )
+            db.add(rating)
+            db.flush()
+        return rating
+
+    def _update_rating_stats(
+        row: PlayerRating | PlayerDisciplineRating,
+        new_elo: int,
+        won: bool,
+        naive_now: datetime,
+    ) -> None:
+        row.elo = new_elo
+        row.matches_played += 1
+        if won:
+            row.wins += 1
+            row.win_streak += 1
+            row.best_streak = max(row.best_streak, row.win_streak)
+        else:
+            row.losses += 1
+            row.win_streak = 0
+        row.updated_at = naive_now
+
+    def _apply_discipline_rating_pair(
+        db: Session,
+        match: Match,
+        p1_id: int,
+        p2_id: int,
+        winner_side: Literal["a", "b"],
+        naive_now: datetime,
+    ) -> None:
+        disc = discipline_for_game(match.game_type)
+        dr1 = get_or_init_discipline_rating(db, match.venue_id, p1_id, disc, naive_now)
+        dr2 = get_or_init_discipline_rating(db, match.venue_id, p2_id, disc, naive_now)
+        new_d1, _, new_d2, _ = calculate_elo_update(dr1.elo, dr1.matches_played, dr2.elo, dr2.matches_played, winner_side)
+        _update_rating_stats(dr1, new_d1, winner_side == "a", naive_now)
+        _update_rating_stats(dr2, new_d2, winner_side == "b", naive_now)
+
+    def ensure_discipline_ratings_synced(db: Session, venue_id: int) -> None:
+        has_ledger = db.scalar(
+            select(MatchRatingLedger.id).where(MatchRatingLedger.venue_id == venue_id).limit(1)
+        )
+        if has_ledger is None:
+            return
+        has_disc = db.scalar(
+            select(PlayerDisciplineRating.customer_id)
+            .where(PlayerDisciplineRating.venue_id == venue_id)
+            .limit(1)
+        )
+        if has_disc is not None:
+            return
+        rated_ids = select(MatchRatingLedger.match_id).where(MatchRatingLedger.venue_id == venue_id).distinct()
+        matches = db.scalars(
+            select(Match)
+            .where(Match.id.in_(rated_ids))
+            .order_by(Match.ended_at.asc(), Match.created_at.asc(), Match.id.asc())
+        ).all()
+        for m in matches:
+            if m.player2_id is None or m.winner_id is None:
+                continue
+            winner_side: Literal["a", "b"] = "a" if m.winner_id == m.player1_id else "b"
+            ts = utc_naive(m.ended_at or m.created_at)
+            _apply_discipline_rating_pair(db, m, m.player1_id, m.player2_id, winner_side, ts)
+        db.commit()
+
+    def read_match_settings(db: Session, venue_id: int) -> tuple[bool, bool, datetime | None]:
+        row = db.get(VenueMatchSettings, venue_id)
+        if row is None:
+            return True, False, None
+        return row.allow_friendly, row.allow_guest_qr, row.updated_at
+
+    def match_settings_view(db: Session, venue_id: int, venue_slug: str | None) -> dict:
+        allow_friendly, allow_guest_qr, updated_at = read_match_settings(db, venue_id)
+        platform_guest = bool(guest_slug and venue_slug and venue_slug == guest_slug)
+        return {
+            "allow_friendly": allow_friendly,
+            "allow_guest_qr": allow_guest_qr,
+            "platform_guest_venue": platform_guest,
+            "effective_guest_qr": bool(allow_friendly and (allow_guest_qr or platform_guest)),
+            "updated_at": iso(updated_at),
+        }
 
     def apply_rating_idempotent(db: Session, match: Match, now: datetime) -> bool:
         """Cộng/trừ Elo đúng một lần cho trận `ranked` giữa 2 tài khoản SĐT thật."""
@@ -203,25 +340,32 @@ def build_match_api(
             db.rollback()
             return False
 
-        r1.elo = new1
-        r1.matches_played += 1
-        r2.elo = new2
-        r2.matches_played += 1
-        if winner_side == "a":
-            r1.wins += 1
-            r1.win_streak += 1
-            r1.best_streak = max(r1.best_streak, r1.win_streak)
-            r2.losses += 1
-            r2.win_streak = 0
-        else:
-            r2.wins += 1
-            r2.win_streak += 1
-            r2.best_streak = max(r2.best_streak, r2.win_streak)
-            r1.losses += 1
-            r1.win_streak = 0
-        r1.updated_at = naive_now
-        r2.updated_at = naive_now
+        _update_rating_stats(r1, new1, winner_side == "a", naive_now)
+        _update_rating_stats(r2, new2, winner_side == "b", naive_now)
+        _apply_discipline_rating_pair(db, match, p1.id, p2.id, winner_side, naive_now)
         return True
+
+    def rebuild_venue_ratings(db: Session, venue_id: int) -> None:
+        """Tính lại toàn bộ sổ Elo và bảng xếp hạng của quán theo đúng thứ tự thời gian."""
+        db.execute(delete(MatchRatingLedger).where(MatchRatingLedger.venue_id == venue_id))
+        db.execute(delete(PlayerDisciplineRating).where(PlayerDisciplineRating.venue_id == venue_id))
+        db.execute(delete(PlayerRating).where(PlayerRating.venue_id == venue_id))
+        db.flush()
+        completed = db.scalars(
+            select(Match)
+            .where(
+                Match.venue_id == venue_id,
+                Match.status == "COMPLETED",
+                Match.mode == "ranked",
+                Match.player2_id.is_not(None),
+                Match.winner_id.is_not(None),
+            )
+            .order_by(Match.ended_at.asc(), Match.created_at.asc(), Match.id.asc())
+        ).all()
+        for m in completed:
+            ts_naive = m.ended_at or m.created_at
+            ts = ts_naive.replace(tzinfo=timezone.utc) if ts_naive.tzinfo is None else ts_naive
+            apply_rating_idempotent(db, m, ts)
 
     def settle_stale_matches(db: Session, venue_id: int, now: datetime) -> None:
         """Hết hạn phòng chờ quá 15 phút và tự chốt trận `PENDING_CONFIRM` quá 5 phút."""
@@ -274,13 +418,28 @@ def build_match_api(
             r = ratings.get(uid)
             led = ledger.get(uid)
             guest_flag = is_guest(user)
+            elo_val = r.elo if r else INITIAL_ELO
             return {
                 "id": user.id,
                 "name": user.display_name,
                 "is_guest": guest_flag,
-                "elo": None if guest_flag else (r.elo if r else INITIAL_ELO),
+                "elo": None if guest_flag else elo_val,
                 "elo_delta": led.elo_delta if led else None,
+                "tier": None if guest_flag else elo_tier(elo_val),
             }
+
+        u1 = users.get(match.player1_id)
+        u2 = users.get(match.player2_id) if match.player2_id is not None else None
+        rating_status: str | None = None
+        if match.status == "COMPLETED":
+            if ledger:
+                rating_status = "applied"
+            elif match.mode != "ranked":
+                rating_status = "friendly"
+            elif (u1 and is_guest(u1)) or (u2 and is_guest(u2)):
+                rating_status = "guest"
+            else:
+                rating_status = "daily_pair_cap"
 
         naive_now = utc_naive(now)
         confirm_remaining = 0
@@ -294,9 +453,11 @@ def build_match_api(
             "table_name": table.name if table else None,
             "session_id": match.session_id,
             "game_type": match.game_type,
+            "discipline": discipline_for_game(match.game_type),
             "mode": match.mode,
             "race_to": match.race_to,
             "status": match.status,
+            "rating_status": rating_status,
             "player1": player_box(match.player1_id),
             "player2": player_box(match.player2_id),
             "score1": match.score1,
@@ -337,6 +498,8 @@ def build_match_api(
         table = db.get(BilliardTable, token.table_id)
         if venue is None or venue.status != "ACTIVE" or table is None or table.status != "ACTIVE":
             raise HTTPException(404, "Bàn hoặc quán hiện không khả dụng.")
+        allow_friendly, allow_guest_qr, _ = read_match_settings(db, venue.id)
+        guest_enabled = bool(allow_friendly and ((guest_slug and venue.slug == guest_slug) or allow_guest_qr))
         return {
             "venue_id": venue.id,
             "venue_name": venue.name,
@@ -344,7 +507,8 @@ def build_match_api(
             "table_id": table.id,
             "table_name": table.name,
             "table_type": table.table_type,
-            "guest_enabled": bool(guest_slug and venue.slug == guest_slug),
+            "allow_friendly": allow_friendly,
+            "guest_enabled": guest_enabled,
         }
 
     # ---------------- QR bàn cho quầy ----------------
@@ -383,7 +547,7 @@ def build_match_api(
     # ---------------- tra cứu bàn theo QR & danh sách trận mở ----------------
     @router.get("/tables/by-code/{code}")
     def table_by_code(venue_id: int, code: str, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.table_by_code(db, principal.user, venue_id, code)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -396,14 +560,21 @@ def build_match_api(
         active = db.scalar(
             select(Match).where(Match.table_id == table.id, Match.status.in_(ACTIVE_STATUSES))
         )
+        allow_friendly, _, _ = read_match_settings(db, venue_id)
         return {
-            "table": {"id": table.id, "name": table.name, "table_type": table.table_type},
+            "table": {
+                "id": table.id,
+                "name": table.name,
+                "table_type": table.table_type,
+                "allowed_game_types": list(allowed_games_for_table(table.table_type)),
+            },
+            "allow_friendly": allow_friendly,
             "active_match": match_view(db, active, now) if active else None,
         }
 
     @router.get("/matches/open")
     def list_open_matches(venue_id: int, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.open_matches(db, principal.user, venue_id)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -422,7 +593,7 @@ def build_match_api(
     # ---------------- tạo & ghép trận ----------------
     @router.post("/matches", status_code=201)
     def create_match(venue_id: int, body: CreateMatchBody, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.create_match(db, principal.user, venue_id, body.table_id, game_type=body.game_type,
                                       mode=body.mode, race_to=body.race_to, open_challenge=body.open_challenge)
         now = now_fn()
@@ -430,6 +601,15 @@ def build_match_api(
         table = db.get(BilliardTable, body.table_id)
         if table is None or table.venue_id != venue_id or table.status != "ACTIVE":
             raise HTTPException(404, "Không tìm thấy bàn đang hoạt động.")
+        allowed = allowed_games_for_table(table.table_type)
+        if body.game_type not in allowed:
+            table_label = TABLE_TYPE_LABEL.get(table.table_type, table.table_type)
+            raise HTTPException(400, f"Bàn loại {table_label} không hỗ trợ thể thức này.")
+        allow_friendly, _, _ = read_match_settings(db, venue_id)
+        if body.mode == "friendly" and not allow_friendly:
+            raise HTTPException(400, "Quán hiện chỉ mở chế độ thi đấu Tính hạng Elo.")
+        if is_guest(principal.user) and body.mode == "ranked":
+            raise HTTPException(400, "Tài khoản chơi thử chỉ tạo được trận Giao hữu. Đăng ký số điện thoại để đánh Tính hạng.")
 
         existing_mine = db.scalar(
             select(Match.id).where(
@@ -474,6 +654,8 @@ def build_match_api(
             raise HTTPException(409, "Trận đã đủ người hoặc không còn ở trạng thái chờ.")
         if match.player1_id == principal.user.id:
             raise HTTPException(400, "Bạn không thể tự đấu với chính mình.")
+        if is_guest(principal.user) and match.mode == "ranked":
+            raise HTTPException(400, "Tài khoản chơi thử chỉ vào được trận Giao hữu.")
 
         existing_mine = db.scalar(
             select(Match.id).where(
@@ -509,7 +691,7 @@ def build_match_api(
 
     @router.post("/matches/join-by-code")
     def join_by_code(venue_id: int, body: JoinByCodeBody, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.join_by_code(db, principal.user, venue_id, body.join_code)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -523,7 +705,7 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/join")
     def join_match(venue_id: int, match_id: str, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             if match_id != CHALLENGE_ID:
                 raise HTTPException(400, "Bạn không thể tự đấu với chính mình.")
             return trial.accept_challenge(db, principal.user, venue_id)
@@ -535,7 +717,7 @@ def build_match_api(
     # ---------------- diễn biến trận & nhập tỷ số cuối cùng ----------------
     @router.get("/matches/{match_id}")
     def get_match(venue_id: int, match_id: str, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.get_match(db, principal.user, venue_id, match_id)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -544,7 +726,7 @@ def build_match_api(
 
     @router.patch("/matches/{match_id}/score")
     def update_score(venue_id: int, match_id: str, body: ScoreBody, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_match(db, principal.user, match_id, "score", score=(body.score1, body.score2))
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -568,7 +750,7 @@ def build_match_api(
     def submit_result(venue_id: int, match_id: str, body: ScoreBody, principal: Customer, db: Db):
         """Gửi thẳng tỷ số cuối cùng để kết thúc trận (không bắt buộc bấm +1 từng ván).
         Chuyển sang PENDING_CONFIRM; nếu đối thủ không phản đối sẽ tự chốt sau 5 phút."""
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_match(db, principal.user, match_id, "submit", score=(body.score1, body.score2))
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -605,7 +787,7 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/confirm")
     def confirm_result(venue_id: int, match_id: str, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_match(db, principal.user, match_id, "confirm")
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -642,7 +824,7 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/dispute")
     def dispute_result(venue_id: int, match_id: str, body: DisputeBody, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_match(db, principal.user, match_id, "dispute", reason=body.reason)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -680,7 +862,7 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/cancel")
     def cancel_match(venue_id: int, match_id: str, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_match(db, principal.user, match_id, "cancel")
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
@@ -702,70 +884,128 @@ def build_match_api(
         return match_view(db, match, now)
 
     # ---------------- bảng xếp hạng & lịch sử của cơ thủ ----------------
+    def ranked_subquery(venue_id: int, discipline: Literal["all", "pool", "carom", "snooker"]):
+        model = PlayerRating if discipline == "all" else PlayerDisciplineRating
+        conditions = [model.venue_id == venue_id, model.matches_played > 0, User.status == "ACTIVE"]
+        if discipline != "all":
+            conditions.append(PlayerDisciplineRating.discipline == discipline)
+        rank_col = func.row_number().over(
+            order_by=(model.elo.desc(), model.wins.desc(), model.matches_played.desc(), User.id.asc())
+        ).label("rank")
+        return (
+            select(
+                rank_col,
+                User.id.label("customer_id"),
+                User.display_name.label("name"),
+                model.elo.label("elo"),
+                model.matches_played.label("matches_played"),
+                model.wins.label("wins"),
+                model.losses.label("losses"),
+                model.win_streak.label("win_streak"),
+                model.best_streak.label("best_streak"),
+            )
+            .select_from(model)
+            .join(User, User.id == model.customer_id)
+            .where(*conditions)
+            .subquery()
+        )
+
     @router.get("/leaderboard")
-    def leaderboard(venue_id: int, principal: VenueMember, db: Db, limit: int = 30):
-        if is_guest(principal.user):
+    def leaderboard(
+        venue_id: int,
+        principal: VenueMember,
+        db: Db,
+        discipline: Literal["all", "pool", "carom", "snooker"] = "all",
+        q: str = "",
+        limit: int = 30,
+        offset: int = 0,
+    ):
+        if principal.is_trial:
             return trial.leaderboard(db, principal.user)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
+        if discipline != "all":
+            ensure_discipline_ratings_synced(db, venue_id)
+
+        ranked_sq = ranked_subquery(venue_id, discipline)
+        filtered = select(ranked_sq)
+        if q.strip():
+            like = f"%{fold(q.strip())}%"
+            filtered = filtered.where(func.fold(ranked_sq.c.name).like(like))
+
+        total = db.scalar(select(func.count()).select_from(filtered.subquery())) or 0
+        clamped_limit = max(1, min(limit, 100))
+        clamped_offset = max(0, offset)
         rows = db.execute(
-            select(PlayerRating, User)
-            .join(User, User.id == PlayerRating.customer_id)
-            .where(PlayerRating.venue_id == venue_id, User.status == "ACTIVE")
-            .order_by(PlayerRating.elo.desc(), PlayerRating.wins.desc(), PlayerRating.matches_played.desc(), User.id.asc())
-            .limit(max(1, min(limit, 100)))
-        ).all()
+            filtered.order_by(ranked_sq.c.rank.asc()).limit(clamped_limit).offset(clamped_offset)
+        ).mappings().all()
 
         items = [
             {
-                "rank": idx + 1,
-                "customer_id": user.id,
-                "name": user.display_name,
-                "elo": rating.elo,
-                "matches_played": rating.matches_played,
-                "wins": rating.wins,
-                "losses": rating.losses,
-                "win_streak": rating.win_streak,
-                "best_streak": rating.best_streak,
+                "rank": int(row["rank"]),
+                "customer_id": int(row["customer_id"]),
+                "name": row["name"],
+                "elo": int(row["elo"]),
+                "tier": elo_tier(int(row["elo"])),
+                "matches_played": int(row["matches_played"]),
+                "wins": int(row["wins"]),
+                "losses": int(row["losses"]),
+                "win_rate": win_rate_pct(int(row["wins"]), int(row["matches_played"])),
+                "win_streak": int(row["win_streak"]),
+                "best_streak": int(row["best_streak"]),
             }
-            for idx, (rating, user) in enumerate(rows)
+            for row in rows
         ]
 
         me_box = None
-        if principal.user.role == "customer":
-            mine = db.get(PlayerRating, (venue_id, principal.user.id))
-            my_elo = mine.elo if mine else INITIAL_ELO
-            my_wins = mine.wins if mine else 0
-            ahead = db.scalar(
-                select(func.count())
-                .select_from(PlayerRating)
-                .join(User, User.id == PlayerRating.customer_id)
-                .where(
-                    PlayerRating.venue_id == venue_id,
-                    User.status == "ACTIVE",
-                    or_(
-                        PlayerRating.elo > my_elo,
-                        and_(PlayerRating.elo == my_elo, PlayerRating.wins > my_wins),
-                    ),
-                )
-            ) or 0
-            me_box = {
-                "rank": ahead + 1 if mine else None,
-                "elo": my_elo,
-                "matches_played": mine.matches_played if mine else 0,
-                "wins": my_wins,
-                "losses": mine.losses if mine else 0,
-                "win_streak": mine.win_streak if mine else 0,
-                "best_streak": mine.best_streak if mine else 0,
-            }
-        return {"items": items, "me": me_box}
+        if principal.user.role == "customer" and not is_guest(principal.user):
+            mine = db.execute(
+                select(ranked_sq).where(ranked_sq.c.customer_id == principal.user.id)
+            ).mappings().first()
+            if mine is not None:
+                my_elo = int(mine["elo"])
+                my_played = int(mine["matches_played"])
+                my_wins = int(mine["wins"])
+                me_box = {
+                    "rank": int(mine["rank"]),
+                    "elo": my_elo,
+                    "tier": elo_tier(my_elo),
+                    "matches_played": my_played,
+                    "wins": my_wins,
+                    "losses": int(mine["losses"]),
+                    "win_rate": win_rate_pct(my_wins, my_played),
+                    "win_streak": int(mine["win_streak"]),
+                    "best_streak": int(mine["best_streak"]),
+                }
+            else:
+                me_box = {
+                    "rank": None,
+                    "elo": INITIAL_ELO,
+                    "tier": elo_tier(INITIAL_ELO),
+                    "matches_played": 0,
+                    "wins": 0,
+                    "losses": 0,
+                    "win_rate": 0,
+                    "win_streak": 0,
+                    "best_streak": 0,
+                }
+        return {
+            "discipline": discipline,
+            "total": total,
+            "offset": clamped_offset,
+            "limit": clamped_limit,
+            "has_more": clamped_offset + len(items) < total,
+            "items": items,
+            "me": me_box,
+        }
 
     @router.get("/my/matches")
     def my_matches(venue_id: int, principal: Customer, db: Db, limit: int = 30):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.my_matches(db, principal.user)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
+        ensure_discipline_ratings_synced(db, venue_id)
         rows = db.scalars(
             select(Match)
             .where(
@@ -777,21 +1017,98 @@ def build_match_api(
         ).all()
         items = [match_view(db, row, now) for row in rows]
         active = next((m for m in items if m["status"] in ACTIVE_STATUSES), None)
-        rating = db.get(PlayerRating, (venue_id, principal.user.id))
-        return {
-            "active_match": active,
-            "rating": {
-                "elo": rating.elo if rating else INITIAL_ELO,
-                "matches_played": rating.matches_played if rating else 0,
-                "wins": rating.wins if rating else 0,
+        rating_box = None
+        if not is_guest(principal.user):
+            rating = db.get(PlayerRating, (venue_id, principal.user.id))
+            my_elo = rating.elo if rating else INITIAL_ELO
+            my_played = rating.matches_played if rating else 0
+            my_wins = rating.wins if rating else 0
+            my_rank = None
+            if my_played > 0:
+                ranked_sq = ranked_subquery(venue_id, "all")
+                found_rank = db.scalar(select(ranked_sq.c.rank).where(ranked_sq.c.customer_id == principal.user.id))
+                my_rank = int(found_rank) if found_rank is not None else None
+            disc_rows = db.scalars(
+                select(PlayerDisciplineRating).where(
+                    PlayerDisciplineRating.venue_id == venue_id,
+                    PlayerDisciplineRating.customer_id == principal.user.id,
+                    PlayerDisciplineRating.matches_played > 0,
+                )
+            ).all()
+            by_discipline = {
+                d.discipline: {
+                    "elo": d.elo,
+                    "tier": elo_tier(d.elo),
+                    "matches_played": d.matches_played,
+                    "wins": d.wins,
+                    "losses": d.losses,
+                    "win_rate": win_rate_pct(d.wins, d.matches_played),
+                    "win_streak": d.win_streak,
+                    "best_streak": d.best_streak,
+                }
+                for d in disc_rows
+                if d.discipline in DISCIPLINES
+            }
+            rating_box = {
+                "rank": my_rank,
+                "elo": my_elo,
+                "tier": elo_tier(my_elo),
+                "matches_played": my_played,
+                "wins": my_wins,
                 "losses": rating.losses if rating else 0,
+                "win_rate": win_rate_pct(my_wins, my_played),
                 "win_streak": rating.win_streak if rating else 0,
                 "best_streak": rating.best_streak if rating else 0,
-            },
+                "by_discipline": by_discipline,
+            }
+        return {
+            "active_match": active,
+            "rating": rating_box,
             "items": items,
         }
 
     # ---------------- quản lý & phân xử tại quầy ----------------
+    @router.get("/match-settings")
+    def get_match_settings(venue_id: int, _: Operator, db: Db):
+        venue = db.get(Venue, venue_id)
+        return match_settings_view(db, venue_id, venue.slug if venue else None)
+
+    @router.put("/match-settings")
+    def put_match_settings(venue_id: int, body: MatchSettingsBody, principal: OwnerOnly, db: Db):
+        if not body.allow_friendly and body.allow_guest_qr:
+            raise HTTPException(400, "Cần bật chế độ Giao hữu mới có thể cho phép khách chơi nhanh không cần SĐT.")
+        now = now_fn()
+        naive_now = utc_naive(now)
+        venue = db.get(Venue, venue_id)
+        before = match_settings_view(db, venue_id, venue.slug if venue else None)
+        row = db.get(VenueMatchSettings, venue_id)
+        if row is None:
+            row = VenueMatchSettings(
+                venue_id=venue_id,
+                allow_friendly=body.allow_friendly,
+                allow_guest_qr=body.allow_guest_qr,
+                updated_at=naive_now,
+            )
+            db.add(row)
+        else:
+            row.allow_friendly = body.allow_friendly
+            row.allow_guest_qr = body.allow_guest_qr
+            row.updated_at = naive_now
+        db.flush()
+        after = match_settings_view(db, venue_id, venue.slug if venue else None)
+        audit(
+            db,
+            now,
+            "match_settings_changed",
+            actor=principal.user,
+            venue_id=venue_id,
+            detail={
+                "from": {"allow_friendly": before["allow_friendly"], "allow_guest_qr": before["allow_guest_qr"]},
+                "to": {"allow_friendly": after["allow_friendly"], "allow_guest_qr": after["allow_guest_qr"]},
+            },
+        )
+        db.commit()
+        return after
     @router.get("/matches")
     def shop_matches(venue_id: int, _: Operator, db: Db, status: str | None = None, limit: int = 50):
         now = now_fn()
@@ -842,6 +1159,60 @@ def build_match_api(
         audit(db, now, "match_resolved_completed", actor=principal.user, venue_id=venue_id, target=match.id,
               detail={"score1": s1, "score2": s2, "reason": body.reason.strip()})
         db.commit()
+        return match_view(db, match, now)
+
+    @router.post("/matches/{match_id}/correct")
+    def correct_completed_match(venue_id: int, match_id: str, body: CorrectMatchBody, principal: OwnerOnly, db: Db):
+        now = now_fn()
+        settle_stale_matches(db, venue_id, now)
+        match = match_or_404(db, venue_id, match_id)
+        if match.status != "COMPLETED":
+            raise HTTPException(409, "Chỉ điều chỉnh được các trận đã kết thúc.")
+        reason = body.reason.strip()
+        if len(reason) < 3:
+            raise HTTPException(400, "Cần nhập lý do điều chỉnh (ít nhất 3 ký tự).")
+
+        old_scores = [match.score1, match.score2]
+        if body.action == "cancel":
+            match.status = "CANCELLED"
+            match.winner_id = None
+            match.confirmed_by = principal.user.id
+            match.confirm_method = "staff"
+            match.dispute_reason = reason
+            audit(
+                db,
+                now,
+                "match_voided_completed",
+                actor=principal.user,
+                venue_id=venue_id,
+                target=match.id,
+                detail={"reason": reason, "from": old_scores},
+            )
+        else:
+            if match.player2_id is None:
+                raise HTTPException(400, "Trận chưa có đối thủ nên không thể chốt thắng thua.")
+            if body.score1 is None or body.score2 is None or body.score1 == body.score2 or max(body.score1, body.score2) < 1:
+                raise HTTPException(400, "Tỷ số điều chỉnh phải có bên thắng và không được hoà.")
+            match.score1 = body.score1
+            match.score2 = body.score2
+            match.winner_id = match.player1_id if body.score1 > body.score2 else match.player2_id
+            match.confirmed_by = principal.user.id
+            match.confirm_method = "staff"
+            match.dispute_reason = reason
+            audit(
+                db,
+                now,
+                "match_corrected_completed",
+                actor=principal.user,
+                venue_id=venue_id,
+                target=match.id,
+                detail={"reason": reason, "from": old_scores, "to": [body.score1, body.score2]},
+            )
+
+        db.flush()
+        rebuild_venue_ratings(db, venue_id)
+        db.commit()
+        db.refresh(match)
         return match_view(db, match, now)
 
     return router, public

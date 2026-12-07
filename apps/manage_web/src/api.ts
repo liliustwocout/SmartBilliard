@@ -3,7 +3,7 @@ export interface Health { status: string; app: string; time: string }
 export type Role = 'platform_admin' | 'owner' | 'staff' | 'customer';
 export interface AuthUser {
   id: number; role: Role; login: string; display_name: string; must_change_password: boolean;
-  is_guest?: boolean;
+  is_guest?: boolean; is_trial?: boolean;
   venue: { id: number; name: string; slug: string } | null; csrf_token: string;
 }
 export interface PublicGuest { enabled: boolean; venue_name: string | null }
@@ -140,20 +140,41 @@ export interface Hint { id: string; kind: string; severity: HintSeverity; mood: 
 export interface HintsResponse { server_time: string; hints: Hint[] }
 
 export type GameType = 'pool_8' | 'pool_9' | 'pool_10' | 'carom' | 'snooker';
+export type Discipline = 'pool' | 'carom' | 'snooker';
+export type LeaderboardDiscipline = 'all' | Discipline;
 export type MatchMode = 'ranked' | 'friendly';
 export type MatchStatus = 'WAITING' | 'IN_PROGRESS' | 'PENDING_CONFIRM' | 'COMPLETED' | 'DISPUTED' | 'CANCELLED' | 'EXPIRED';
+export type RatingStatus = 'applied' | 'friendly' | 'guest' | 'daily_pair_cap';
+
+export interface EloTier {
+  code: string;
+  name: string;
+  min_elo: number;
+  next_elo: number | null;
+  next_name: string | null;
+}
+
+export interface VenueMatchSettings {
+  allow_friendly: boolean;
+  allow_guest_qr: boolean;
+  platform_guest_venue: boolean;
+  effective_guest_qr: boolean;
+  updated_at: string | null;
+}
 
 export interface TableQrInfo { table_id: number; table_name: string; code: string; rotated_at: string }
 export interface PublicTableInfo {
   venue_id: number; venue_name: string; venue_slug: string;
-  table_id: number; table_name: string; table_type: TableType; guest_enabled: boolean;
+  table_id: number; table_name: string; table_type: TableType;
+  allow_friendly?: boolean; guest_enabled: boolean;
 }
 export interface MatchPlayerBox {
-  id: number; name: string; is_guest: boolean; elo: number | null; elo_delta: number | null;
+  id: number; name: string; is_guest: boolean; elo: number | null; elo_delta: number | null; tier?: EloTier | null;
 }
 export interface MatchView {
   id: string; venue_id: number; table_id: number; table_name: string | null; session_id: string | null;
-  game_type: GameType; mode: MatchMode; race_to: number; status: MatchStatus;
+  game_type: GameType; discipline?: Discipline; mode: MatchMode; race_to: number; status: MatchStatus;
+  rating_status?: RatingStatus | null;
   player1: MatchPlayerBox | null; player2: MatchPlayerBox | null;
   score1: number; score2: number; winner_id: number | null;
   submitted_by: number | null; submitted_at: string | null; confirm_deadline_at: string | null;
@@ -163,21 +184,39 @@ export interface MatchView {
   duplicate?: boolean;
 }
 export interface TableByCodeResponse {
-  table: { id: number; name: string; table_type: TableType };
+  table: { id: number; name: string; table_type: TableType; allowed_game_types?: GameType[] };
+  allow_friendly?: boolean;
   active_match: MatchView | null;
 }
 export interface LeaderboardItem {
-  rank: number; customer_id: number; name: string; elo: number;
-  matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number;
+  rank: number; customer_id: number; name: string; elo: number; tier?: EloTier;
+  matches_played: number; wins: number; losses: number; win_rate?: number; win_streak: number; best_streak: number;
 }
 export interface LeaderboardResponse {
+  discipline?: LeaderboardDiscipline;
+  total?: number;
+  offset?: number;
+  limit?: number;
+  has_more?: boolean;
   items: LeaderboardItem[];
-  me: { rank: number | null; elo: number; matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number } | null;
+  me: {
+    rank: number | null; elo: number; tier?: EloTier;
+    matches_played: number; wins: number; losses: number; win_rate?: number; win_streak: number; best_streak: number;
+  } | null;
   sample?: boolean;
+}
+export interface DisciplineRatingSummary {
+  elo: number; tier: EloTier; matches_played: number; wins: number; losses: number;
+  win_rate: number; win_streak: number; best_streak: number;
 }
 export interface MyMatchesResponse {
   active_match: MatchView | null;
-  rating: { elo: number; matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number } | null;
+  rating: {
+    rank?: number | null; elo: number; tier?: EloTier;
+    matches_played: number; wins: number; losses: number; win_rate?: number;
+    win_streak: number; best_streak: number;
+    by_discipline?: Partial<Record<Discipline, DisciplineRatingSummary>>;
+  } | null;
   items: MatchView[];
 }
 

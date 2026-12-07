@@ -404,6 +404,15 @@ class TableQrToken(Base):
     rotated_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class VenueMatchSettings(Base):
+    """Cài đặt thi đấu QR theo từng quán (tách bảng riêng để giữ nguyên schema venues)."""
+    __tablename__ = "venue_match_settings"
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    allow_friendly: Mapped[bool] = mapped_column(Boolean, default=True)
+    allow_guest_qr: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Match(Base):
     """Trận thi đấu qua QR tại bàn. Độc lập với tính tiền phiên chơi."""
     __tablename__ = "matches"
@@ -457,6 +466,26 @@ class PlayerRating(Base):
     )
     venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
     customer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    elo: Mapped[int] = mapped_column(Integer, default=1000)
+    matches_played: Mapped[int] = mapped_column(Integer, default=0)
+    wins: Mapped[int] = mapped_column(Integer, default=0)
+    losses: Mapped[int] = mapped_column(Integer, default=0)
+    win_streak: Mapped[int] = mapped_column(Integer, default=0)
+    best_streak: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class PlayerDisciplineRating(Base):
+    """Bảng điểm Elo tách theo từng bộ môn (pool/carom/snooker) tại từng quán."""
+    __tablename__ = "player_discipline_ratings"
+    __table_args__ = (
+        CheckConstraint("discipline IN ('pool', 'carom', 'snooker')"),
+        CheckConstraint("elo >= 100"),
+        CheckConstraint("matches_played >= 0 AND wins >= 0 AND losses >= 0"),
+    )
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    discipline: Mapped[str] = mapped_column(String(16), primary_key=True)
     elo: Mapped[int] = mapped_column(Integer, default=1000)
     matches_played: Mapped[int] = mapped_column(Integer, default=0)
     wins: Mapped[int] = mapped_column(Integer, default=0)

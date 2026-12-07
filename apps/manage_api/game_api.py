@@ -196,6 +196,9 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
     def streak_view(game: CustomerGame, today: str) -> int:
         return current_streak(game.last_checkin_day, game.streak, today)
 
+    def is_qr_only_guest(principal: Principal) -> bool:
+        return is_guest(principal.user) and not principal.is_trial
+
     @router.get("/my/game")
     def my_game(venue_id: int, principal: Customer, db: Db):
         now = now_fn()
@@ -217,14 +220,18 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
                             .order_by(PointLedger.id.desc()).limit(10)).all()
         milestones = sorted(settings.streak_milestones)
         upcoming = next(([d, b] for d, b in milestones if d > streak), None)
+        qr_only = is_qr_only_guest(principal)
         return {
             "points": game.points, "level": level_for(game.points), "streak": streak, "best_streak": game.best_streak,
-            "checked_in_today": today in checked, "checkin_mode": settings.checkin_mode, "checkin_points": settings.checkin_points,
+            "checked_in_today": today in checked,
+            "checkin_mode": "off" if qr_only else settings.checkin_mode,
+            "checkin_points": settings.checkin_points,
             "needs_code": (not is_guest(principal.user)) and settings.checkin_mode in ("code", "wifi_or_code", "wifi_and_code"),
             "calendar": [{"day": d, "checked": d in checked} for d in days],
-            "next_milestone": {"days": upcoming[0], "bonus": upcoming[1]} if upcoming else None,
+            "next_milestone": None if qr_only else ({"days": upcoming[0], "bonus": upcoming[1]} if upcoming else None),
             "tickets": [{"id": t.id, "day": t.day, "expires_at": iso(t.expires_at)} for t in tickets],
-            "wheel": {"enabled": settings.wheel_enabled and wheel_ready(prizes), "prizes": [prize_view(p) for p in prizes],
+            "wheel": {"enabled": (not qr_only) and settings.wheel_enabled and wheel_ready(prizes),
+                      "prizes": [] if qr_only else [prize_view(p) for p in prizes],
                       "daily_guarantee": settings.min_daily_prizes > 0 and not is_guest(principal.user)},
             "vouchers": [{"id": v.id, "code": v.code, "label": v.label, "kind": v.kind, "value": v.value, "expires_at": iso(v.expires_at)} for v in vouchers],
             "ledger": [{"delta": r.delta, "reason": r.reason, "at": iso(r.created_at)} for r in ledger],
@@ -233,10 +240,12 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
     # ---------------- khách: check-in ----------------
     @router.post("/my/checkin")
     def checkin(venue_id: int, body: CheckinBody, request: Request, principal: Customer, db: Db):
+        if is_qr_only_guest(principal):
+            raise HTTPException(403, "Tài khoản chơi nhanh qua QR chỉ dùng để thi đấu Giao hữu. Đăng ký số điện thoại để check-in và quay thưởng.")
         now = now_fn()
         uid = principal.user.id
         settings = settings_for(db, venue_id)
-        guest = is_guest(principal.user)
+        guest = principal.is_trial
         if settings.checkin_mode == "off" and not guest:
             raise HTTPException(409, "Quán chưa bật tính năng check-in.")
         today = local_day(now)
@@ -343,6 +352,8 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
 
     @router.post("/my/spins/{ticket_id}/spin")
     def spin(venue_id: int, ticket_id: int, principal: Customer, db: Db):
+        if is_qr_only_guest(principal):
+            raise HTTPException(403, "Tài khoản chơi nhanh qua QR chỉ dùng để thi đấu Giao hữu. Đăng ký số điện thoại để check-in và quay thưởng.")
         now = now_fn()
         naive_now = utc_naive(now)
         ticket = db.get(SpinTicket, ticket_id)

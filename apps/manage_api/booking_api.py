@@ -244,8 +244,10 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
             day = datetime.fromisoformat(date).replace(tzinfo=zone)
         except ValueError:
             raise HTTPException(400, "Ngày không hợp lệ (định dạng YYYY-MM-DD).")
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.availability(db, principal.user, venue_id, day.replace(tzinfo=None), DURATIONS)
+        if is_guest(principal.user):
+            raise HTTPException(403, "Tài khoản chơi nhanh qua QR chỉ dùng để thi đấu Giao hữu.")
         now = now_fn()
         expire_stale(db, venue_id, now)
         start = day.astimezone(timezone.utc).replace(tzinfo=None)
@@ -276,10 +278,12 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
     # ---------------- khách: đặt bàn ----------------
     @router.post("/my/bookings", status_code=201)
     def create_booking(venue_id: int, body: BookingCreate, principal: Customer, db: Db):
-        if is_guest(principal.user):  # bản thử: không xét giờ mở cửa, trùng giờ hay giới hạn số lịch
+        if principal.is_trial:  # bản thử: không xét giờ mở cửa, trùng giờ hay giới hạn số lịch
             if body.duration_minutes not in DURATIONS or body.start_at.tzinfo is None:
                 raise HTTPException(400, "Giờ đặt hoặc thời lượng không hợp lệ.")
             return trial.create_booking(db, principal.user, venue_id, body.table_id, utc_naive(body.start_at), body.duration_minutes)
+        if is_guest(principal.user):
+            raise HTTPException(403, "Tài khoản chơi nhanh qua QR chỉ dùng để thi đấu Giao hữu.")
         now = now_fn()
         expire_stale(db, venue_id, now)
         table = db.get(BilliardTable, body.table_id)
@@ -329,8 +333,10 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
 
     @router.get("/my/bookings")
     def my_bookings(venue_id: int, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.bookings(db, principal.user)
+        if is_guest(principal.user):
+            return []
         expire_stale(db, venue_id, now_fn())
         rows = db.scalars(select(Booking).where(Booking.venue_id == venue_id, Booking.customer_id == principal.user.id)
                           .order_by(Booking.start_at.desc()).limit(50)).all()
@@ -339,8 +345,10 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
     @router.post("/my/bookings/{booking_id}/deposit/mock-pay")
     def mock_pay(venue_id: int, booking_id: str, principal: Customer, db: Db):
         """GIẢ LẬP việc khách trả cọc. Không thu tiền thật. Bị chặn nếu nhà cung cấp thanh toán là thật."""
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_booking(db, principal.user, venue_id, booking_id, "pay")
+        if is_guest(principal.user):
+            raise HTTPException(403, "Tài khoản chơi nhanh qua QR chỉ dùng để thi đấu Giao hữu.")
         if provider.is_real:
             raise HTTPException(404, "Không có chức năng này.")
         now = now_fn()
@@ -361,8 +369,10 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
 
     @router.post("/my/bookings/{booking_id}/cancel")
     def cancel_my_booking(venue_id: int, booking_id: str, principal: Customer, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.change_booking(db, principal.user, venue_id, booking_id, "cancel")
+        if is_guest(principal.user):
+            raise HTTPException(403, "Tài khoản chơi nhanh qua QR chỉ dùng để thi đấu Giao hữu.")
         now = now_fn()
         expire_stale(db, venue_id, now)
         booking = booking_or_404(db, venue_id, booking_id, principal.user.id)
@@ -380,8 +390,10 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
 
     @router.get("/my/sessions")
     def my_sessions(venue_id: int, principal: Customer, db: Db, limit: int = 25, offset: int = 0):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.sessions(db, principal.user)
+        if is_guest(principal.user):
+            return {"total": 0, "items": []}
         query = select(PlaySession).where(PlaySession.venue_id == venue_id, PlaySession.customer_id == principal.user.id, PlaySession.status == "PAID")
         total = db.scalar(select(func.count()).select_from(query.subquery()))
         rows = db.scalars(query.order_by(PlaySession.started_at.desc()).limit(max(1, min(limit, 100))).offset(max(0, offset))).all()

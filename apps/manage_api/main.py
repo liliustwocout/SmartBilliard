@@ -141,7 +141,7 @@ def create_app(settings: ManageSettings | None = None,
     app.include_router(hl_router)
     app.include_router(hl_edge_router)
     app.include_router(hl_public_router)
-    app.include_router(build_hints_api(get_db, current_principal, clock, settings.timezone))
+    app.include_router(build_hints_api(get_db, current_principal, clock, settings.timezone, guest_venue_slug=settings.guest_venue_slug))
     app.state.clock = clock
 
     @app.get("/api/venues/{venue_id}")

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from '../../api';
 import type { GameType, MatchMode, MatchView, PublicTableInfo, TableByCodeResponse } from '../../api';
 import { savePendingRoute, useAuth } from '../../auth';
-import { GAME_LABEL, MATCH_MODE_LABEL } from '../../labels';
+import { allowedGamesForTable, GAME_LABEL, MATCH_MODE_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, SelectField, Skeleton, Switch, useToast } from '../../ui/components';
 import { BrandBall, FeltTable } from '../../ui/FeltTable';
@@ -29,12 +29,37 @@ export function TableMatchEntryPage({ code }: { code: string }) {
 }
 
 function AnonymousTableEntry({ code }: { code: string }) {
+  const { joinGuest } = useAuth();
   const pub = useLoad(() => api<PublicTableInfo>(`/public/tables/${encodeURIComponent(code)}`), [code]);
+  const [guestMode, setGuestMode] = useState(false);
+  const [nickname, setNickname] = useState('');
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestError, setGuestError] = useState('');
   const targetHash = `#/t/${encodeURIComponent(code)}`;
 
   function goTo(href: string) {
     savePendingRoute(targetHash);
     window.location.hash = href;
+  }
+
+  async function submitGuest(e: FormEvent) {
+    e.preventDefault();
+    if (!pub.data) return;
+    const cleaned = nickname.trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 2 || cleaned.length > 24) {
+      setGuestError('Biệt danh cần dài từ 2 đến 24 ký tự.');
+      return;
+    }
+    setGuestBusy(true);
+    setGuestError('');
+    try {
+      savePendingRoute(targetHash);
+      await joinGuest(cleaned, pub.data.venue_slug);
+    } catch (failure) {
+      setGuestError((failure as Error).message);
+    } finally {
+      setGuestBusy(false);
+    }
   }
 
   return (
@@ -60,10 +85,27 @@ function AnonymousTableEntry({ code }: { code: string }) {
                 <Button variant="primary" size="lg" block onClick={() => goTo(`#/c/${pub.data!.venue_slug}`)}>
                   Đăng nhập / Đăng ký tài khoản quán
                 </Button>
-                {pub.data.guest_enabled && (
-                  <Button variant="secondary" size="lg" block onClick={() => goTo('#/play')}>
-                    Chơi thử nhanh (trận mô phỏng)
+                {pub.data.guest_enabled && !guestMode && (
+                  <Button variant="secondary" size="lg" block onClick={() => { setGuestMode(true); setGuestError(''); }}>
+                    Chơi nhanh không cần SĐT (Giao hữu)
                   </Button>
+                )}
+                {pub.data.guest_enabled && guestMode && (
+                  <form className="stack" onSubmit={submitGuest} noValidate>
+                    <Field
+                      label="Biệt danh (2–24 ký tự)"
+                      value={nickname}
+                      maxLength={24}
+                      autoComplete="off"
+                      placeholder="VD: Minh Anh"
+                      error={guestError || undefined}
+                      onChange={e => { setNickname(e.target.value); if (guestError) setGuestError(''); }}
+                    />
+                    <div className="row">
+                      <Button variant="ghost" onClick={() => { setGuestMode(false); setGuestError(''); }}>Quay lại</Button>
+                      <Button type="submit" variant="primary" loading={guestBusy}>Vào bàn chơi Giao hữu</Button>
+                    </div>
+                  </form>
                 )}
               </div>
             </Card>
@@ -79,6 +121,8 @@ function CustomerTableMatch({ code }: { code: string }) {
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
   const isGuest = Boolean(user?.is_guest);
+  const isTrial = Boolean(user?.is_guest && user?.is_trial !== false);
+  const isQrGuest = Boolean(user?.is_guest && user?.is_trial === false);
 
   const info = useLoad(() => api<TableByCodeResponse>(`/venues/${venueId}/tables/by-code/${encodeURIComponent(code)}`), [venueId, code]);
   const openList = useLoad(() => api<{ items: MatchView[] }>(`/venues/${venueId}/matches/open`), [venueId]);
@@ -91,6 +135,13 @@ function CustomerTableMatch({ code }: { code: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const allowedGames = info.data
+    ? allowedGamesForTable(info.data.table.table_type, info.data.table.allowed_game_types)
+    : (['pool_8'] as GameType[]);
+  const effectiveGameType: GameType = allowedGames.includes(gameType) ? gameType : allowedGames[0];
+  const allowFriendly = info.data?.allow_friendly ?? true;
+  const effectiveMode: MatchMode = isQrGuest ? 'friendly' : (isTrial ? mode : (allowFriendly ? mode : 'ranked'));
+
   async function createMatch(e: FormEvent) {
     e.preventDefault();
     if (!info.data) return;
@@ -101,8 +152,8 @@ function CustomerTableMatch({ code }: { code: string }) {
       const created = await api<MatchView>(`/venues/${venueId}/matches`, {
         body: {
           table_id: info.data.table.id,
-          game_type: gameType,
-          mode,
+          game_type: effectiveGameType,
+          mode: effectiveMode,
           race_to: race,
           open_challenge: openChallenge,
         },
@@ -144,7 +195,7 @@ function CustomerTableMatch({ code }: { code: string }) {
         <h1>{info.data.table.name}</h1>
         <Badge tone="info">{user?.venue?.name}</Badge>
       </div>
-      {isGuest && <p className="muted">Bản chơi thử: không cần quét QR, đối thủ là máy.</p>}
+      {isTrial && <p className="muted">Bản chơi thử: không cần quét QR, đối thủ là máy.</p>}
 
       {error && <p className="field-error" role="alert">{error}</p>}
 
@@ -162,25 +213,57 @@ function CustomerTableMatch({ code }: { code: string }) {
             {isParticipant ? (
               <a className="btn btn-primary btn-lg btn-block" href={`#/my/match/${active.id}`}>Mở màn hình trận đấu</a>
             ) : active.status === 'WAITING' ? (
-              <Button variant="primary" size="lg" block loading={busy} onClick={() => void joinMatch(active.id)}>
-                Vào trận với {active.player1?.name}
-              </Button>
+              isQrGuest && active.mode === 'ranked' ? (
+                <p className="notice" role="status">
+                  Trận này đang mở chế độ Tính hạng Elo. Tài khoản chơi nhanh chỉ tham gia được trận Giao hữu — đăng nhập số điện thoại để vào trận.
+                </p>
+              ) : (
+                <Button variant="primary" size="lg" block loading={busy} onClick={() => void joinMatch(active.id)}>
+                  Vào trận với {active.player1?.name}
+                </Button>
+              )
             ) : (
               <p className="muted">Bàn đang có trận đấu diễn ra. Bạn có thể tạo trận ở bàn trống hoặc dùng mã phòng khác.</p>
             )}
+          </div>
+        </Card>
+      ) : isQrGuest && !allowFriendly ? (
+        <Card>
+          <div className="stack">
+            <h2>Chế độ Giao hữu đang tắt</h2>
+            <p className="muted">Quán hiện chỉ mở chế độ Tính hạng Elo. Hãy đăng nhập bằng số điện thoại để lập trận.</p>
+            {user?.venue?.slug && <a className="btn btn-primary" href={`#/c/${user.venue.slug}`}>Đăng nhập tài khoản quán</a>}
           </div>
         </Card>
       ) : (
         <Card>
           <form className="stack" onSubmit={createMatch} noValidate>
             <h2>Lập trận mới tại {info.data.table.name}</h2>
-            <SelectField label="Thể thức" value={gameType} onChange={e => setGameType(e.target.value as GameType)}>
-              {(Object.keys(GAME_LABEL) as GameType[]).map(k => <option key={k} value={k}>{GAME_LABEL[k]}</option>)}
+            <SelectField
+              label="Thể thức"
+              value={effectiveGameType}
+              disabled={allowedGames.length <= 1}
+              onChange={e => setGameType(e.target.value as GameType)}
+            >
+              {allowedGames.map(k => <option key={k} value={k}>{GAME_LABEL[k]}</option>)}
             </SelectField>
-            <SelectField label="Chế độ" value={mode} onChange={e => setMode(e.target.value as MatchMode)}>
-              <option value="ranked">Tính hạng Elo</option>
-              <option value="friendly">Giao hữu (không tính Elo)</option>
+            <SelectField
+              label="Chế độ"
+              value={effectiveMode}
+              disabled={isQrGuest || (!isTrial && !allowFriendly)}
+              onChange={e => setMode(e.target.value as MatchMode)}
+            >
+              {allowFriendly || isTrial ? (
+                <>
+                  <option value="ranked">Tính hạng Elo</option>
+                  <option value="friendly">Giao hữu (không tính Elo)</option>
+                </>
+              ) : (
+                <option value="ranked">Tính hạng Elo</option>
+              )}
             </SelectField>
+            {isQrGuest && <p className="muted">Tài khoản chơi nhanh chỉ đánh được trận Giao hữu. Đăng ký SĐT để đánh Tính hạng Elo.</p>}
+            {!isGuest && !allowFriendly && <p className="muted">Quán đang tắt chế độ Giao hữu; mọi trận đấu tại bàn đều tính hạng Elo.</p>}
             <Field label="Chạm mấy (Race to)" inputMode="numeric" value={raceTo} onChange={e => setRaceTo(e.target.value)} />
             <Switch label="Mở kèo cho cơ thủ khác trong quán thấy" checked={openChallenge} onChange={setOpenChallenge} />
             <Button type="submit" variant="primary" size="lg" block loading={busy}>Lập phòng chờ QR</Button>
@@ -212,6 +295,8 @@ function CustomerTableMatch({ code }: { code: string }) {
                 </div>
                 {m.player1?.id === user?.id ? (
                   <a className="btn btn-secondary btn-sm" href={`#/my/match/${m.id}`}>Mở phòng</a>
+                ) : isQrGuest && m.mode === 'ranked' ? (
+                  <Badge tone="neutral">Tính hạng · Cần SĐT</Badge>
                 ) : (
                   <Button size="sm" variant="primary" loading={busy} onClick={() => void joinMatch(m.id)}>Nhận kèo</Button>
                 )}

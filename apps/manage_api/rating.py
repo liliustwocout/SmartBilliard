@@ -5,6 +5,46 @@ INITIAL_ELO = 1000
 MIN_ELO = 100
 MAX_RANKED_PAIR_PER_DAY = 3
 
+Discipline = Literal["pool", "carom", "snooker"]
+DISCIPLINES: tuple[Discipline, ...] = ("pool", "carom", "snooker")
+
+ELO_TIERS: tuple[tuple[int, str, str], ...] = (
+    (0, "beginner", "Tân thủ"),
+    (950, "amateur", "Phong trào"),
+    (1050, "intermediate", "Khá"),
+    (1150, "advanced", "Bán chuyên"),
+    (1300, "master", "Cao thủ"),
+    (1500, "grandmaster", "Kiện tướng"),
+)
+
+
+def discipline_for_game(game_type: str) -> Discipline:
+    """Quy đổi thể thức thi đấu sang nhóm bộ môn Elo."""
+    if game_type == "carom":
+        return "carom"
+    if game_type == "snooker":
+        return "snooker"
+    return "pool"
+
+
+def elo_tier(elo: int) -> dict:
+    """Phân bậc Elo và mốc lên bậc tiếp theo."""
+    idx = max(i for i, (threshold, _, _) in enumerate(ELO_TIERS) if elo >= threshold)
+    min_elo, code, name = ELO_TIERS[idx]
+    next_row = ELO_TIERS[idx + 1] if idx + 1 < len(ELO_TIERS) else None
+    return {
+        "code": code,
+        "name": name,
+        "min_elo": min_elo,
+        "next_elo": next_row[0] if next_row else None,
+        "next_name": next_row[2] if next_row else None,
+    }
+
+
+def win_rate_pct(wins: int, matches_played: int) -> int:
+    """Tỷ lệ thắng làm tròn phần trăm nguyên."""
+    return round(wins * 100 / matches_played) if matches_played > 0 else 0
+
 
 def k_factor(matches_played: int) -> int:
     """Hệ số K giảm dần khi số trận tăng để Elo ổn định hơn."""
