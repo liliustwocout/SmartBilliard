@@ -173,6 +173,7 @@ export interface LeaderboardItem {
 export interface LeaderboardResponse {
   items: LeaderboardItem[];
   me: { rank: number | null; elo: number; matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number } | null;
+  sample?: boolean;
 }
 export interface MyMatchesResponse {
   active_match: MatchView | null;

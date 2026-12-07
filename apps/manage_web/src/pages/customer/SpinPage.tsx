@@ -15,6 +15,7 @@ export function SpinPage() {
   const { state } = useAuth();
   const [muted] = useMascotMuted();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
+  const isGuest = Boolean(state.status === 'ready' && state.user.is_guest);
   const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
   const [spinning, setSpinning] = useState<{ ticketId: number; result: SpinResultView | null } | null>(null);
   const [revealed, setRevealed] = useState<SpinResultView | null>(null);
@@ -54,7 +55,14 @@ export function SpinPage() {
             hubDisabled={spinning !== null} hubLabel="Quay vòng may mắn" />
           {data.tickets.length > 0
             ? <Button variant="primary" size="lg" block disabled={spinning !== null} onClick={() => { if (spinning === null) void startSpin(data.tickets[0].id); }}>Quay ({data.tickets.length} lượt)</Button>
-            : <p className="muted" style={{ textAlign: 'center' }}>Bạn chưa có lượt quay. Check-in mỗi ngày để nhận lượt. <a href="#/">Về trang chủ</a></p>}
+            : (
+              <p className="muted" style={{ textAlign: 'center' }}>
+                {isGuest
+                  ? 'Bạn chưa có lượt quay. Giả lập thêm ngày check-in ở trang chủ để nhận lượt.'
+                  : 'Bạn chưa có lượt quay. Check-in mỗi ngày để nhận lượt.'}{' '}
+                <a href="#/">Về trang chủ</a>
+              </p>
+            )}
           {spinError && <p className="field-error" role="alert">{spinError}</p>}
           <p className="muted" style={{ textAlign: 'center' }}>Phần thưởng chỉ dùng tại quán, không quy đổi thành tiền.</p>
         </Card>
@@ -72,7 +80,13 @@ export function SpinPage() {
         >
           {revealed.voucher && <p>Mã voucher: <strong className="num voucher-code">{revealed.voucher.code}</strong><br /><span className="muted">Dùng trước {dateTime(revealed.voucher.expires_at)}</span></p>}
           {revealed.prize.kind === 'points' && <p className="muted">Tổng điểm của bạn: {revealed.points}.</p>}
-          {revealed.prize.kind === 'nothing' && <p className="muted">Mai bạn check-in để nhận thêm lượt quay nhé.</p>}
+          {revealed.prize.kind === 'nothing' && (
+            <p className="muted">
+              {isGuest
+                ? 'Về trang chủ giả lập thêm một ngày check-in để quay tiếp.'
+                : 'Mai bạn check-in để nhận thêm lượt quay nhé.'}
+            </p>
+          )}
         </WinOverlay>
       )}
     </>

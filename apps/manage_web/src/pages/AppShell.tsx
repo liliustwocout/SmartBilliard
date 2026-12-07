@@ -14,7 +14,8 @@ export type Route =
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
-  const path = hash.replace(/^#/, '');
+  // Trang của khách mang tên quán (#/c/<quán>/my/...); bỏ phần đó khi chọn trang.
+  const path = hash.replace(/^#/, '').replace(/^\/c\/[a-z0-9-]+(?=\/my\/)/, '');
   if (path === '/login') return { name: 'login' };
   if (path === '/play') return { name: 'play' };
   if (path === '/quay-thu') return { name: 'wheel-demo' };

@@ -17,7 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.manage_api.auth import Principal, audit, is_guest, utc_naive
+from apps.manage_api.auth import GUEST_PREFIX, Principal, audit, is_guest, utc_naive
 from apps.manage_api.models import (Checkin, CustomerGame, GameSettings, PointLedger, SpinResult, SpinTicket, User,
                                     Venue, VenueNetwork, Voucher,
                                     WheelDailyPlan, WheelPrize)
@@ -31,6 +31,7 @@ MODES = ("off", "wifi", "code", "wifi_or_code", "wifi_and_code")
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_ATTEMPTS = 10
 CODE_WINDOW = 300
+GUEST_MAX_DAYS = 30
 
 
 class Milestone(BaseModel):
@@ -79,6 +80,7 @@ class GuestWheelBody(WheelBody):
 
 class CheckinBody(BaseModel):
     code: str | None = Field(default=None, max_length=12)
+    extra_day: bool = False  # chỉ bản chơi thử: giả lập thêm một ngày check-in
 
 
 def iso(value: datetime | None) -> str | None:
@@ -234,16 +236,24 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         now = now_fn()
         uid = principal.user.id
         settings = settings_for(db, venue_id)
-        if settings.checkin_mode == "off":
+        guest = is_guest(principal.user)
+        if settings.checkin_mode == "off" and not guest:
             raise HTTPException(409, "Quán chưa bật tính năng check-in.")
         today = local_day(now)
         game = game_for(db, venue_id, uid)
         already = db.scalar(select(Checkin.id).where(Checkin.venue_id == venue_id, Checkin.customer_id == uid, Checkin.day == today))
-        if already:  # bấm lặp: không cộng thêm
+        day = today
+        if already and guest and body.extra_day:
+            days = db.scalars(select(Checkin.day).where(Checkin.venue_id == venue_id, Checkin.customer_id == uid)).all()
+            if len(days) >= GUEST_MAX_DAYS:
+                raise HTTPException(409, f"Bản chơi thử giả lập tối đa {GUEST_MAX_DAYS} ngày check-in.")
+            # Lùi một ngày trước ngày sớm nhất: chuỗi ngày dài thêm mà không đổi đồng hồ máy chủ.
+            day = (datetime.fromisoformat(min(days)) - timedelta(days=1)).date().isoformat()
+        elif already:  # bấm lặp: không cộng thêm
             return {"already_checked_in": True, "points_added": 0, "streak": streak_view(game, today), "ticket_id": None}
 
         ip = client_ip(request.client.host if request.client else None, request.headers.get("x-forwarded-for"), trusted_proxies)
-        if is_guest(principal.user):
+        if guest:
             method = "guest"
         else:
             networks = [n.cidr for n in db.scalars(select(VenueNetwork).where(VenueNetwork.venue_id == venue_id))]
@@ -274,7 +284,7 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
                 raise HTTPException(403, messages[mode])
 
             method = "+".join(m for m, ok in (("wifi", wifi_ok), ("code", code_ok)) if ok)
-        record = Checkin(venue_id=venue_id, customer_id=uid, day=today, method=method, ip=ip[:45], created_at=utc_naive(now))
+        record = Checkin(venue_id=venue_id, customer_id=uid, day=day, method=method, ip=ip[:45], created_at=utc_naive(now))
         db.add(record)
         try:
             db.flush()
@@ -284,13 +294,13 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
 
         yesterday = (datetime.fromisoformat(today) - timedelta(days=1)).date().isoformat()
         game = game_for(db, venue_id, uid)
-        game.streak = game.streak + 1 if game.last_checkin_day == yesterday else 1
+        game.streak = game.streak + 1 if day != today or game.last_checkin_day == yesterday else 1
         game.best_streak = max(game.best_streak, game.streak)
         game.last_checkin_day = today
-        added = settings.checkin_points if add_points(db, venue_id, uid, settings.checkin_points, "checkin", today, now) else 0
+        added = settings.checkin_points if add_points(db, venue_id, uid, settings.checkin_points, "checkin", day, now) else 0
         bonus = 0
         for days, amount in settings.streak_milestones:
-            if game.streak == days and add_points(db, venue_id, uid, amount, "streak_bonus", f"{days}:{today}", now):
+            if game.streak == days and add_points(db, venue_id, uid, amount, "streak_bonus", f"{days}:{day}", now):
                 bonus += amount
         ticket_id = None
         prizes = active_prizes(db, venue_id)
@@ -541,9 +551,11 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         plan = db.scalar(select(WheelDailyPlan).where(WheelDailyPlan.venue_id == venue_id, WheelDailyPlan.day == today))
         settings = settings_for(db, venue_id)
         db.commit()
-        checkins = db.scalar(select(func.count()).select_from(Checkin).where(Checkin.venue_id == venue_id, Checkin.day == today))
+        real = ~User.login.startswith(GUEST_PREFIX)  # lượt chơi thử không vào thống kê của quán
+        checkins = db.scalar(select(func.count()).select_from(Checkin).join(User, User.id == Checkin.customer_id)
+                             .where(Checkin.venue_id == venue_id, Checkin.day == today, real))
         recent = db.execute(select(SpinResult, User.display_name).join(User, User.id == SpinResult.customer_id)
-                            .where(SpinResult.venue_id == venue_id).order_by(SpinResult.id.desc()).limit(10)).all()
+                            .where(SpinResult.venue_id == venue_id, real).order_by(SpinResult.id.desc()).limit(10)).all()
         return {
             "day": today, "checkins_today": checkins,
             "plan": {"expected": plan.expected if plan else settings.expected_daily_checkins,

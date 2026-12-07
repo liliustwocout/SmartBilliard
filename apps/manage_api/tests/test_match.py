@@ -262,7 +262,7 @@ def test_auto_confirm_after_5_minutes_and_dispute_flow(tmp_path):
     assert resolved["winner_id"] == p2["id"]
 
 
-def test_guest_friendly_only_race_join_daily_cap_and_tenant_isolation(tmp_path):
+def test_guest_isolated_race_join_daily_cap_and_tenant_isolation(tmp_path):
     clock = FakeClock()
     env = setup_venue_and_players(tmp_path, clock, guest_slug="clb-co-thu")
     vid = env["vid"]
@@ -274,31 +274,21 @@ def test_guest_friendly_only_race_join_daily_cap_and_tenant_isolation(tmp_path):
     c_guest = TestClient(env["app"], base_url="http://127.0.0.1")
     guest = c_guest.post("/api/auth/guest", json={"nickname": "Khách Thử"}).json()
 
-    # Guest không tạo được trận ranked, nhưng tạo được friendly
-    assert c_guest.post(
+    # Trận của khách chơi thử là mô phỏng: người thật không thấy, không vào được, và bàn thật không bị chiếm.
+    trial = c_guest.post(
         f"/api/venues/{vid}/matches",
         json={"table_id": t1["id"], "game_type": "pool_8", "mode": "ranked", "race_to": 3},
         headers=csrf(c_guest, guest),
-    ).status_code == 400
-
-    friendly = c_guest.post(
-        f"/api/venues/{vid}/matches",
-        json={"table_id": t1["id"], "game_type": "pool_8", "mode": "friendly", "race_to": 3},
-        headers=csrf(c_guest, guest),
     ).json()
-    assert friendly["mode"] == "friendly"
-
-    # P1 vào đánh friendly với guest -> chốt không cộng Elo
-    c_p1.post(f"/api/venues/{vid}/matches/{friendly['id']}/join", headers=csrf(c_p1, p1))
-    c_guest.post(
-        f"/api/venues/{vid}/matches/{friendly['id']}/submit",
-        json={"score1": 3, "score2": 1},
-        headers=csrf(c_guest, guest),
+    assert c_p1.post(f"/api/venues/{vid}/matches/{trial['id']}/join", headers=csrf(c_p1, p1)).status_code == 404
+    real = c_p1.post(
+        f"/api/venues/{vid}/matches",
+        json={"table_id": t1["id"], "game_type": "pool_8", "mode": "ranked", "race_to": 3},
+        headers=csrf(c_p1, p1),
     )
-    done_f = c_p1.post(f"/api/venues/{vid}/matches/{friendly['id']}/confirm", headers=csrf(c_p1, p1)).json()
-    assert done_f["status"] == "COMPLETED"
-    assert done_f["player1"]["elo_delta"] is None
-    assert done_f["player2"]["elo"] == INITIAL_ELO
+    assert real.status_code == 201
+    assert c_guest.post(f"/api/venues/{vid}/matches/{real.json()['id']}/cancel", headers=csrf(c_guest, guest)).status_code == 404
+    c_p1.post(f"/api/venues/{vid}/matches/{real.json()['id']}/cancel", headers=csrf(c_p1, p1))
 
     # Giới hạn tối đa 3 trận ranked tính Elo/ngày giữa cùng 1 cặp
     for idx in range(4):

@@ -12,10 +12,21 @@ export function MyBookingsPage() {
   const { state } = useAuth();
   const toast = useToast();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
+  const isGuest = Boolean(state.status === 'ready' && state.user.is_guest);
   const bookings = useLoad(() => api<BookingView[]>(`/venues/${venueId}/my/bookings`), [venueId]);
   const settings = useLoad(() => api<BookingSettings>(`/venues/${venueId}/booking-settings`), [venueId]);
   const [paying, setPaying] = useState<BookingView | null>(null);
   const [cancelling, setCancelling] = useState<BookingView | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function trialAction(bookingId: string, action: 'check-in' | 'checkout') {
+    setBusyId(bookingId);
+    try {
+      await api<BookingView>(`/venues/${venueId}/my/trial/bookings/${bookingId}/${action}`, { body: {} });
+      if (action === 'checkout') toast('success', 'Đã tính tiền mô phỏng. Xem ở Lịch sử chơi.');
+      bookings.reload();
+    } catch (failure) { toast('error', (failure as Error).message); } finally { setBusyId(null); }
+  }
 
   async function confirmCancel() {
     if (!cancelling) return;
@@ -30,9 +41,15 @@ export function MyBookingsPage() {
     if (b.status === 'PENDING' || !b.deposit || b.deposit.status !== 'PAID') {
       return { description: 'Lịch đặt sẽ bị huỷ.', confirmLabel: 'Huỷ lịch' };
     }
+    const amount = money(b.deposit.amount);
+    if (isGuest) {
+      return {
+        description: `Bạn sẽ được hoàn cọc ${amount} (mô phỏng).`,
+        confirmLabel: 'Huỷ lịch, hoàn cọc',
+      };
+    }
     const limit = settings.data?.refund_before_minutes ?? 60;
     const refundable = Date.now() <= new Date(b.start_at).getTime() - limit * 60_000;
-    const amount = money(b.deposit.amount);
     if (refundable) {
       return {
         description: `Bạn sẽ được hoàn cọc ${amount}.`,
@@ -52,7 +69,7 @@ export function MyBookingsPage() {
       <h1>Lịch đặt của tôi</h1>
       {bookings.error ? <Card><ErrorState message={bookings.error} onRetry={bookings.reload} /></Card>
         : !bookings.data ? <Skeleton height={140} />
-        : bookings.data.length === 0 ? <Card><EmptyState title="Bạn chưa đặt bàn nào" description="Chọn bàn và giờ ở mục Đặt bàn." action={<a className="btn btn-primary" href="#/">Đặt bàn</a>} /></Card>
+        : bookings.data.length === 0 ? <Card><EmptyState title="Bạn chưa đặt bàn nào" description="Chọn bàn và giờ ở mục Đặt bàn." action={<a className="btn btn-primary" href={isGuest ? '#/my/book' : '#/'}>Đặt bàn</a>} /></Card>
         : (
           <div className="stack">
             {bookings.data.map(b => {
@@ -68,7 +85,19 @@ export function MyBookingsPage() {
                   {(b.status === 'PENDING' || b.status === 'CONFIRMED') && (
                     <div className="row">
                       {b.status === 'PENDING' && <Button variant="primary" size="sm" onClick={() => setPaying(b)}>Trả cọc</Button>}
+                      {isGuest && (
+                        <Button variant="secondary" size="sm" loading={busyId === b.id} onClick={() => void trialAction(b.id, 'check-in')}>
+                          Giả lập quầy nhận bàn
+                        </Button>
+                      )}
                       <Button size="sm" onClick={() => setCancelling(b)}>Huỷ lịch</Button>
+                    </div>
+                  )}
+                  {isGuest && b.status === 'CHECKED_IN' && b.session_id === null && (
+                    <div className="row">
+                      <Button variant="primary" size="sm" loading={busyId === b.id} onClick={() => void trialAction(b.id, 'checkout')}>
+                        Giả lập tính tiền
+                      </Button>
                     </div>
                   )}
                 </Card>

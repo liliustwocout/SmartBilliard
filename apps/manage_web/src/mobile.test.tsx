@@ -454,6 +454,6 @@ describe('mobile layout and navigation', () => {
     await screen.findByRole('heading', { name: 'Ví của tôi' });
     const guestIndicator = document.querySelector('.cx-nav-indicator');
     expect(guestIndicator).toBeTruthy();
-    expect(guestIndicator?.getAttribute('style')).toContain('--cx-nav-index: 2');
+    expect(guestIndicator?.getAttribute('style')).toContain('--cx-nav-index: 3');
   });
 });

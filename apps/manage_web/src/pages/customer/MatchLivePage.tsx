@@ -22,6 +22,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
   const toast = useToast();
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
+  const isGuest = Boolean(user?.is_guest);
 
   const { data: match, error, reload } = useLoad(
     () => api<MatchView>(`/venues/${venueId}/matches/${matchId}`),
@@ -160,6 +161,15 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
     } catch (failure) { setFormError((failure as Error).message); } finally { setBusy(false); }
   }
 
+  async function runTrial(action: 'opponent-join' | 'opponent-submit' | 'opponent-confirm' | 'staff-resolve') {
+    if (!match) return;
+    setBusy(true); setFormError('');
+    try {
+      await api<MatchView>(`/venues/${venueId}/my/trial/matches/${match.id}/${action}`, { body: {} });
+      reload();
+    } catch (failure) { setFormError((failure as Error).message); } finally { setBusy(false); }
+  }
+
   async function requestHighlight() {
     if (!match) return;
     setHlBusy(true); setFormError('');
@@ -234,6 +244,11 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
             <h2>Đang chờ đối thủ vào trận</h2>
             <p className="muted">Đối thủ có thể quét mã QR tại bàn hoặc nhập mã phòng bên dưới:</p>
             <p className="num checkin-code" data-testid="match-join-code">{match.join_code}</p>
+            {isGuest && (
+              <Button variant="primary" size="lg" block loading={busy} onClick={() => void runTrial('opponent-join')}>
+                Giả lập đối thủ vào trận
+              </Button>
+            )}
             <div className="row">
               <Button variant="secondary" onClick={() => void copyJoinCode(match.join_code)}>Sao chép mã</Button>
               {isParticipant && <Button variant="ghost" loading={busy} onClick={() => void cancelMatch()}>Huỷ phòng chờ</Button>}
@@ -257,6 +272,11 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
                 </div>
               </div>
               <Button type="submit" variant="primary" size="lg" block loading={busy}>Gửi kết quả cuối cùng</Button>
+              {isGuest && (
+                <Button variant="secondary" block loading={busy} onClick={() => void runTrial('opponent-submit')}>
+                  Giả lập đối thủ gửi kết quả
+                </Button>
+              )}
             </form>
           </Card>
 
@@ -294,6 +314,11 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
                 Xác nhận kết quả đúng
               </Button>
             )}
+            {isGuest && isSubmitter && (
+              <Button variant="primary" size="lg" block loading={busy} onClick={() => void runTrial('opponent-confirm')}>
+                Giả lập đối thủ xác nhận
+              </Button>
+            )}
             {isParticipant && !disputing && (
               <Button variant="ghost" onClick={() => setDisputing(true)}>Báo sai tỷ số</Button>
             )}
@@ -315,6 +340,11 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
           <div className="stack">
             <h2>Trận đang chờ quầy phân xử</h2>
             <p className="muted">Lý do: {match.dispute_reason || 'Cơ thủ báo sai tỷ số'}. Hệ thống đã tạm dừng tự chốt — hãy nhờ nhân viên quầy xử lý.</p>
+            {isGuest && (
+              <Button variant="primary" size="lg" block loading={busy} onClick={() => void runTrial('staff-resolve')}>
+                Giả lập quầy phân xử
+              </Button>
+            )}
           </div>
         </Card>
       )}
@@ -339,7 +369,11 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
         <Card>
           <div className="stack">
             <h2>Khoảnh khắc bàn đấu</h2>
-            <p className="muted">Lưu thủ công 20 giây vừa qua từ camera của bàn này (cần máy tại quán đang bật).</p>
+            <p className="muted">
+              {isGuest
+                ? 'Bản chơi thử: nhận về một video minh hoạ dựng sẵn, không phải hình từ camera.'
+                : 'Lưu thủ công 20 giây vừa qua từ camera của bàn này (cần máy tại quán đang bật).'}
+            </p>
             <Button variant="secondary" size="lg" block loading={hlBusy} onClick={() => void requestHighlight()}>
               Lưu Highlight (20s vừa qua)
             </Button>
@@ -354,7 +388,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
             {clips.map(clip => (
               <div key={clip.id} className="stack" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong>{clip.status === 'READY' ? `Clip ${clip.duration_seconds ?? clip.pre_seconds}s` : clip.status === 'FAILED' ? 'Lỗi xử lý' : 'Đang cắt trên máy quán...'}</strong>
+                  <strong>{clip.status === 'READY' ? `Clip ${clip.duration_seconds ?? clip.pre_seconds}s` : clip.status === 'FAILED' ? 'Lỗi xử lý' : isGuest ? 'Đang giả lập cắt video...' : 'Đang cắt trên máy quán...'}</strong>
                   <span className="muted">{dateTime(clip.requested_at)}</span>
                 </div>
                 {clip.error_message && <p className="field-error">{clip.error_message}</p>}

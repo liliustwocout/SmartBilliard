@@ -201,8 +201,9 @@ def run(base: str) -> tuple[int, str]:
     assert customer.call("POST", f"{v}/my/spins/{checkin['ticket_id']}/spin", {})["duplicate"] is True
     step("check-in qua IP quán, quay thưởng một lần cho mỗi vé")
 
-    today = datetime.now().astimezone().date().isoformat()
-    report = owner.call("GET", f"{v}/reports/revenue?date_from={(datetime.now().astimezone().date() - timedelta(days=1)).isoformat()}&date_to={today}")
+    business_day = datetime.now(timezone(timedelta(hours=7))).date()  # báo cáo tính theo giờ Việt Nam, không theo giờ máy chạy
+    today = business_day.isoformat()
+    report = owner.call("GET", f"{v}/reports/revenue?date_from={(business_day - timedelta(days=1)).isoformat()}&date_to={today}")
     assert report["totals"]["revenue"] == paid["amount_vnd"] and report["totals"]["sessions"] == 1
     staff.call("GET", f"{v}/reports/revenue", expect=403)
     csv_text = owner.call("GET", f"{v}/reports/export.csv?date_from={today}&date_to={today}")
@@ -274,7 +275,16 @@ def run_guest(base: str, vid: int) -> None:
     assert checkin["already_checked_in"] is False and checkin["points_added"] == 10 and checkin["ticket_id"]
     spin = guest.call("POST", f"{v}/my/spins/{checkin['ticket_id']}/spin", {})
     assert spin["duplicate"] is False and spin["prize"]["kind"] in ("points", "nothing")
-    step("chơi thử: khách mời vào bằng biệt danh, check-in và quay thưởng")
+    keo = guest.call("GET", f"{v}/matches/open")["items"][0]
+    match = guest.call("POST", f"{v}/matches/{keo['id']}/join", {})
+    guest.call("POST", f"{v}/highlights/request", {"table_id": match["table_id"], "match_id": match["id"]}, expect=202)
+    guest.call("POST", f"{v}/matches/{match['id']}/submit", {"score1": 2, "score2": 5})
+    done = guest.call("POST", f"{v}/my/trial/matches/{match['id']}/opponent-confirm", {})
+    assert done["status"] == "COMPLETED" and done["player2"]["elo_delta"] > 0
+    assert guest.call("GET", f"{v}/leaderboard")["sample"] is True
+    guest.call("POST", f"{v}/my/trial/sessions", {}, expect=201)
+    assert guest.call("GET", f"{v}/my/sessions")["total"] == 1
+    step("chơi thử: vào bằng biệt danh, check-in, quay thưởng, trận mô phỏng, highlight, lịch sử")
 
 
 if __name__ == "__main__":

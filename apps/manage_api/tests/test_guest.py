@@ -414,21 +414,11 @@ def test_guest_checkin_modes_and_regular_customer_unchanged(guest_env):
     with Session(app.state.engine) as db:
         assert db.scalar(select(Checkin.method).order_by(Checkin.id.desc())) == "guest"
 
-    # Chế độ off: khách mời vẫn bị 409.
+    # Chế độ off: khách thường bị 409, khách mời vẫn thử được.
     assert owner.put(f"{v}/game-settings", json={**SETTINGS, "checkin_mode": "off"}).status_code == 200
+    assert cust.post(f"{v}/my/checkin", json={}).status_code == 409
     g_off, _ = join_guest(app, "Khách Off")
-    assert g_off.post(f"{v}/my/checkin", json={}).status_code == 409
-
-
-def test_guest_cannot_book_table(guest_env):
-    app, demo_id, owner = guest_env["app"], guest_env["demo"], guest_env["owner"]
-    v = f"/api/venues/{demo_id}"
-    table = owner.post(f"{v}/tables", json={"name": "Bàn 1", "hourly_rate": 60000}).json()
-    guest, _ = join_guest(app, "Khách Đặt Bàn")
-    start = (START + timedelta(hours=2)).isoformat().replace("+00:00", "Z")
-    res = guest.post(f"{v}/my/bookings", json={"table_id": table["id"], "start_at": start, "duration_minutes": 60})
-    assert res.status_code == 403
-    assert res.json()["detail"] == "Bản chơi thử không đặt bàn."
+    assert g_off.post(f"{v}/my/checkin", json={}).status_code == 200
 
 
 def test_guest_checkin_issues_ticket_and_can_spin(guest_env):

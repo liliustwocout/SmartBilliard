@@ -482,6 +482,16 @@ class MatchRatingLedger(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+# ---------------- Bản chơi thử ----------------
+
+class GuestTrialState(Base):
+    """Dữ liệu mô phỏng của một khách chơi thử, tách khỏi mọi bảng vận hành (xem trial.py)."""
+    __tablename__ = "guest_trials"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 # ---------------- Highlight Edge <-> Cloud ----------------
 
 class VenueEdgeAgent(Base):

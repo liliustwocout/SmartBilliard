@@ -26,6 +26,7 @@ from apps.manage_api.models import (
     Venue,
 )
 from apps.manage_api.rating import INITIAL_ELO, MAX_RANKED_PAIR_PER_DAY, calculate_elo_update
+from apps.manage_api.trial import CHALLENGE_ID, GuestTrial
 
 GameType = Literal["pool_8", "pool_9", "pool_10", "carom", "snooker"]
 MatchMode = Literal["ranked", "friendly"]
@@ -81,7 +82,8 @@ def build_match_api(
     require_venue_roles: Callable,
     now_fn: Callable[[], datetime],
     timezone_name: str,
-    guest_venue_slug: str | None = None,
+    guest_venue_slug: str | None,
+    trial: GuestTrial,
 ) -> tuple[APIRouter, APIRouter]:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["matches"])
     public = APIRouter(prefix="/api/public", tags=["public"])
@@ -373,7 +375,9 @@ def build_match_api(
 
     # ---------------- tra cứu bàn theo QR & danh sách trận mở ----------------
     @router.get("/tables/by-code/{code}")
-    def table_by_code(venue_id: int, code: str, _: VenueMember, db: Db):
+    def table_by_code(venue_id: int, code: str, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.table_by_code(db, principal.user, venue_id, code)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         token = db.scalar(select(TableQrToken).where(TableQrToken.venue_id == venue_id, TableQrToken.code == code.strip()))
@@ -392,6 +396,8 @@ def build_match_api(
 
     @router.get("/matches/open")
     def list_open_matches(venue_id: int, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.open_matches(db, principal.user, venue_id)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         rows = db.scalars(
@@ -409,13 +415,14 @@ def build_match_api(
     # ---------------- tạo & ghép trận ----------------
     @router.post("/matches", status_code=201)
     def create_match(venue_id: int, body: CreateMatchBody, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.create_match(db, principal.user, venue_id, body.table_id, game_type=body.game_type,
+                                      mode=body.mode, race_to=body.race_to, open_challenge=body.open_challenge)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         table = db.get(BilliardTable, body.table_id)
         if table is None or table.venue_id != venue_id or table.status != "ACTIVE":
             raise HTTPException(404, "Không tìm thấy bàn đang hoạt động.")
-        if is_guest(principal.user) and body.mode == "ranked":
-            raise HTTPException(400, "Tài khoản chơi thử chỉ tạo được trận Giao hữu. Đăng ký số điện thoại để đánh Tính hạng.")
 
         existing_mine = db.scalar(
             select(Match.id).where(
@@ -460,8 +467,6 @@ def build_match_api(
             raise HTTPException(409, "Trận đã đủ người hoặc không còn ở trạng thái chờ.")
         if match.player1_id == principal.user.id:
             raise HTTPException(400, "Bạn không thể tự đấu với chính mình.")
-        if is_guest(principal.user) and match.mode == "ranked":
-            raise HTTPException(400, "Tài khoản chơi thử chỉ vào được trận Giao hữu.")
 
         existing_mine = db.scalar(
             select(Match.id).where(
@@ -497,6 +502,8 @@ def build_match_api(
 
     @router.post("/matches/join-by-code")
     def join_by_code(venue_id: int, body: JoinByCodeBody, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.join_by_code(db, principal.user, venue_id, body.join_code)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         code = body.join_code.strip().upper()
@@ -509,6 +516,10 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/join")
     def join_match(venue_id: int, match_id: str, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            if match_id != CHALLENGE_ID:
+                raise HTTPException(400, "Bạn không thể tự đấu với chính mình.")
+            return trial.accept_challenge(db, principal.user, venue_id)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -517,6 +528,8 @@ def build_match_api(
     # ---------------- diễn biến trận & nhập tỷ số cuối cùng ----------------
     @router.get("/matches/{match_id}")
     def get_match(venue_id: int, match_id: str, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.get_match(db, principal.user, venue_id, match_id)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -524,6 +537,8 @@ def build_match_api(
 
     @router.patch("/matches/{match_id}/score")
     def update_score(venue_id: int, match_id: str, body: ScoreBody, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.change_match(db, principal.user, match_id, "score", score=(body.score1, body.score2))
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -546,6 +561,8 @@ def build_match_api(
     def submit_result(venue_id: int, match_id: str, body: ScoreBody, principal: Customer, db: Db):
         """Gửi thẳng tỷ số cuối cùng để kết thúc trận (không bắt buộc bấm +1 từng ván).
         Chuyển sang PENDING_CONFIRM; nếu đối thủ không phản đối sẽ tự chốt sau 5 phút."""
+        if is_guest(principal.user):
+            return trial.change_match(db, principal.user, match_id, "submit", score=(body.score1, body.score2))
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -581,6 +598,8 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/confirm")
     def confirm_result(venue_id: int, match_id: str, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.change_match(db, principal.user, match_id, "confirm")
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -616,6 +635,8 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/dispute")
     def dispute_result(venue_id: int, match_id: str, body: DisputeBody, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.change_match(db, principal.user, match_id, "dispute", reason=body.reason)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -642,6 +663,8 @@ def build_match_api(
 
     @router.post("/matches/{match_id}/cancel")
     def cancel_match(venue_id: int, match_id: str, principal: Customer, db: Db):
+        if is_guest(principal.user):
+            return trial.change_match(db, principal.user, match_id, "cancel")
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)
@@ -664,6 +687,8 @@ def build_match_api(
     # ---------------- bảng xếp hạng & lịch sử của cơ thủ ----------------
     @router.get("/leaderboard")
     def leaderboard(venue_id: int, principal: VenueMember, db: Db, limit: int = 30):
+        if is_guest(principal.user):
+            return trial.leaderboard(db, principal.user)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         rows = db.execute(
@@ -690,7 +715,7 @@ def build_match_api(
         ]
 
         me_box = None
-        if principal.user.role == "customer" and not is_guest(principal.user):
+        if principal.user.role == "customer":
             mine = db.get(PlayerRating, (venue_id, principal.user.id))
             my_elo = mine.elo if mine else INITIAL_ELO
             my_wins = mine.wins if mine else 0
@@ -720,6 +745,8 @@ def build_match_api(
 
     @router.get("/my/matches")
     def my_matches(venue_id: int, principal: Customer, db: Db, limit: int = 30):
+        if is_guest(principal.user):
+            return trial.my_matches(db, principal.user)
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         rows = db.scalars(
@@ -733,10 +760,10 @@ def build_match_api(
         ).all()
         items = [match_view(db, row, now) for row in rows]
         active = next((m for m in items if m["status"] in ACTIVE_STATUSES), None)
-        rating = None if is_guest(principal.user) else db.get(PlayerRating, (venue_id, principal.user.id))
+        rating = db.get(PlayerRating, (venue_id, principal.user.id))
         return {
             "active_match": active,
-            "rating": None if is_guest(principal.user) else {
+            "rating": {
                 "elo": rating.elo if rating else INITIAL_ELO,
                 "matches_played": rating.matches_played if rating else 0,
                 "wins": rating.wins if rating else 0,

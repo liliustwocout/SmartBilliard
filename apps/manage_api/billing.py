@@ -15,3 +15,9 @@ def quote(start: datetime, end: datetime, hourly_rate: int) -> dict:
         "billable_minutes": minutes,
         "amount_vnd": (minutes * hourly_rate + 59) // 60,
     }
+
+
+def voucher_discount(kind: str, value: int, table_amount: int, gross: int, rate: int) -> int:
+    if kind == "discount_vnd":
+        return min(value, gross)
+    return min(table_amount, (value * rate + 59) // 60)  # free_minutes: chỉ trừ vào tiền giờ

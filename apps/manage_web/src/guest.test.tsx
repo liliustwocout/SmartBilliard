@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import QRCode from 'qrcode';
+import { NAME_IDEAS } from './ui/nicknames';
 import App from './App';
 import { setCsrfToken } from './api';
-import type { AuthUser, GameState } from './api';
+import type { AuthUser, Availability, GameState } from './api';
 import { parseRoute } from './pages/AppShell';
 
 vi.mock('qrcode', () => ({
@@ -17,6 +18,7 @@ beforeEach(() => {
   window.localStorage.clear();
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   window.location.hash = '';
   setCsrfToken('');
   vi.clearAllMocks();
@@ -61,6 +63,13 @@ const game: GameState = {
   ledger: [],
 };
 
+const availability: Availability = {
+  server_time: '2026-12-01T09:00:00Z',
+  settings: { deposit_amount: 50000, hold_minutes: 15, refund_before_minutes: 60, noshow_grace_minutes: 15, payment_is_mock: true },
+  durations: [60, 120],
+  tables: [{ id: 1, name: 'Bàn 1', table_type: 'pool', hourly_rate: 60000, playing_now: false, busy: [] }],
+};
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 type RouteHandler = (init?: RequestInit) => Response | Promise<Response>;
@@ -83,21 +92,42 @@ describe('landing page and routes', () => {
     expect(parseRoute('#/play')).toEqual({ name: 'play' });
   });
 
-  it('shows the landing page on / without a password field and shows "Chơi thử" when enabled', async () => {
-    mock([
+  it('sends "Chơi thử" to the name page, picks a random name and joins', async () => {
+    const calls = mock([
       ['GET /api/auth/me', () => json({ detail: 'Cần đăng nhập.' }, 401)],
+      ['GET /api/public/guest/wheel', () => json({ prizes: [] })],
       ['GET /api/public/guest', () => json({ enabled: true, venue_name: 'Bi-a Demo' })],
+      ['POST /api/auth/guest', () => json(guestUser, 201)],
+      ['GET /api/venues/1/my/game', () => json(game)],
+      ['GET /api/venues/1/my/bookings', () => json([])],
+      ['GET /api/venues/1/my/matches', () => json({ active_match: null, rating: null, items: [] })],
+      ['GET /api/hints', () => json({ server_time: '2026-12-01T09:00:00Z', hints: [] })],
     ]);
     render(<App />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' }, { timeout: 5000 }) /* lần đầu tải trang giới thiệu */).toBeTruthy();
-    const playLink = await screen.findByRole('link', { name: 'Chơi thử' });
-    expect(playLink.getAttribute('href')).toBe('#/quay-thu');
-    expect(screen.queryByLabelText(/Mật khẩu/i)).toBeNull();
+    expect(await screen.findByRole('link', { name: 'Chơi thử ngay' })).toBeTruthy();
+    expect(screen.queryByLabelText('Tên của bạn')).toBeNull();
     expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Quán đăng nhập' }).getAttribute('href')).toBe('#/login');
     expect(screen.getByRole('link', { name: 'Đăng nhập cho quán' }).getAttribute('href')).toBe('#/login');
     expect(await screen.findByAltText(/Mã QR/)).toBeTruthy();
     expect(QRCode.toDataURL).toHaveBeenCalledWith(`${window.location.origin}/`, expect.any(Object));
+
+    const start = screen.getByRole('link', { name: 'Chơi thử' });
+    expect(start.getAttribute('href')).toBe('#/play');
+    window.location.hash = '#/play';
+
+    const input = await screen.findByLabelText('Biệt danh');
+    fireEvent.click(screen.getByRole('button', { name: 'Random' }));
+    const picked = (input as HTMLInputElement).value;
+    expect(NAME_IDEAS).toContain(picked);
+    fireEvent.click(screen.getByRole('button', { name: 'Vào chơi' }));
+
+    expect(await screen.findByLabelText('Thẻ thành viên')).toBeTruthy();
+    const posts = calls.filter(c => c.key === 'POST /api/auth/guest');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0].init?.body))).toEqual({ nickname: picked });
   });
 
   it('keeps "Chơi thử" (wheel demo, no account) when guest mode is off or the fetch fails, without showing an error', async () => {
@@ -160,6 +190,8 @@ describe('guest join flow', () => {
       ['GET /api/public/guest', () => json({ enabled: true, venue_name: 'Bi-a Demo' })],
       ['POST /api/auth/guest', () => joinPromise],
       ['GET /api/venues/1/my/game', () => json(game)],
+      ['GET /api/venues/1/my/bookings', () => json([])],
+      ['GET /api/venues/1/my/matches', () => json({ active_match: null, rating: null, items: [] })],
       ['GET /api/hints', () => json({ server_time: '2026-12-01T09:00:00Z', hints: [] })],
     ]);
     render(<App />);
@@ -179,7 +211,12 @@ describe('guest join flow', () => {
 
     resolveJoin(json(guestUser, 201));
     expect(await screen.findByLabelText('Thẻ thành viên')).toBeTruthy();
-    expect(window.location.hash).toBe('#/');
+    await waitFor(() => expect(window.location.hash).toBe(`#/c/${guestUser.venue!.slug}`));
+
+    // Đổi trang trong app vẫn giữ tên quán trên địa chỉ.
+    window.location.hash = '#/my/spin';
+    await waitFor(() => expect(window.location.hash).toBe(`#/c/${guestUser.venue!.slug}/my/spin`));
+    expect(parseRoute(window.location.hash)).toEqual({ name: 'my-spin' });
   });
 
   it('shows the server message on a 429 response', async () => {
@@ -200,42 +237,55 @@ describe('guest join flow', () => {
 });
 
 describe('guest and regular customer UI', () => {
-  it('gives guests 4 tabs without "Đặt bàn", shows the trial notice, hides booking/history/wifi, and redirects /my/book', async () => {
-    window.location.hash = '#/my/book';
+  it('gives guests all 5 tabs including "Đặt bàn", shows updated trial notice and full tiles, and allows /my/book', async () => {
+    window.location.hash = '#/';
     const calls = mock([
       ['GET /api/auth/me', () => json(guestUser)],
       ['GET /api/venues/1/my/game', () => json(game)],
+      ['GET /api/venues/1/my/bookings', () => json([])],
+      ['GET /api/venues/1/my/matches', () => json({ active_match: null, rating: null, items: [] })],
       ['GET /api/hints', () => json({ server_time: '2026-12-01T09:00:00Z', hints: [] })],
     ]);
     render(<App />);
 
     expect(await screen.findByLabelText('Thẻ thành viên')).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Điều hướng khách' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(4);
-    expect(within(nav).queryByRole('link', { name: 'Đặt bàn' })).toBeNull();
-    expect(screen.getByText('Bản chơi thử: điểm và voucher không có giá trị quy đổi.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Đặt bàn/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Lịch sử chơi/ })).toBeNull();
+    expect(within(nav).getAllByRole('link')).toHaveLength(5);
+    expect(within(nav).getByRole('link', { name: 'Đặt bàn' })).toBeTruthy();
+    expect(screen.getByText('Bản chơi thử: điểm và voucher không có giá trị quy đổi. Đối thủ, quầy và camera là mô phỏng.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Ghép trận QR/ }).getAttribute('href')).toBe('#/t/choi-thu');
+    expect(screen.getByRole('link', { name: /Lịch sử chơi/ }).getAttribute('href')).toBe('#/my/history');
     expect(screen.queryByText(/wifi của quán/)).toBeNull();
-    expect(calls.some(c => c.key.includes('/my/bookings'))).toBe(false);
+    expect(calls.some(c => c.key.includes('/my/bookings'))).toBe(true);
+
+    cleanup();
+    window.location.hash = '#/my/book';
+    mock([
+      ['GET /api/auth/me', () => json(guestUser)],
+      ['GET /api/venues/1/availability', () => json(availability)],
+      ['GET /api/hints', () => json({ server_time: '2026-12-01T09:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đặt bàn' })).toBeTruthy();
   });
 
-  it('hides guest login id, booking/history links, password card, and confirms before logout', async () => {
+  it('hides guest login id, shows booking/history links and simulated password card, and confirms before logout', async () => {
     window.location.hash = '#/my/profile';
     const calls = mock([
       ['GET /api/auth/me', () => json(guestUser)],
       ['GET /api/venues/1/my/game', () => json(game)],
       ['GET /api/hints', () => json({ server_time: '2026-12-01T09:00:00Z', hints: [] })],
       ['POST /api/auth/logout', () => json({ ok: true })],
+      ['GET /api/public/guest/wheel', () => json({ prizes: [] })],
       ['GET /api/public/guest', () => json({ enabled: true, venue_name: 'Bi-a Demo' })],
     ]);
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Minh' })).toBeTruthy();
     expect(screen.queryByText(guestUser.login)).toBeNull();
-    expect(screen.queryByRole('link', { name: /Lịch đặt bàn/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Lịch sử chơi/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Đổi mật khẩu' })).toBeNull();
+    expect(screen.getByRole('link', { name: /Lịch đặt bàn/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Lịch sử chơi/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Đổi mật khẩu' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Ví và voucher/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }));
@@ -261,6 +311,7 @@ describe('guest and regular customer UI', () => {
       ['GET /api/auth/me', () => json(regularCustomer)],
       ['GET /api/venues/1/my/game', () => json(game)],
       ['GET /api/venues/1/my/bookings', () => json([])],
+      ['GET /api/venues/1/my/matches', () => json({ active_match: null, rating: null, items: [] })],
       ['GET /api/hints', () => json({ server_time: '2026-12-01T09:00:00Z', hints: [] })],
     ]);
     render(<App />);
@@ -269,6 +320,7 @@ describe('guest and regular customer UI', () => {
     const nav = screen.getByRole('navigation', { name: 'Điều hướng khách' });
     expect(within(nav).getAllByRole('link')).toHaveLength(5);
     expect(within(nav).getByRole('link', { name: 'Đặt bàn' })).toBeTruthy();
-    expect(screen.queryByText('Bản chơi thử: điểm và voucher không có giá trị quy đổi.')).toBeNull();
+    expect(screen.queryByText(/Bản chơi thử:/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Ghép trận QR/ })).toBeNull();
   });
 });

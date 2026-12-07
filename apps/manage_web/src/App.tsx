@@ -71,14 +71,11 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
   return <ShopDashboardPage />;
 }
 
-function customerPage(route: Route, isGuest: boolean): CustomerPage {
+function customerPage(route: Route): CustomerPage {
   if (route.name === 'my-spin') return 'spin';
   if (route.name === 'my-wallet') return 'wallet';
-  if (route.name === 'my-profile' || route.name === 'my-rank' || route.name === 'my-matches' || route.name === 'my-highlights') return 'profile';
-  if (!isGuest) {
-    if (route.name === 'my-book') return 'book';
-    if (route.name === 'my-bookings' || route.name === 'my-history') return 'profile';
-  }
+  if (route.name === 'my-book') return 'book';
+  if (route.name === 'my-profile' || route.name === 'my-rank' || route.name === 'my-matches' || route.name === 'my-highlights' || route.name === 'my-bookings' || route.name === 'my-history') return 'profile';
   return 'home';
 }
 
@@ -91,12 +88,24 @@ function Router() {
       const next = parseRoute(window.location.hash);
       const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
-      if (doc.startViewTransition && !still) doc.startViewTransition(() => flushSync(() => setRoute(next)));
-      else setRoute(next);
+      // Trang mới luôn bắt đầu từ đầu trang, đổi trong cùng một khung hình để không bị nhảy.
+      const show = () => { flushSync(() => setRoute(next)); document.documentElement.scrollTop = 0; };
+      if (doc.startViewTransition && !still) doc.startViewTransition(show);
+      else show();
     };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
+
+  // Khách đã đăng nhập: địa chỉ luôn mang tên quán. replaceState không tạo thêm lịch sử hay chuyển cảnh.
+  const venueSlug = state.status === 'ready' && state.user.role === 'customer' ? state.user.venue?.slug : undefined;
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!venueSlug || !(hash === '' || hash === '#/' || hash.startsWith('#/my/') || hash.startsWith('#/c/'))) return;
+    const page = /\/my\/.*$/.exec(hash)?.[0] ?? '';
+    const next = `#/c/${venueSlug}${page}`;
+    if (next !== hash) window.history.replaceState(window.history.state, '', next);
+  }, [venueSlug, route]);
 
   if (state.status === 'loading') {
     return <div className="main" role="status" aria-label="Đang tải"><Skeleton width={220} height={32} /><Skeleton height={160} /></div>;
@@ -108,24 +117,26 @@ function Router() {
     if (route.name === 'table-qr') return <TableMatchEntryPage code={route.code} />;
     if (route.name === 'customer-entry') return <CustomerAuthPage slug={route.slug} offline={state.offline} />;
     if (route.name === 'login') return <LoginPage offline={state.offline} />;
+    // Hết phiên khi đang ở trang khách của một quán: mời đăng nhập lại đúng quán đó.
+    const lastVenue = /^#\/c\/([a-z0-9-]+)\/my\//.exec(window.location.hash)?.[1];
+    if (lastVenue) return <CustomerAuthPage slug={lastVenue} offline={state.offline} />;
     if (route.name === 'play') return <GuestJoinPage />;
     return <Suspense fallback={<div className="main" role="status" aria-label="Đang tải"><Skeleton height={240} /></div>}><LandingPage /></Suspense>;
   }
   if (state.user.must_change_password) return <ChangePasswordPage />;
   if (state.user.role === 'customer') {
-    const isGuest = Boolean(state.user.is_guest);
     const profileBack = { href: '#/my/profile', label: 'Cá nhân' };
-    const showBack = (!isGuest && (route.name === 'my-bookings' || route.name === 'my-history')) || route.name === 'my-rank' || route.name === 'my-matches' || route.name === 'my-highlights';
+    const showBack = route.name === 'my-bookings' || route.name === 'my-history' || route.name === 'my-rank' || route.name === 'my-matches' || route.name === 'my-highlights';
     return (
-      <CustomerShell page={customerPage(route, isGuest)} back={showBack ? profileBack : undefined}>
+      <CustomerShell page={customerPage(route)} back={showBack ? profileBack : undefined}>
         {route.name === 'table-qr' ? <TableMatchEntryPage code={route.code} />
           : route.name === 'my-match' ? <MatchLivePage matchId={route.id} />
           : route.name === 'my-rank' ? <LeaderboardPage />
           : route.name === 'my-matches' ? <MatchHistoryPage />
           : route.name === 'my-highlights' ? <MyHighlightsPage />
-          : !isGuest && route.name === 'my-bookings' ? <MyBookingsPage />
-          : !isGuest && route.name === 'my-history' ? <MyHistoryPage />
-          : !isGuest && route.name === 'my-book' ? <BookPage />
+          : route.name === 'my-bookings' ? <MyBookingsPage />
+          : route.name === 'my-history' ? <MyHistoryPage />
+          : route.name === 'my-book' ? <BookPage />
           : route.name === 'my-spin' ? <SpinPage />
           : route.name === 'my-wallet' ? <WalletPage />
           : route.name === 'my-profile' ? <ProfilePage />

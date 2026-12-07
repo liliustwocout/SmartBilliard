@@ -32,6 +32,12 @@ export function ProfilePage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (next !== confirm) { setError('Hai lần nhập mật khẩu mới chưa khớp.'); return; }
+    if (isGuest) {
+      if (!next) { setError('Nhập mật khẩu mới.'); return; }
+      toast('success', 'Đã giả lập đổi mật khẩu.');
+      setError(''); setChanging(false); setNext(''); setConfirm('');
+      return;
+    }
     setBusy(true); setError('');
     try {
       await changePassword(current, next);
@@ -63,29 +69,30 @@ export function ProfilePage() {
         <a href="#/my/rank"><span>Bảng xếp hạng Elo</span><span aria-hidden="true">›</span></a>
         <a href="#/my/matches"><span>Lịch sử thi đấu QR</span><span aria-hidden="true">›</span></a>
         <a href="#/my/highlights"><span>Video Highlight của tôi</span><span aria-hidden="true">›</span></a>
-        {!isGuest && <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>}
-        {!isGuest && <a href="#/my/history"><span>Lịch sử chơi</span><span aria-hidden="true">›</span></a>}
+        <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>
+        <a href="#/my/history"><span>Lịch sử chơi</span><span aria-hidden="true">›</span></a>
         <a href="#/my/wallet"><span>Ví và voucher</span><span aria-hidden="true">›</span></a>
       </nav>
 
-      {!isGuest && (
-        <Card>
-          <div className="stack">
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <h2>Mật khẩu</h2>
-              {!changing && <Button size="sm" onClick={() => setChanging(true)}>Đổi mật khẩu</Button>}
-            </div>
-            {changing && (
-              <form className="stack" onSubmit={submit} noValidate>
-                <Field label="Mật khẩu hiện tại" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} />
-                <Field label="Mật khẩu mới" type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} hint="Ít nhất 10 ký tự, không toàn số." />
-                <Field label="Nhập lại mật khẩu mới" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} error={error || undefined} />
-                <div className="row"><Button variant="ghost" onClick={() => { setChanging(false); setError(''); }}>Huỷ</Button><Button type="submit" variant="primary" loading={busy}>Lưu mật khẩu mới</Button></div>
-              </form>
-            )}
+      <Card>
+        <div className="stack">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2>Mật khẩu</h2>
+            {!changing && <Button size="sm" onClick={() => setChanging(true)}>Đổi mật khẩu</Button>}
           </div>
-        </Card>
-      )}
+          {isGuest && <p className="muted">Bản chơi thử: mật khẩu không được gửi đi hay lưu lại. Đừng nhập mật khẩu thật.</p>}
+          {changing && (
+            <form className="stack" onSubmit={submit} noValidate>
+              {!isGuest && (
+                <Field label="Mật khẩu hiện tại" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} />
+              )}
+              <Field label="Mật khẩu mới" type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} hint={isGuest ? undefined : 'Ít nhất 10 ký tự, không toàn số.'} />
+              <Field label="Nhập lại mật khẩu mới" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} error={error || undefined} />
+              <div className="row"><Button variant="ghost" onClick={() => { setChanging(false); setError(''); }}>Huỷ</Button><Button type="submit" variant="primary" loading={busy}>Lưu mật khẩu mới</Button></div>
+            </form>
+          )}
+        </div>
+      </Card>
 
       <Card>
         <div className="stack">
