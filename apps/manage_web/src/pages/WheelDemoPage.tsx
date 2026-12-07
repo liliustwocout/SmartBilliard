@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { animate, stagger } from 'animejs';
 import { api } from '../api';
 import type { WheelPrizePublic } from '../api';
 import { BrandBall } from '../ui/FeltTable';
+import { Button, Field } from '../ui/components';
 import { Mascot } from '../ui/Mascot';
+import { randomName } from '../ui/nicknames';
+import { lively, shake } from '../ui/motion';
 import { PoolBalls } from '../ui/PoolBalls';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { Wheel } from '../ui/Wheel';
@@ -31,8 +35,14 @@ function loadUsed(): WheelPrizePublic | null {
 function saveUsed(prize: WheelPrizePublic) {
   try { window.localStorage.setItem(DEMO_KEY, JSON.stringify(prize)); } catch { /* chế độ riêng tư: chỉ nhớ trong phiên */ }
 }
-
-const lively = () => typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Biệt danh người quay thử: chỉ lưu trên trình duyệt này, không tạo tài khoản, không gửi lên máy chủ. */
+export const NAME_KEY = 'smartbilliard.wheel-demo-name';
+function loadName(): string {
+  try { return window.localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; }
+}
+function saveName(name: string) {
+  try { window.localStorage.setItem(NAME_KEY, name); } catch { /* chỉ nhớ trong phiên */ }
+}
 
 /**
  * Trang quay thử: chỉ để xem vòng quay chạy thế nào. Không cần tài khoản, không gọi máy chủ để quay,
@@ -45,6 +55,22 @@ export function WheelDemoPage() {
   const [result, setResult] = useState<WheelPrizePublic | null>(loadUsed);
   const used = result !== null;
   const [showWin, setShowWin] = useState(false);
+  const [name, setName] = useState(loadName);
+  const [draft, setDraft] = useState('');
+  const [nameError, setNameError] = useState('');
+  const nameCard = useRef<HTMLFormElement>(null);
+
+  const join = (event: FormEvent) => {
+    event.preventDefault();
+    const clean = draft.replace(/\s+/g, ' ').trim();
+    if (clean.length < 2 || clean.length > 24) {
+      setNameError('Nhập biệt danh từ 2 đến 24 ký tự.');
+      shake(nameCard.current);
+      return;
+    }
+    saveName(clean);
+    setName(clean);
+  };
   const resultRef = useRef<HTMLDivElement>(null);
   const spinCount = useRef(0);
 
@@ -95,15 +121,37 @@ export function WheelDemoPage() {
         <div className="wd-head">
           <a className="play-back" href="#/">‹ Về trang giới thiệu</a>
           <h1 className="play-title">Quay thử vòng may mắn</h1>
+          {name && <p className="wd-hello">Chào <strong>{name}</strong>!</p>}
           <p className="wd-spins" aria-live="polite">
             <span className={used ? undefined : 'on'} aria-hidden="true" />
             <b>{used ? 'Bạn đã dùng lượt quay thử' : 'Mỗi người được quay thử 1 lần'}</b>
           </p>
         </div>
 
+        {!name ? (
+          <form className="play-card wd-name" ref={nameCard} onSubmit={join} noValidate>
+            <div className="play-hello">
+              <Mascot mood="wave" size="head" />
+              <h2>Billy nên gọi bạn là gì?</h2>
+            </div>
+            <div className="play-name">
+              <Field label="Biệt danh" value={draft} maxLength={24} autoComplete="off" placeholder="Ví dụ: Minh"
+                hint="Chỉ dùng để gọi tên khi quay, không cần đăng ký." error={nameError || undefined}
+                onChange={e => { setDraft(e.target.value); if (nameError) setNameError(''); }} />
+              <button type="button" className="play-dice" onClick={() => { setDraft(randomName(draft)); setNameError(''); }}
+                aria-label="Gợi ý một tên ngẫu nhiên" title="Gợi ý một tên">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />
+                </svg>
+              </button>
+            </div>
+            <Button type="submit" variant="primary" size="lg" block>Vào quay</Button>
+          </form>
+        ) : (<>
         <div className="wd-stage">
           <div className="wd-wheel">
-            <Wheel prizes={prizes} targetIndex={target} spinId={spinCount.current} spinning={spinning} onDone={done} />
+            <Wheel prizes={prizes} targetIndex={target} spinId={spinCount.current} spinning={spinning} onDone={done}
+              onSpin={spin} hubLabel="Quay vòng may mắn" hubDisabled={used} />
           </div>
           <button type="button" className="btn btn-primary btn-lg wd-go" onClick={spin} disabled={spinning || used}>
             {spinning ? 'Đang quay…' : used ? 'Đã quay' : 'Quay'}
@@ -115,7 +163,7 @@ export function WheelDemoPage() {
             <div className={`wd-result${lucky ? ' wd-lucky' : ''}`} ref={resultRef} role="status">
               <Mascot mood={lucky ? 'happy' : 'plead'} size="head" />
               <div>
-                <span>{lucky ? 'Bạn quay trúng' : 'Lần này chưa trúng'}</span>
+                <span>{lucky ? `${name} quay trúng` : `${name} chưa trúng lần này`}</span>
                 <strong aria-label={result.name}><span aria-hidden="true"><Letters text={result.name} className="wd-letter" /></span></strong>
               </div>
             </div>
@@ -127,8 +175,11 @@ export function WheelDemoPage() {
           )}
           <a className="btn btn-secondary btn-block" href="#/">Về trang giới thiệu</a>
         </aside>
+        </>)}
       </div>
-      {showWin && result && <WinOverlay prize={result.name} lucky={result.kind !== 'nothing'} onClose={() => setShowWin(false)} />}
+      {showWin && result && <WinOverlay prize={result.name} lucky={result.kind !== 'nothing'} onClose={() => setShowWin(false)}>
+        <p>{result.kind !== 'nothing' ? `Chúc mừng ${name}!` : `${name} ơi, lần sau nhé!`}</p>
+      </WinOverlay>}
     </main>
   );
 }

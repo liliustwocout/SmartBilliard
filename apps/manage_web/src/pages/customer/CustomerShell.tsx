@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useAuth } from '../../auth';
 import { MascotDock } from '../../ui/MascotDock';
 
@@ -31,6 +31,7 @@ export function CustomerShell({ page, back, children }: { page: CustomerPage; ba
   const user = state.status === 'ready' ? state.user : null;
   const isGuest = Boolean(user?.is_guest);
   const navItems = isGuest ? NAV.filter(item => item.page !== 'book') : NAV;
+  const index = navItems.findIndex(item => item.page === page);
   return (
     <div className="customer-shell">
       <header className="customer-top">
@@ -43,6 +44,13 @@ export function CustomerShell({ page, back, children }: { page: CustomerPage; ba
         {children}
       </main>
       <nav className={`customer-nav${isGuest ? ' customer-nav-guest' : ''}`} aria-label="Điều hướng khách">
+        {index >= 0 && (
+          <span
+            className="cx-nav-indicator"
+            aria-hidden="true"
+            style={{ '--cx-nav-index': index, '--cx-nav-count': navItems.length } as CSSProperties}
+          />
+        )}
         {navItems.map(item => (
           <a key={item.page} href={item.href} className={item.page === 'spin' ? 'cx-nav-spin' : undefined} aria-current={item.page === page ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[item.page]}</svg>

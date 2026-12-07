@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api';
 import type { BookingView, CheckinResult, GameState } from '../../api';
 import { useAuth } from '../../auth';
@@ -6,7 +6,9 @@ import { dateTime } from '../../format';
 import { BOOKING_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { CountUp } from '../../ui/CountUp';
 import { MascotHints } from '../../ui/MascotHints';
+import { floatText, starBurst } from '../../ui/motion';
 
 function greeting(): string {
   const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' }));
@@ -27,13 +29,20 @@ export function HomePage() {
   const [code, setCode] = useState('');
   const [checkinError, setCheckinError] = useState('');
   const [busy, setBusy] = useState(false);
+  const memberCardRef = useRef<HTMLElement>(null);
+  const checkinBtnRef = useRef<HTMLDivElement>(null);
 
   async function doCheckin() {
     setBusy(true); setCheckinError('');
     try {
       const result = await api<CheckinResult>(`/venues/${venueId}/my/checkin`, { body: { code: code.trim() || null } });
       if (result.already_checked_in) toast('info', 'Bạn đã check-in hôm nay rồi.');
-      else toast('success', `Check-in thành công: +${result.points_added + (result.streak_bonus ?? 0)} điểm${result.ticket_id ? ' và 1 lượt quay' : ''}.`);
+      else {
+        const added = result.points_added + (result.streak_bonus ?? 0);
+        toast('success', `Check-in thành công: +${added} điểm${result.ticket_id ? ' và 1 lượt quay' : ''}.`);
+        floatText(checkinBtnRef.current, `+${added} điểm`);
+        starBurst(memberCardRef.current);
+      }
       setCode('');
       game.reload();
     } catch (failure) { setCheckinError((failure as Error).message); } finally { setBusy(false); }
@@ -49,7 +58,7 @@ export function HomePage() {
   return (
     <>
       <MascotHints />
-      <section className="member-card" aria-label="Thẻ thành viên">
+      <section ref={memberCardRef} className="member-card" aria-label="Thẻ thành viên">
         <div className="member-top">
           <div>
             <p className="member-hello">{greeting()},</p>
@@ -57,7 +66,7 @@ export function HomePage() {
           </div>
           <span className="member-level">Hạng {data.level.name}</span>
         </div>
-        <div className="member-points"><span className="num" data-testid="points">{data.points}</span><span>điểm</span></div>
+        <div className="member-points"><span className="num" data-testid="points"><CountUp value={data.points} /></span><span>điểm</span></div>
         <div className="progress on-cloth" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
           aria-label={data.level.next_at ? `Tiến độ tới hạng tiếp theo (${data.level.next_at} điểm)` : 'Hạng cao nhất'}><span style={{ width: `${pct}%` }} /></div>
         <p className="member-note">{data.level.next_at ? `Còn ${data.level.next_at - data.points} điểm để lên hạng tiếp theo.` : 'Bạn đang ở hạng cao nhất.'}</p>
@@ -77,7 +86,9 @@ export function HomePage() {
                 {data.needs_code && <Field label="Mã check-in tại quầy" value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={8} autoComplete="off"
                   hint={data.checkin_mode === 'wifi_or_code' ? 'Không cần nhập nếu bạn đang dùng wifi của quán.' : undefined} />}
                 {checkinError && <p className="field-error" role="alert">{checkinError}</p>}
-                <Button variant="primary" size="lg" block loading={busy} onClick={() => void doCheckin()}>Check-in (+{data.checkin_points} điểm)</Button>
+                <div ref={checkinBtnRef} className="checkin-action">
+                  <Button variant="primary" size="lg" block loading={busy} onClick={() => void doCheckin()}>Check-in (+{data.checkin_points} điểm)</Button>
+                </div>
                 {!data.needs_code && !isGuest && <p className="muted">Hãy kết nối wifi của quán trước khi check-in.</p>}
               </>
             )}

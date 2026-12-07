@@ -1735,3 +1735,220 @@ dialog.sheet::backdrop { background: var(--overlay); }
 .win-billy { display: grid; place-items: center; justify-self: center; width: min(44vw, 210px); margin-inline: auto; }
 .win-billy > * { margin-inline: auto; }
 .win-billy img { display: block; margin: 0 auto; }
+
+/* ===== Vòng quay kiểu hội chợ: viền gỗ có đèn, ô bo tròn có icon, nút QUAY ở tâm ===== */
+.wheel { position: relative; aspect-ratio: 1; }
+.wheel-rim { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 10px 18px rgb(0 0 0 / .28)); }
+.wheel .wheel-disc { position: absolute; inset: 5.88%; width: 88.24%; height: 88.24%; }
+.wheel-live .wheel-disc { cursor: pointer; }
+.wheel-bulb { fill: #ffe9a3; stroke: #10282a; stroke-width: 1.2; }
+.wheel-pointer { top: -2%; z-index: 3; width: 34px; height: 44px; border: 0; transform: translateX(-50%); background: none; }
+.wheel-pointer::before { content: ""; position: absolute; left: 50%; top: 0; translate: -50% 0; width: 30px; height: 30px; border-radius: 50%; background: var(--ball-yellow); border: 3px solid #10282a; }
+.wheel-pointer::after { content: ""; position: absolute; left: 50%; top: 20px; translate: -50% 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 22px solid #10282a; }
+.landing-prizes .wheel-pointer, .wd-wheel .wheel-pointer { border-top-color: transparent; }
+.wheel-hub { position: absolute; left: 50%; top: 50%; z-index: 2; translate: -50% -50%; width: 21%; aspect-ratio: 1; display: grid; place-items: center; padding: 0;
+  border-radius: 50%; border: 3px solid #10282a; background: radial-gradient(circle at 35% 30%, #fff 0 18%, #fff3d6 45%, #e8d3a6 100%);
+  box-shadow: 0 0 0 5px var(--ball-yellow), 0 0 0 8px #10282a, 0 6px 14px rgb(0 0 0 / .35); color: #10282a; }
+.wheel-hub span { font-family: var(--font-display); font-weight: 700; font-size: clamp(.8rem, 3.4vw, 1.35rem); letter-spacing: .04em; }
+button.wheel-hub { cursor: pointer; }
+button.wheel-hub:disabled { cursor: progress; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .wheel-bulb { animation: bulb 1.2s steps(1, end) infinite; }
+  .wheel-bulb.odd { animation-delay: .6s; }
+  .wheel[aria-busy="true"] .wheel-bulb { animation-duration: .25s; }
+  .wheel[aria-busy="true"] .wheel-bulb.odd { animation-delay: .125s; }
+  button.wheel-hub:not(:disabled) { animation: hub-pulse 1.6s ease-in-out infinite; transition: scale .15s; }
+  button.wheel-hub:not(:disabled):hover { scale: 1.08; }
+  button.wheel-hub:not(:disabled):active { scale: .94; }
+  .wheel-live:not([aria-busy="true"]) .wheel-disc:hover { filter: brightness(1.06); }
+}
+@keyframes bulb { 0% { fill: #ffe9a3; } 50% { fill: #6b5a2a; } }
+@keyframes hub-pulse { 0%, 100% { box-shadow: 0 0 0 5px var(--ball-yellow), 0 0 0 8px #10282a, 0 6px 14px rgb(0 0 0 / .35); }
+  50% { box-shadow: 0 0 0 8px var(--ball-yellow), 0 0 0 11px #10282a, 0 0 28px rgb(242 194 48 / .8); } }
+
+/* ===== Khung khách: nền nỉ, thanh điều hướng có vạch trượt ===== */
+.customer-top { background: radial-gradient(120% 90% at 50% 0%, #15908e 0%, var(--cloth) 50%, var(--cloth-deep) 100%); color: #fff; }
+.customer-top .cx-venue { color: #fff; text-shadow: 0 1px 6px rgb(6 42 44 / .45); }
+:root[data-theme="dark"] .customer-top { background: radial-gradient(120% 90% at 50% 0%, #15908e 0%, var(--cloth) 50%, var(--cloth-deep) 100%); color: #fff; }
+:root[data-theme="dark"] .customer-top .cx-venue { color: #fff; }
+/* .customer-nav đã dùng position: fixed ở trên (làm gốc định vị cho .cx-nav-indicator) nên giữ cố định ở đáy màn hình */
+.customer-nav { --cx-nav-count: 5; }
+.customer-nav-guest { --cx-nav-count: 4; }
+.customer-nav a[aria-current="page"] { box-shadow: none; }
+.cx-nav-indicator { position: absolute; top: 0; left: 0; width: calc(100% / var(--cx-nav-count, 5)); height: 4px; border-radius: 999px; background: var(--ball-yellow); translate: calc(var(--cx-nav-index, 0) * 100%) 0; pointer-events: none; }
+@keyframes cx-spin-glow {
+  0%, 100% { box-shadow: 0 2px 0 var(--wood), 0 0 0 0 rgb(242 194 48 / .45); }
+  50% { box-shadow: 0 2px 0 var(--wood), 0 0 0 6px rgb(242 194 48 / .25), 0 0 18px rgb(242 194 48 / .65); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cx-nav-indicator { transition: translate .35s cubic-bezier(.2, .8, .2, 1); }
+  .customer-nav .cx-nav-spin svg { animation: cx-spin-glow 2.2s ease-in-out infinite; }
+}
+
+/* ===== Màn trúng thưởng: chi tiết và nút phụ ===== */
+.win-details { display: grid; gap: var(--space-1); max-width: 360px; margin-inline: auto; text-align: center; color: #fff; font-size: var(--text-md); }
+.win-details .muted { color: #d7ecea; }
+.win-details .voucher-code { display: inline-block; margin-inline: 4px; border-color: var(--ball-yellow); background: rgb(255 255 255 / .12); color: #fff; }
+.win-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+.win-actions .btn-secondary { background: #fff; color: #10282a; border-color: #10282a; }
+.win-actions .btn-secondary:hover:not(:disabled) { background: #fff3d6; }
+@media (max-width: 480px) {
+  .win-actions { width: min(86vw, 360px); }
+  .win-actions .btn { flex: 1 1 140px; min-width: 0; }
+}
+
+/* ===== Trang chủ khách: điểm chạy, ăn mừng check-in ===== */
+.member-card, .checkin-action { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .member-card .progress > span { transition: width .8s cubic-bezier(.2, .8, .2, 1); }
+  .rack .ball { animation: off-pop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+  .rack .ball:nth-child(2) { animation-delay: 30ms; } .rack .ball:nth-child(3) { animation-delay: 60ms; }
+  .rack .ball:nth-child(4) { animation-delay: 90ms; } .rack .ball:nth-child(5) { animation-delay: 120ms; }
+  .rack .ball:nth-child(6) { animation-delay: 150ms; } .rack .ball:nth-child(7) { animation-delay: 180ms; }
+  .rack .ball:nth-child(8) { animation-delay: 210ms; } .rack .ball:nth-child(9) { animation-delay: 240ms; }
+  .rack .ball:nth-child(10) { animation-delay: 270ms; } .rack .ball:nth-child(11) { animation-delay: 300ms; }
+  .rack .ball:nth-child(12) { animation-delay: 330ms; } .rack .ball:nth-child(13) { animation-delay: 360ms; }
+  .rack .ball:nth-child(14) { animation-delay: 390ms; }
+}
+
+/* Quay thử: bước nhập biệt danh trước khi quay (chỉ lưu trên trình duyệt) */
+.wd-name { grid-column: 1 / -1; width: min(100%, 460px); justify-self: center; }
+.wd-hello { color: #fff; font-size: var(--text-lg); }
+.wd-hello strong { color: var(--ball-yellow); }
+
+
+/* ===== Ví và các trang khách: chuyển động ===== */
+.wallet-hero strong span { font-size: inherit; color: inherit; }
+
+/* Vé voucher: cuống có mép răng cưa và màu theo loại quà */
+.voucher-stub { position: relative; border-left: 0; padding-left: calc(var(--space-4) + 6px); }
+.voucher-stub::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  pointer-events: none;
+  background: conic-gradient(from 225deg at 6px 50%, var(--surface) 0 90deg, transparent 0) 0 0 / 6px 12px repeat-y;
+}
+.voucher-kind-discount_vnd .voucher-stub { background: var(--ball-yellow); color: #10282a; }
+.voucher-kind-discount_vnd .voucher-stub > span:first-child { color: rgb(16 40 42 / .78); }
+.voucher-kind-discount_vnd .voucher-code { color: #10282a; border-color: #10282a; background: rgb(255 255 255 / .38); }
+.voucher-kind-free_minutes .voucher-stub { background: var(--cloth); color: #fff; }
+.voucher-kind-free_minutes .voucher-stub > span:first-child { color: #d7ecea; }
+.voucher-kind-free_minutes .voucher-code { color: #fff; border-color: var(--ball-yellow); background: rgb(0 0 0 / .2); }
+:root[data-theme="dark"] .voucher-kind-free_minutes .voucher-stub { background: #147c7c; }
+
+/* Trang đăng nhập khách trên khung .play */
+.play-kicker { margin-bottom: var(--space-1); font-family: var(--font-body); font-size: var(--text-md); font-weight: 500; line-height: 1.4; color: #d7ecea; text-shadow: none; }
+.play-title h1 { font-size: inherit; line-height: inherit; }
+.play-title h1.play-venue { white-space: normal; }
+.play-auth-art .felt { max-width: 360px; }
+.play-card .tabs { width: 100%; }
+.play-card .tab { flex: 1 1 0; padding-inline: var(--space-2); }
+@media (max-width: 359px) {
+  .play-card .play-hello { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}
+:root[data-theme="dark"] .play-card { border-color: var(--line-strong); }
+
+@keyframes slot-pop {
+  0% { scale: .92; }
+  55% { scale: 1.06; }
+  100% { scale: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Ví: vé voucher và lịch sử điểm xếp vào lần lượt */
+  .voucher-ticket { animation: page-in .45s cubic-bezier(.2, .8, .2, 1) both; transition: translate .2s cubic-bezier(.2, .8, .2, 1), border-color .2s; }
+  .voucher-ticket:nth-child(2) { animation-delay: 50ms; }
+  .voucher-ticket:nth-child(3) { animation-delay: 100ms; }
+  .voucher-ticket:nth-child(4) { animation-delay: 150ms; }
+  .voucher-ticket:nth-child(5) { animation-delay: 200ms; }
+  .voucher-ticket:nth-child(n + 6) { animation-delay: 250ms; }
+  @media (hover: hover) {
+    .voucher-ticket:hover { translate: 0 -2px; border-color: var(--brand); }
+  }
+
+  .customer-main .item-list li { animation: row-in .35s cubic-bezier(.2, .8, .2, 1) both; }
+  .customer-main .item-list li:nth-child(2) { animation-delay: 30ms; }
+  .customer-main .item-list li:nth-child(3) { animation-delay: 60ms; }
+  .customer-main .item-list li:nth-child(4) { animation-delay: 90ms; }
+  .customer-main .item-list li:nth-child(5) { animation-delay: 120ms; }
+  .customer-main .item-list li:nth-child(6) { animation-delay: 150ms; }
+  .customer-main .item-list li:nth-child(7) { animation-delay: 180ms; }
+  .customer-main .item-list li:nth-child(8) { animation-delay: 210ms; }
+  .customer-main .item-list li:nth-child(n + 9) { animation-delay: 240ms; }
+
+  /* Đặt bàn: ô ngày, bàn và khung giờ bật nhẹ khi chọn */
+  .slot { transition: background-color .18s, border-color .18s, color .18s, box-shadow .18s, translate .18s cubic-bezier(.2, .8, .2, 1), scale .12s; }
+  .slot:not(:disabled):active { scale: .94; }
+  .slot[aria-checked="true"] { animation: slot-pop .28s cubic-bezier(.3, 1.6, .5, 1); }
+  .day-chip { transition: background-color .18s, border-color .18s, color .18s, box-shadow .18s, translate .18s cubic-bezier(.2, .8, .2, 1); }
+  .day-chip[aria-checked="true"] { animation: slot-pop .26s cubic-bezier(.3, 1.5, .5, 1); }
+  .table-pick { transition: border-color .2s, background-color .2s, box-shadow .2s, translate .18s cubic-bezier(.2, .8, .2, 1); }
+  .table-pick[aria-checked="true"] .pick-check { animation: slot-pop .28s cubic-bezier(.3, 1.6, .5, 1) both; }
+  @media (hover: hover) {
+    .slot:not(:disabled):hover, .day-chip:hover, .table-pick:hover { translate: 0 -2px; }
+  }
+
+  /* Lịch đặt của tôi: các thẻ lịch vào lần lượt */
+  .customer-main .stack > .booking-card { animation: page-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+  .customer-main .stack > .booking-card:nth-child(2) { animation-delay: 50ms; }
+  .customer-main .stack > .booking-card:nth-child(3) { animation-delay: 100ms; }
+  .customer-main .stack > .booking-card:nth-child(4) { animation-delay: 150ms; }
+  .customer-main .stack > .booking-card:nth-child(5) { animation-delay: 200ms; }
+  .customer-main .stack > .booking-card:nth-child(n + 6) { animation-delay: 250ms; }
+
+  /* Lịch sử chơi: các dòng bảng vào lần lượt */
+  .customer-main .data-table tbody tr { animation: row-in .35s cubic-bezier(.2, .8, .2, 1) both; }
+  .customer-main .data-table tbody tr:nth-child(2) { animation-delay: 30ms; }
+  .customer-main .data-table tbody tr:nth-child(3) { animation-delay: 60ms; }
+  .customer-main .data-table tbody tr:nth-child(4) { animation-delay: 90ms; }
+  .customer-main .data-table tbody tr:nth-child(5) { animation-delay: 120ms; }
+  .customer-main .data-table tbody tr:nth-child(6) { animation-delay: 150ms; }
+  .customer-main .data-table tbody tr:nth-child(7) { animation-delay: 180ms; }
+  .customer-main .data-table tbody tr:nth-child(8) { animation-delay: 210ms; }
+  .customer-main .data-table tbody tr:nth-child(n + 9) { animation-delay: 240ms; }
+
+  /* Hồ sơ cá nhân: chỉ số và danh sách mục vào lần lượt */
+  .profile-stats > div { animation: page-in .42s cubic-bezier(.2, .8, .2, 1) both; }
+  .profile-stats > div:nth-child(2) { animation-delay: 60ms; }
+  .profile-stats > div:nth-child(3) { animation-delay: 120ms; }
+  .menu-list a { animation: row-in .35s cubic-bezier(.2, .8, .2, 1) both; transition: background-color .18s, padding-left .2s cubic-bezier(.2, .8, .2, 1); }
+  .menu-list a:nth-child(2) { animation-delay: 50ms; }
+  .menu-list a:nth-child(3) { animation-delay: 100ms; }
+  .menu-list a:nth-child(n + 4) { animation-delay: 150ms; }
+  @media (hover: hover) {
+    .menu-list a:hover { padding-left: calc(var(--space-4) + 4px); }
+  }
+}
+
+/* ===== Trang quản lý: chỉ vùng nội dung chuyển cảnh ===== */
+.nav { position: relative; }
+.side-indicator {
+  position: absolute;
+  left: -8px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  pointer-events: none;
+}
+@keyframes app-main-out {
+  to { opacity: 0; translate: 0 -8px; }
+}
+@keyframes app-main-in {
+  from { opacity: 0; translate: 0 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .main { view-transition-name: app-main; }
+  ::view-transition-old(app-main) { animation: app-main-out .2s cubic-bezier(.4, 0, 1, 1) both; }
+  ::view-transition-new(app-main) { animation: app-main-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+  :root:has(.shell)::view-transition-old(root),
+  :root:has(.shell)::view-transition-new(root) { animation: none; }
+  .side-indicator { transition: top .35s cubic-bezier(.2, .8, .2, 1), height .35s cubic-bezier(.2, .8, .2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(app-main),
+  ::view-transition-new(app-main) { animation: none; }
+}

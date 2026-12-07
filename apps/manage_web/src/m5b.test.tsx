@@ -23,7 +23,7 @@ const staff: AuthUser = { ...customer, id: 3, role: 'staff', login: 's', display
 const owner: AuthUser = { ...staff, id: 2, role: 'owner', login: 'o', display_name: 'Chủ A' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-type Route = [string, (init?: RequestInit) => Response];
+type Route = [string, (init?: RequestInit) => Response | Promise<Response>];
 function mock(routes: Route[]) {
   const calls: Array<{ key: string; init?: RequestInit }> = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -106,6 +106,24 @@ describe('customer home page', () => {
     expect(await screen.findByText(/Check-in thành công: \+10 điểm và 1 lượt quay/)).toBeTruthy();
   });
 
+  it('check-in updates the points through CountUp and keeps the toast', async () => {
+    let checkedIn = false;
+    mock([
+      me,
+      bookingsMock,
+      ['GET /api/venues/1/my/game', () => json(checkedIn ? { ...game, points: 125, checked_in_today: true } : { ...game, points: 110, checked_in_today: false })],
+      ['POST /api/venues/1/my/checkin', () => {
+        checkedIn = true;
+        return json({ already_checked_in: false, points_added: 10, streak_bonus: 5, streak: 2, ticket_id: null, points: 125 });
+      }],
+    ]);
+    render(<App />);
+    expect((await screen.findByTestId('points')).textContent).toBe('110');
+    fireEvent.click(screen.getByRole('button', { name: /Check-in \(\+10 điểm\)/ }));
+    await waitFor(() => expect(screen.getByTestId('points').textContent).toBe('125'));
+    expect(await screen.findByText(/Check-in thành công: \+15 điểm/)).toBeTruthy();
+  });
+
 });
 
 describe('customer spin page', () => {
@@ -147,6 +165,51 @@ describe('customer spin page', () => {
     expect(screen.queryByText(/tỷ lệ/i)).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
     expect(screen.queryByText(/đảm bảo mỗi ngày/i)).toBeNull();
+  });
+
+  it('sends one spin request even when the wheel and the button are both clicked', async () => {
+    let resolveSpin!: (res: Response) => void;
+    const pending = new Promise<Response>(resolve => { resolveSpin = resolve; });
+    const calls = mock([
+      me,
+      ['GET /api/venues/1/my/game', () => json(game)],
+      ['POST /api/venues/1/my/spins/41/spin', () => pending],
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Quay (1 lượt)' }));
+    fireEvent.click(document.querySelector('.wheel-disc') as Element);
+    fireEvent.click(screen.getByRole('button', { name: 'Quay vòng may mắn' }));
+    await waitFor(() => expect(calls.filter(c => c.key === 'POST /api/venues/1/my/spins/41/spin')).toHaveLength(1));
+    resolveSpin(json({ duplicate: false, prize: { id: 2, name: 'Giảm 10.000₫', kind: 'discount_vnd', value: 10000 }, prize_index: 1, voucher: null, points: 130 }));
+    await screen.findByRole('dialog', { name: 'Chúc mừng bạn!' });
+    expect(calls.filter(c => c.key === 'POST /api/venues/1/my/spins/41/spin')).toHaveLength(1);
+  });
+
+  it('shows the win screen only after the server answers', async () => {
+    let resolveSpin!: (res: Response) => void;
+    const pending = new Promise<Response>(resolve => { resolveSpin = resolve; });
+    const calls = mock([
+      me,
+      ['GET /api/venues/1/my/game', () => json(game)],
+      ['POST /api/venues/1/my/spins/41/spin', () => pending],
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Quay (1 lượt)' }));
+    await waitFor(() => expect(calls.some(c => c.key === 'POST /api/venues/1/my/spins/41/spin')).toBe(true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    resolveSpin(json({
+      duplicate: false,
+      prize: { id: 2, name: 'Giảm 10.000₫', kind: 'discount_vnd', value: 10000 },
+      prize_index: 1,
+      voucher: { code: 'WXYZ7788', label: 'Giảm 10.000₫', expires_at: '2026-12-22T03:00:00Z' },
+      points: 130,
+    }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chúc mừng bạn!' });
+    expect(within(dialog).getByTestId('prize-result').textContent).toBe('Giảm 10.000 ₫');
+    expect(within(dialog).getByText('WXYZ7788')).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Xem ví' }).getAttribute('href')).toBe('#/my/wallet');
   });
 });
 

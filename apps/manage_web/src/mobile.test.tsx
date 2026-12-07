@@ -341,7 +341,7 @@ describe('mobile layout and navigation', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Quay (1 lượt)' }));
     const winDialog = await screen.findByRole('dialog', { name: 'Chúc mừng bạn!' });
     expect(winDialog.querySelector('img.tronvo-img')).toBeTruthy();
-    expect(winDialog.querySelector('.confetti')).toBeTruthy();
+    expect(winDialog.classList.contains('win-good')).toBe(true);
 
     cleanup();
     mock([
@@ -360,7 +360,7 @@ describe('mobile layout and navigation', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Quay (1 lượt)' }));
     const missDialog = await screen.findByRole('dialog', { name: 'Lần này chưa may mắn' });
     expect(missDialog.querySelector('img.tronvo-img')).toBeTruthy();
-    expect(missDialog.querySelector('.confetti')).toBeNull();
+    expect(missDialog.classList.contains('win-miss')).toBe(true);
   });
 
   it('greeting does not pop the mascot bubble', async () => {
@@ -427,5 +427,33 @@ describe('mobile layout and navigation', () => {
     await screen.findByRole('navigation', { name: 'Điều hướng nhanh' });
     const topLabel = document.querySelector('.sidebar-page');
     expect(topLabel?.textContent).toBe('Bàn');
+  });
+
+  it('customer nav indicator tracks active index for regular and guest users', async () => {
+    window.location.hash = '#/my/wallet';
+    mock([
+      ['GET /api/auth/me', () => json(customer)],
+      ['GET /api/venues/1/my/game', () => json(minimalGame)],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Ví của tôi' });
+    const indicator = document.querySelector('.cx-nav-indicator');
+    expect(indicator).toBeTruthy();
+    expect(indicator?.getAttribute('style')).toContain('--cx-nav-index: 3');
+
+    cleanup();
+    const guest: AuthUser = { ...customer, id: 50, login: 'guest-a1b2c3d4e5f6', display_name: 'Minh', is_guest: true };
+    window.location.hash = '#/my/wallet';
+    mock([
+      ['GET /api/auth/me', () => json(guest)],
+      ['GET /api/venues/1/my/game', () => json(minimalGame)],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Ví của tôi' });
+    const guestIndicator = document.querySelector('.cx-nav-indicator');
+    expect(guestIndicator).toBeTruthy();
+    expect(guestIndicator?.getAttribute('style')).toContain('--cx-nav-index: 2');
   });
 });
