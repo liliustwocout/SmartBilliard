@@ -261,7 +261,7 @@ describe('mobile layout and navigation', () => {
     ledger: [],
   };
 
-  it('Hiện Tròn Vo is a 44px switch', async () => {
+  it('Hiện Billy is a 44px switch', async () => {
     window.location.hash = '#/my/profile';
     mock([
       ['GET /api/auth/me', () => json(customer)],
@@ -269,7 +269,7 @@ describe('mobile layout and navigation', () => {
       ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
     ]);
     render(<App />);
-    const toggle = (await screen.findByRole('switch', { name: 'Hiện Tròn Vo' })) as HTMLInputElement;
+    const toggle = (await screen.findByRole('switch', { name: 'Hiện Billy' })) as HTMLInputElement;
     expect(toggle.checked).toBe(true);
     expect(toggle.closest('label.switch')).toBeTruthy();
     fireEvent.click(toggle);
@@ -393,12 +393,12 @@ describe('mobile layout and navigation', () => {
     await waitFor(() => expect(calls1).toContain('GET /api/hints'));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 
-    const cat = screen.getByRole('button', { name: 'Tròn Vo' });
-    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
+    const cat = screen.getByRole('button', { name: 'Billy' });
+    expect(screen.queryByRole('dialog', { name: 'Billy nói' })).toBeNull();
     expect(cat.querySelector('.tronvo-badge')).toBeNull();
 
     fireEvent.click(cat);
-    const greetDialog = screen.getByRole('dialog', { name: 'Tròn Vo nói' });
+    const greetDialog = screen.getByRole('dialog', { name: 'Billy nói' });
     expect(greetDialog.textContent).toContain(greetingHint.message);
 
     cleanup();
@@ -408,7 +408,7 @@ describe('mobile layout and navigation', () => {
       ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [greetingHint, remindHint] } satisfies HintsResponse)],
     ]);
     render(<AuthProvider><MascotDock /></AuthProvider>);
-    const remindDialog = await screen.findByRole('dialog', { name: 'Tròn Vo nói' });
+    const remindDialog = await screen.findByRole('dialog', { name: 'Billy nói' });
     expect(remindDialog.textContent).toContain(remindHint.message);
     expect(remindDialog.textContent).not.toContain(greetingHint.message);
     expect(screen.queryByRole('button', { name: 'Lời nhắc tiếp theo' })).toBeNull();

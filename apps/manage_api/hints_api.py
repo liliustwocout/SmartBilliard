@@ -1,4 +1,4 @@
-"""Gợi ý nhắc việc chỉ đọc (read-only) cho linh vật "Tròn Vo".
+"""Gợi ý nhắc việc chỉ đọc (read-only) cho linh vật "Billy".
 
 Module này chỉ thực hiện truy vấn SELECT và tuyệt đối không ghi vào cơ sở dữ liệu
 (không gọi db.add/commit/flush, không tạo bản ghi cài đặt mặc định, không cập nhật trạng thái hết hạn)."""

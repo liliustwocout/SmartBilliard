@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 
 from apps.manage_api.auth import Principal, audit, is_guest, utc_naive
 from apps.manage_api.models import (Checkin, CustomerGame, GameSettings, PointLedger, SpinResult, SpinTicket, User,
-                                    VenueNetwork, Voucher, WheelDailyPlan, WheelPrize)
+                                    Venue, VenueNetwork, Voucher,
+                                    WheelDailyPlan, WheelPrize)
 from apps.manage_api.netutil import client_ip, ip_in_networks, normalize_cidr
 
 LEVELS = ((0, "Đồng"), (100, "Bạc"), (500, "Vàng"), (1500, "Kim cương"))
@@ -72,6 +73,10 @@ class WheelBody(BaseModel):
     prizes: list[PrizeItem] = Field(min_length=2, max_length=12)
 
 
+class GuestWheelBody(WheelBody):
+    wheel_enabled: bool
+
+
 class CheckinBody(BaseModel):
     code: str | None = Field(default=None, max_length=12)
 
@@ -99,8 +104,10 @@ def wheel_ready(prizes: list[WheelPrize]) -> bool:
 
 
 def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Callable[[], datetime], timezone_name: str,
-                   trusted_proxies: tuple[str, ...] = ()) -> APIRouter:
-    router = APIRouter(prefix="/api/venues/{venue_id}", tags=["game"])
+                   trusted_proxies: tuple[str, ...] = (), require_roles: Callable | None = None,
+                   guest_venue_slug: str | None = None) -> APIRouter:
+    root = APIRouter(tags=["game"])
+    router = APIRouter(prefix="/api/venues/{venue_id}")
     zone = ZoneInfo(timezone_name)
     Db = Annotated[Session, Depends(get_db)]
     Customer = Annotated[Principal, Depends(require_venue_roles("customer"))]
@@ -216,7 +223,7 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             "next_milestone": {"days": upcoming[0], "bonus": upcoming[1]} if upcoming else None,
             "tickets": [{"id": t.id, "day": t.day, "expires_at": iso(t.expires_at)} for t in tickets],
             "wheel": {"enabled": settings.wheel_enabled and wheel_ready(prizes), "prizes": [prize_view(p) for p in prizes],
-                      "daily_guarantee": settings.min_daily_prizes > 0},
+                      "daily_guarantee": settings.min_daily_prizes > 0 and not is_guest(principal.user)},
             "vouchers": [{"id": v.id, "code": v.code, "label": v.label, "kind": v.kind, "value": v.value, "expires_at": iso(v.expires_at)} for v in vouchers],
             "ledger": [{"delta": r.delta, "reason": r.reason, "at": iso(r.created_at)} for r in ledger],
         }
@@ -352,26 +359,30 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             raise HTTPException(409, "Lượt quay này không dùng được.")
 
         day = local_day(now)
-        plan = db.scalar(select(WheelDailyPlan).where(WheelDailyPlan.venue_id == venue_id, WheelDailyPlan.day == day))
-        if plan is None:
-            expected = settings.expected_daily_checkins
-            k = min(settings.min_daily_prizes, expected)
-            slots = sorted(secrets.SystemRandom().sample(range(1, expected + 1), k)) if k else []
-            plan = WheelDailyPlan(venue_id=venue_id, day=day, expected=expected, guaranteed=slots, min_prizes=settings.min_daily_prizes,
-                                  max_prizes=max(settings.max_daily_prizes, settings.min_daily_prizes))
-            db.add(plan)
-            db.flush()
-        db.execute(update(WheelDailyPlan).where(WheelDailyPlan.id == plan.id).values(spin_count=WheelDailyPlan.spin_count + 1))
-        db.refresh(plan)
-        index = plan.spin_count
-        slots = list(plan.guaranteed)
+        # Khách chơi thử: chỉ tỷ lệ và tồn kho quyết định, không dùng và không làm đổi kế hoạch thưởng theo ngày.
+        plan = None
+        index, slots = 0, []
+        if not is_guest(principal.user):
+            plan = db.scalar(select(WheelDailyPlan).where(WheelDailyPlan.venue_id == venue_id, WheelDailyPlan.day == day))
+            if plan is None:
+                expected = settings.expected_daily_checkins
+                k = min(settings.min_daily_prizes, expected)
+                slots = sorted(secrets.SystemRandom().sample(range(1, expected + 1), k)) if k else []
+                plan = WheelDailyPlan(venue_id=venue_id, day=day, expected=expected, guaranteed=slots, min_prizes=settings.min_daily_prizes,
+                                      max_prizes=max(settings.max_daily_prizes, settings.min_daily_prizes))
+                db.add(plan)
+                db.flush()
+            db.execute(update(WheelDailyPlan).where(WheelDailyPlan.id == plan.id).values(spin_count=WheelDailyPlan.spin_count + 1))
+            db.refresh(plan)
+            index = plan.spin_count
+            slots = list(plan.guaranteed)
 
         real = [p for p in prizes if p.kind != "nothing" and (p.stock_remaining is None or p.stock_remaining > 0)]
         nothing = [p for p in prizes if p.kind == "nothing"]
-        owed = len(slots) - plan.guaranteed_given  # thưởng đảm bảo còn nợ
-        forced = index in slots or (index >= plan.expected and owed > 0)
+        # thưởng đảm bảo còn nợ
+        forced = plan is not None and (index in slots or (index >= plan.expected and len(slots) > plan.guaranteed_given))
         future_forced = sum(1 for s in slots if s > index)
-        natural_allowed = plan.prizes_given + future_forced < plan.max_prizes
+        natural_allowed = plan is None or plan.prizes_given + future_forced < plan.max_prizes
         if forced and real:
             prize = pick(real)
         elif forced:
@@ -396,7 +407,7 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             label = prize.name
             db.add(Voucher(venue_id=venue_id, customer_id=principal.user.id, code=new_voucher_code(db), kind=prize.kind, value=prize.value,
                            label=label, expires_at=naive_now + timedelta(days=prize.voucher_valid_days), source_result_id=result.id, created_at=naive_now))
-        if prize.kind != "nothing":
+        if prize.kind != "nothing" and plan is not None:
             plan.prizes_given += 1
             if forced:
                 plan.guaranteed_given += 1
@@ -463,9 +474,11 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         prizes = active_prizes(db, venue_id)
         return {"prizes": [prize_view(p, owner=True) for p in prizes], "total_bp": sum(p.weight_bp for p in prizes)}
 
-    @router.put("/wheel")
-    def put_wheel(venue_id: int, body: WheelBody, principal: OwnerOnly, db: Db):
-        items = body.prizes
+    def owner_wheel_view(db: Session, venue_id: int) -> dict:
+        prizes = active_prizes(db, venue_id)
+        return {"prizes": [prize_view(p, owner=True) for p in prizes], "total_bp": sum(p.weight_bp for p in prizes)}
+
+    def save_wheel(db: Session, venue_id: int, items: list[PrizeItem], actor: User) -> None:
         names = [i.name.strip().lower() for i in items]
         if len(set(names)) != len(names) or any(not n for n in names):
             raise HTTPException(400, "Tên các ô thưởng phải khác nhau và không để trống.")
@@ -501,11 +514,14 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             if prize_id not in kept:
                 row.status = "INACTIVE"
         db.flush()
-        audit(db, now_fn(), "wheel_changed", actor=principal.user, venue_id=venue_id,
+        audit(db, now_fn(), "wheel_changed", actor=actor, venue_id=venue_id,
               detail={"from": before, "to": [[i.name, i.weight_bp] for i in items]})
+
+    @router.put("/wheel")
+    def put_wheel(venue_id: int, body: WheelBody, principal: OwnerOnly, db: Db):
+        save_wheel(db, venue_id, body.prizes, principal.user)
         db.commit()
-        prizes = active_prizes(db, venue_id)
-        return {"prizes": [prize_view(p, owner=True) for p in prizes], "total_bp": sum(p.weight_bp for p in prizes)}
+        return owner_wheel_view(db, venue_id)
 
     # ---------------- quầy: mã check-in, thống kê ----------------
     @router.get("/checkin-code")
@@ -539,4 +555,46 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             "recent": [{"at": iso(r.created_at), "customer": name, "prize": r.prize_name, "kind": r.prize_kind} for r, name in recent],
         }
 
-    return router
+    # ---------------- chơi thử: quản trị chỉnh quà, trang giới thiệu xem trước ----------------
+    def guest_venue(db: Session) -> Venue | None:
+        if not guest_venue_slug:
+            return None
+        return db.scalar(select(Venue).where(Venue.slug == guest_venue_slug, Venue.status == "ACTIVE"))
+
+    @root.get("/api/public/guest/wheel")
+    def public_guest_wheel(db: Db):
+        venue = guest_venue(db)
+        if venue is None:
+            return {"prizes": []}
+        settings = db.get(GameSettings, venue.id)
+        prizes = active_prizes(db, venue.id)
+        enabled = (settings.wheel_enabled if settings else DEFAULT_WHEEL_ENABLED) and wheel_ready(prizes)
+        return {"prizes": [prize_view(p) for p in prizes] if enabled else []}
+
+    if require_roles is not None:
+        AdminOnly = Annotated[Principal, Depends(require_roles("platform_admin"))]
+
+        def guest_wheel_view(db: Session, venue: Venue) -> dict:
+            settings = settings_for(db, venue.id)
+            db.commit()
+            return {"enabled": True, "venue_name": venue.name, "wheel_enabled": settings.wheel_enabled, **owner_wheel_view(db, venue.id)}
+
+        @root.get("/api/admin/guest-wheel")
+        def get_guest_wheel(_: AdminOnly, db: Db):
+            venue = guest_venue(db)
+            if venue is None:
+                return {"enabled": False, "venue_name": None, "wheel_enabled": False, "prizes": [], "total_bp": 0}
+            return guest_wheel_view(db, venue)
+
+        @root.put("/api/admin/guest-wheel")
+        def put_guest_wheel(body: GuestWheelBody, principal: AdminOnly, db: Db):
+            venue = guest_venue(db)
+            if venue is None:
+                raise HTTPException(404, "Chế độ chơi thử đang tắt.")
+            save_wheel(db, venue.id, body.prizes, principal.user)
+            settings_for(db, venue.id).wheel_enabled = body.wheel_enabled
+            db.commit()
+            return guest_wheel_view(db, venue)
+
+    root.include_router(router)
+    return root

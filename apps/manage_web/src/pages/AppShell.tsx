@@ -10,7 +10,7 @@ import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
@@ -21,6 +21,7 @@ export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   const venue = /^\/venues\/(\d+)$/.exec(path);
   if (venue) return { name: 'venue', id: Number(venue[1]) };
   if (path === '/audit') return { name: 'audit' };
+  if (path === '/guest-wheel') return { name: 'guest-wheel' };
   if (path === '/tables') return { name: 'tables' };
   if (path === '/history') return { name: 'history' };
   if (path === '/bookings') return { name: 'bookings' };
@@ -47,6 +48,7 @@ interface NavItem { href: string; label: string; active: (route: Route) => boole
 const NAV: NavItem[] = [
   { href: '#/', label: 'Tổng quan', active: r => r.name === 'home' },
   { href: '#/venues', group: 'Hệ thống', label: 'Quán', roles: ['platform_admin'], active: r => r.name === 'venues' || r.name === 'venue' },
+  { href: '#/guest-wheel', group: 'Hệ thống', label: 'Quà quay thử', roles: ['platform_admin'], active: r => r.name === 'guest-wheel' },
   { href: '#/tables', group: 'Thiết lập quán', label: 'Bàn và giá', roles: ['owner'], active: r => r.name === 'tables' },
   { href: '#/bookings', group: 'Vận hành', label: 'Đặt bàn', roles: ['owner', 'staff'], active: r => r.name === 'bookings' },
   { href: '#/checkin-code', group: 'Vận hành', label: 'Mã check-in', roles: ['owner', 'staff'], active: r => r.name === 'checkin-code' },
@@ -210,7 +212,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                 </div>
               )}
               <Button variant="ghost" size="sm" aria-pressed={muted} onClick={() => setMuted(!muted)}>
-                {muted ? 'Bật Tròn Vo' : 'Tắt Tròn Vo'}
+                {muted ? 'Bật Billy' : 'Tắt Billy'}
               </Button>
               <ThemeToggle />
               <Button variant="ghost" size="sm" onClick={() => void logout()}>Đăng xuất</Button>
@@ -280,7 +282,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                 <div className="sheet-settings">
                   <ThemeToggle />
                   <Button variant="ghost" aria-pressed={muted} onClick={() => setMuted(!muted)}>
-                    {muted ? 'Bật Tròn Vo' : 'Tắt Tròn Vo'}
+                    {muted ? 'Bật Billy' : 'Tắt Billy'}
                   </Button>
                   <Button variant="ghost" onClick={() => { closeSheet(); void logout(); }}>Đăng xuất</Button>
                 </div>

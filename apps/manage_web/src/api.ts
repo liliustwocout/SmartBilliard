@@ -116,6 +116,7 @@ export interface GameSettingsData {
   min_daily_prizes: number; max_daily_prizes: number; expected_daily_checkins: number; spin_expiry_days: number; code_rotation_seconds: number;
 }
 export interface OwnerPrize { id: number; name: string; kind: PrizeKind; value: number; percent: number; weight_bp: number; stock: number | null; voucher_valid_days: number }
+export interface GuestWheel { enabled: boolean; venue_name: string | null; wheel_enabled: boolean; prizes: OwnerPrize[]; total_bp: number }
 export interface GameStats {
   day: string; checkins_today: number;
   plan: { expected: number; min_prizes: number; max_prizes: number; spins: number; prizes_given: number; guaranteed_total: number; guaranteed_given: number; created: boolean };

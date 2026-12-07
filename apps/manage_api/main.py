@@ -85,7 +85,8 @@ def create_app(settings: ManageSettings | None = None,
     app.include_router(booking_router)
     app.include_router(public_router)
     app.include_router(build_report_api(get_db, require_venue_roles, clock, settings.timezone))
-    app.include_router(build_game_api(get_db, require_venue_roles, clock, settings.timezone, settings.trusted_proxies))
+    app.include_router(build_game_api(get_db, require_venue_roles, clock, settings.timezone, settings.trusted_proxies,
+                                      require_roles, settings.guest_venue_slug))
     app.include_router(build_hints_api(get_db, current_principal, clock, settings.timezone))
     app.state.clock = clock
 

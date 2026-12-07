@@ -4,31 +4,17 @@ import type { CheckinMode, GameSettingsData, GameStats, OwnerPrize, PrizeKind } 
 import { useAuth } from '../../auth';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
+import { PrizeRows, SAMPLE, newPrize, toDraft, toPayload, totalBp } from '../../ui/PrizeEditor';
+import type { PrizeDraft } from '../../ui/PrizeEditor';
 import { Badge, Button, Card, ErrorState, Field, SelectField, Skeleton, Tabs, useToast } from '../../ui/components';
 
 type Tab = 'checkin' | 'wheel' | 'streak' | 'today';
 
+export { toBp, totalBp } from '../../ui/PrizeEditor';
+
 const MODE_LABEL: Record<CheckinMode, string> = {
   off: 'Tắt check-in', wifi: 'Chỉ cần wifi của quán', code: 'Chỉ cần mã tại quầy', wifi_or_code: 'Wifi hoặc mã tại quầy', wifi_and_code: 'Cả wifi và mã tại quầy',
 };
-const KIND_LABEL: Record<PrizeKind, string> = { points: 'Điểm', discount_vnd: 'Giảm giá (₫)', free_minutes: 'Miễn phí (phút)', nothing: 'Chúc may mắn' };
-
-interface PrizeDraft { id?: number; name: string; kind: PrizeKind; value: string; percent: string; stock: string; days: string }
-
-const SAMPLE: PrizeDraft[] = [
-  { name: '+20 điểm', kind: 'points', value: '20', percent: '40', stock: '', days: '30' },
-  { name: '+50 điểm', kind: 'points', value: '50', percent: '15', stock: '', days: '30' },
-  { name: 'Giảm 10.000 ₫', kind: 'discount_vnd', value: '10000', percent: '12', stock: '20', days: '30' },
-  { name: 'Miễn phí 30 phút', kind: 'free_minutes', value: '30', percent: '3', stock: '3', days: '30' },
-  { name: 'Chúc may mắn', kind: 'nothing', value: '0', percent: '30', stock: '', days: '30' },
-];
-
-const toDraft = (p: OwnerPrize): PrizeDraft => ({ id: p.id, name: p.name, kind: p.kind, value: String(p.value), percent: String(p.percent), stock: p.stock === null ? '' : String(p.stock), days: String(p.voucher_valid_days) });
-
-/** Tổng tỷ lệ tính bằng điểm cơ bản (1% = 100) để tránh sai số số thực. */
-export const toBp = (percent: string): number => Math.round(Number(percent) * 100);
-export const totalBp = (rows: PrizeDraft[]): number => rows.reduce((sum, r) => sum + (Number.isFinite(toBp(r.percent)) ? toBp(r.percent) : 0), 0);
-
 function CheckinTab({ venueId, draft, setDraft }: { venueId: number; draft: GameSettingsData; setDraft: (value: GameSettingsData) => void }) {
   const toast = useToast();
   const networks = useLoad(() => api<{ networks: Array<{ cidr: string; label: string | null }>; your_ip: string }>(`/venues/${venueId}/networks`), [venueId]);
@@ -87,14 +73,11 @@ function WheelTab({ venueId, draft, setDraft }: { venueId: number; draft: GameSe
   useEffect(() => { if (wheel.data) setRows(wheel.data.prizes.map(toDraft)); }, [wheel.data]);
 
   const total = totalBp(rows);
-  const update = (i: number, patch: Partial<PrizeDraft>) => setRows(rows.map((r, j) => j === i ? { ...r, ...patch } : r));
 
   async function save() {
     setError('');
-    const prizes = rows.map(r => ({ id: r.id ?? null, name: r.name, kind: r.kind, value: r.kind === 'nothing' ? 0 : Number(r.value), weight_bp: toBp(r.percent),
-      stock: r.kind === 'nothing' || r.stock.trim() === '' ? null : Number(r.stock), voucher_valid_days: Number(r.days) || 30 }));
-    if (prizes.some(p => !p.name.trim() || !Number.isFinite(p.value) || !Number.isFinite(p.weight_bp) || p.weight_bp < 0)) { setError('Kiểm tra lại tên, giá trị và tỷ lệ của các ô.'); return; }
-    if (total !== 10000) { setError(`Tổng tỷ lệ phải đúng 100% (hiện ${total / 100}%).`); return; }
+    const { prizes, problem } = toPayload(rows);
+    if (problem) { setError(problem); return; }
     setBusy(true);
     try {
       await api(`/venues/${venueId}/wheel`, { method: 'PUT', body: { prizes } });
@@ -119,22 +102,11 @@ function WheelTab({ venueId, draft, setDraft }: { venueId: number; draft: GameSe
         </div>
         {wheel.error && <ErrorState message={wheel.error} onRetry={wheel.reload} />}
         {!wheel.data && !wheel.error && <Skeleton height={140} />}
-        {rows.map((r, i) => (
-          <div key={r.id ?? `new-${i}`} className="prize-row">
-            <Field label="Tên ô" value={r.name} onChange={e => update(i, { name: e.target.value })} />
-            <SelectField label="Loại" value={r.kind} onChange={e => update(i, { kind: e.target.value as PrizeKind })}>
-              {(Object.keys(KIND_LABEL) as PrizeKind[]).map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-            </SelectField>
-            <Field label="Giá trị" inputMode="numeric" disabled={r.kind === 'nothing'} value={r.kind === 'nothing' ? '' : r.value} onChange={e => update(i, { value: e.target.value })} />
-            <Field label="Tỷ lệ (%)" inputMode="decimal" value={r.percent} onChange={e => update(i, { percent: e.target.value })} />
-            <Field label="Còn lại" inputMode="numeric" disabled={r.kind === 'nothing'} value={r.stock} onChange={e => update(i, { stock: e.target.value })} placeholder="Không giới hạn" />
-            <Button variant="ghost" aria-label={`Xoá ô ${r.name}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</Button>
-          </div>
-        ))}
+        <PrizeRows rows={rows} onChange={setRows} />
         <p className="muted">Tỷ lệ này được hiển thị công khai cho khách. Voucher dùng được {rows[0]?.days ?? 30} ngày kể từ lúc trúng. Phải có ít nhất một ô "Chúc may mắn".</p>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="row">
-          <Button onClick={() => setRows([...rows, { name: '', kind: 'points', value: '10', percent: '0', stock: '', days: '30' }])} disabled={!wheel.data || rows.length >= 12}>Thêm ô</Button>
+          <Button onClick={() => setRows([...rows, newPrize()])} disabled={!wheel.data || rows.length >= 12}>Thêm ô</Button>
           <Button variant="ghost" disabled={!wheel.data} onClick={() => setRows(SAMPLE)}>Điền cấu hình mẫu</Button>
           <Button variant="primary" loading={busy} disabled={!wheel.data} onClick={() => void save()}>Lưu vòng quay</Button>
         </div>

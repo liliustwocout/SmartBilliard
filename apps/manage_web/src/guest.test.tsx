@@ -90,13 +90,11 @@ describe('landing page and routes', () => {
     ]);
     render(<App />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' }, { timeout: 5000 }) /* lần đầu tải trang giới thiệu */).toBeTruthy();
     const playLink = await screen.findByRole('link', { name: 'Chơi thử' });
     expect(playLink.getAttribute('href')).toBe('#/play');
     expect(screen.queryByLabelText(/Mật khẩu/i)).toBeNull();
     expect(document.querySelector('input[type="password"]')).toBeNull();
-    expect(screen.getByText(/đang thử nghiệm/i)).toBeTruthy();
-    expect(screen.getByText(/chưa dùng để mở bàn hay tính tiền/i)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Đăng nhập cho quán' }).getAttribute('href')).toBe('#/login');
     expect(await screen.findByAltText(/Mã QR/)).toBeTruthy();
     expect(QRCode.toDataURL).toHaveBeenCalledWith(`${window.location.origin}/`, expect.any(Object));
@@ -109,7 +107,7 @@ describe('landing page and routes', () => {
     ]);
     render(<App />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
     await waitFor(() => expect(callsDisabled.some(c => c.key === 'GET /api/public/guest')).toBe(true));
     expect(screen.queryByRole('link', { name: 'Chơi thử' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -121,7 +119,7 @@ describe('landing page and routes', () => {
     ]);
     render(<App />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
     await waitFor(() => expect(callsError.some(c => c.key === 'GET /api/public/guest')).toBe(true));
     expect(screen.queryByRole('link', { name: 'Chơi thử' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -254,7 +252,7 @@ describe('guest and regular customer UI', () => {
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Đăng xuất' }));
 
     await waitFor(() => expect(calls.some(c => c.key === 'POST /api/auth/logout')).toBe(true));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
     expect(window.location.hash).toBe('#/');
   });
 
