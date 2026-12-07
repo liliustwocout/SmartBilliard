@@ -145,7 +145,7 @@ describe('MascotDock', () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Tròn Vo nói' });
+    const dialog = await screen.findByRole('dialog', { name: 'Billy nói' });
     expect(dialog.textContent).toContain(threeHints[0].message);
     expect(screen.getByRole('link', { name: 'Quay ngay' }).getAttribute('href')).toBe('#/my/spin');
 
@@ -169,20 +169,20 @@ describe('MascotDock', () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     const { unmount } = render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    expect(await screen.findByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Đóng bong bóng' }));
-    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Tròn Vo' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Billy nói' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Billy' })).toBeTruthy();
 
     unmount();
     const calls = mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
     await waitFor(() => expect(calls).toContain('GET /api/hints'));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Billy nói' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tròn Vo' }));
-    expect(screen.getByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Billy' }));
+    expect(screen.getByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
     expect(screen.getByText(threeHints[0].message)).toBeTruthy();
   });
 
@@ -191,9 +191,9 @@ describe('MascotDock', () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     const { container } = render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    expect(await screen.findByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
     const dock = container.querySelector('.tronvo-dock') as HTMLElement;
-    const cat = screen.getByRole('button', { name: 'Tròn Vo' });
+    const cat = screen.getByRole('button', { name: 'Billy' });
     const startLeft = dock.style.left;
     const startTop = dock.style.top;
 
@@ -209,7 +209,7 @@ describe('MascotDock', () => {
       x: parseInt(dock.style.left, 10),
       y: parseInt(dock.style.top, 10),
     });
-    expect(screen.getByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
   });
 
   it('arrow keys move the cat', async () => {
@@ -217,7 +217,7 @@ describe('MascotDock', () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: [] } satisfies HintsResponse));
     const { container } = render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    const cat = await screen.findByRole('button', { name: 'Tròn Vo' });
+    const cat = await screen.findByRole('button', { name: 'Billy' });
     const dock = container.querySelector('.tronvo-dock') as HTMLElement;
     const before = parseInt(dock.style.left, 10);
 
@@ -226,13 +226,13 @@ describe('MascotDock', () => {
     expect(parseInt(dock.style.left, 10)).toBe(before - 16);
   });
 
-  it('hide button mutes Tròn Vo and the dock disappears', async () => {
+  it('hide button mutes Billy and the dock disappears', async () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    expect(await screen.findByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Ẩn Tròn Vo' }));
-    expect(screen.queryByRole('button', { name: 'Tròn Vo' })).toBeNull();
+    expect(await screen.findByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn Billy' }));
+    expect(screen.queryByRole('button', { name: 'Billy' })).toBeNull();
     expect(window.localStorage.getItem(`tronvo:muted:${customer.id}`)).toBe('1');
   });
 
@@ -249,7 +249,7 @@ describe('MascotDock', () => {
     const calls = mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
     await waitFor(() => expect(calls).toContain('GET /api/hints'));
-    fireEvent.click(screen.getByRole('button', { name: 'Tròn Vo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Billy' }));
     expect(await screen.findByText(threeHints[1].message)).toBeTruthy();
     expect(screen.queryByText(threeHints[0].message)).toBeNull();
   });
@@ -266,7 +266,7 @@ describe('MascotDock', () => {
     const calls = mockHints(() => json({ server_time: '2026-11-30T17:30:00Z', hints: threeHints } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
     await waitFor(() => expect(calls).toContain('GET /api/hints'));
-    fireEvent.click(screen.getByRole('button', { name: 'Tròn Vo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Billy' }));
     expect(await screen.findByText(threeHints[0].message)).toBeTruthy();
   });
 
@@ -311,8 +311,8 @@ describe('MascotDock', () => {
       expect(calls).toContain('GET /api/hints');
     });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Tròn Vo' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Billy nói' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Billy' })).toBeTruthy();
   });
 
   it('on phones only warn hints auto-open the bubble', async () => {
@@ -329,10 +329,10 @@ describe('MascotDock', () => {
     const { unmount } = render(<AuthProvider><MascotDock /></AuthProvider>);
 
     await waitFor(() => {
-      const cat = screen.getByRole('button', { name: 'Tròn Vo' });
+      const cat = screen.getByRole('button', { name: 'Billy' });
       expect(cat.querySelector('.tronvo-badge')?.textContent).toBe('1');
     });
-    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Billy nói' })).toBeNull();
     expect(window.localStorage.getItem(`tronvo:seen:${customer.id}`)).toBeNull();
 
     unmount();
@@ -342,7 +342,7 @@ describe('MascotDock', () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: [warnHint] } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Tròn Vo nói' });
+    const dialog = await screen.findByRole('dialog', { name: 'Billy nói' });
     expect(dialog.textContent).toContain(warnHint.message);
   });
 
@@ -358,7 +358,7 @@ describe('MascotDock', () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: [warnHint] } satisfies HintsResponse));
     const { container } = render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    expect(await screen.findByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
     const handle = container.querySelector('.tronvo-handle') as HTMLElement;
     expect(handle).toBeTruthy();
 
@@ -366,21 +366,21 @@ describe('MascotDock', () => {
     fireEvent.pointerMove(handle, { clientY: 180, pointerId: 1 });
     fireEvent.pointerUp(handle, { clientY: 180, pointerId: 1 });
 
-    expect(screen.queryByRole('dialog', { name: 'Tròn Vo nói' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Billy nói' })).toBeNull();
   });
 
   it('bubble controls have 44px tap targets', async () => {
     mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints: threeHints } satisfies HintsResponse));
     render(<AuthProvider><MascotDock /></AuthProvider>);
 
-    expect(await screen.findByRole('dialog', { name: 'Tròn Vo nói' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Billy nói' })).toBeTruthy();
 
     const controls = [
       screen.getByRole('button', { name: 'Lời nhắc tiếp theo' }),
       screen.getByRole('button', { name: 'Đóng bong bóng' }),
       screen.getByRole('link', { name: 'Quay ngay' }),
       screen.getByRole('button', { name: 'Để sau' }),
-      screen.getByRole('button', { name: 'Ẩn Tròn Vo' }),
+      screen.getByRole('button', { name: 'Ẩn Billy' }),
     ];
     for (const control of controls) {
       expect(control.classList.contains('tronvo-tap')).toBe(true);
@@ -417,7 +417,7 @@ describe('MascotHints', () => {
   });
 });
 
-describe('Tròn Vo app integration', () => {
+describe('Billy app integration', () => {
   beforeEach(() => {
     window.localStorage.clear();
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
@@ -486,7 +486,7 @@ describe('Tròn Vo app integration', () => {
       ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] } satisfies HintsResponse)],
     ]);
     render(<App />);
-    expect(await screen.findByRole('button', { name: 'Tròn Vo' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Billy' })).toBeTruthy();
 
     cleanup();
     window.location.hash = '#/login';
@@ -495,7 +495,7 @@ describe('Tròn Vo app integration', () => {
     ]);
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Tròn Vo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Billy' })).toBeNull();
   });
 
   it('customer home, shop dashboard and admin overview show the dock', async () => {
@@ -596,14 +596,14 @@ describe('Tròn Vo app integration', () => {
     expect(await screen.findByText('Quán chưa có bàn nào')).toBeTruthy();
     expect(document.querySelector('.tronvo-dock')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tắt Tròn Vo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt Billy' }));
     expect(document.querySelector('.tronvo-dock')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Tròn Vo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Billy' })).toBeNull();
     expect(document.querySelector('img.tronvo-img')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Bật Tròn Vo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Bật Billy' })).toBeTruthy();
   });
 
-  it('customer profile switch mutes Tròn Vo', async () => {
+  it('customer profile switch mutes Billy', async () => {
     window.location.hash = '#/my/profile';
     mockRoutes([
       ['GET /api/auth/me', () => json(customer)],
@@ -612,7 +612,7 @@ describe('Tròn Vo app integration', () => {
     ]);
     render(<App />);
 
-    const toggle = (await screen.findByLabelText('Hiện Tròn Vo')) as HTMLInputElement;
+    const toggle = (await screen.findByLabelText('Hiện Billy')) as HTMLInputElement;
     expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
     expect(toggle.checked).toBe(false);
@@ -630,7 +630,7 @@ describe('Tròn Vo app integration', () => {
     ]);
     const { container } = render(<App />);
 
-    await screen.findByRole('button', { name: 'Tròn Vo' });
+    await screen.findByRole('button', { name: 'Billy' });
     const dock = container.querySelector('.tronvo-dock') as HTMLElement;
     expect(dock.style.top).toBe(`${760 - 96 - 160}px`);
   });

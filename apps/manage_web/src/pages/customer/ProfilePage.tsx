@@ -90,7 +90,7 @@ export function ProfilePage() {
             <span>Giao diện sáng/tối</span>
             <ThemeToggle />
           </div>
-          <Switch label="Hiện Tròn Vo" checked={!muted} onChange={checked => setMuted(!checked)} />
+          <Switch label="Hiện Billy" checked={!muted} onChange={checked => setMuted(!checked)} />
         </div>
       </Card>
       <Button variant="danger" size="lg" block onClick={() => { if (isGuest) setConfirmLogout(true); else void leave(); }}>Đăng xuất</Button>

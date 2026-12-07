@@ -379,7 +379,7 @@ function MascotDockBody({
           data-side={bubblePos?.side}
           style={bubbleStyle}
           role="dialog"
-          aria-label="Tròn Vo nói"
+          aria-label="Billy nói"
         >
           <div
             className="tronvo-swipe-head"
@@ -390,7 +390,7 @@ function MascotDockBody({
           >
             <div className="tronvo-handle" aria-hidden="true" />
             <div className="tronvo-head">
-              <strong>Tròn Vo</strong>
+              <strong>Billy</strong>
               <div className="tronvo-head-controls">
                 {visible.length > 1 && (
                   <button
@@ -432,7 +432,7 @@ function MascotDockBody({
               </button>
             )}
             <button type="button" className="tronvo-hide tronvo-tap" onClick={onMute}>
-              Ẩn Tròn Vo
+              Ẩn Billy
             </button>
           </div>
         </div>
@@ -441,7 +441,7 @@ function MascotDockBody({
         ref={catBtnRef}
         type="button"
         className="tronvo-cat"
-        aria-label="Tròn Vo"
+        aria-label="Billy"
         aria-expanded={open}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

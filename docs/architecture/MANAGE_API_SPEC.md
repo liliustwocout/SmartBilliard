@@ -21,6 +21,7 @@ OpenAPI sinh tự động tại `/docs` khi chạy. Tài liệu này ghi **vai t
 | `GET /api/health` | ai cũng gọi | `{status, app: "manage"}` |
 | `GET /api/public/venues/{slug}` | ai cũng gọi | chỉ trả `name`, `slug`; quán tạm ngưng = 404 |
 | `GET /api/public/guest` | ai cũng gọi | `{"enabled": bool, "venue_name": str \| null}`; chỉ bật khi `MANAGE_GUEST_VENUE_SLUG` được cấu hình và quán `ACTIVE` |
+| `GET /api/public/guest/wheel` | ai cũng gọi | `{"prizes": [{id, name, kind, value}]}` của quán chơi thử, không có tỷ lệ/tồn kho; rỗng khi tắt hoặc chưa đủ ô |
 | `POST /api/auth/login` | ai cũng gọi | `{login, password, venue_slug?}`; `venue_slug` chỉ cho khách. Khoá tài khoản 15 phút sau 5 lần sai; giới hạn `MANAGE_IP_MAX_ATTEMPTS` lần/5 phút/IP (lấy IP theo `MANAGE_TRUSTED_PROXIES`). Tài khoản khách mời (`guest-…`) không đăng nhập được bằng mật khẩu (401) |
 | `POST /api/auth/register` | ai cũng gọi | khách tự đăng ký **trong một quán**; SĐT chuẩn hoá `0xxxxxxxxx`; dùng chung giới hạn theo IP với `login` |
 | `POST /api/auth/guest` | ai cũng gọi | `{nickname}` (2–24 ký tự sau khi gộp khoảng trắng, không ký tự điều khiển Unicode `C*`); 201 cùng dạng `/api/auth/register` (`is_guest: true`), phiên 168 giờ, không áp throttle theo IP mà dùng trần toàn hệ thống theo giờ/ngày (`429`), 404 khi tắt, ghi audit `guest_joined`. Nếu tắt cấu hình hoặc đổi quán chơi thử, phiên khách mời cũ trả `401` |
@@ -38,6 +39,8 @@ OpenAPI sinh tự động tại `/docs` khi chạy. Tài liệu này ghi **vai t
 | `GET /venues/{id}/customers?q=` | tìm không dấu |
 | `PATCH /users/{id}/status` | khoá/mở khoá chủ quán, nhân viên, khách (không áp dụng cho admin) |
 | `GET /audit?limit=` | nhật ký hoạt động |
+
+Quà chơi thử: `GET /api/admin/guest-wheel` trả `{enabled, venue_name, wheel_enabled, prizes, total_bp}`; `PUT` nhận `{wheel_enabled, prizes}` cùng luật với `PUT /wheel` của chủ quán, trả 404 khi chế độ chơi thử tắt.
 
 ## Vận hành quán (`/api/venues/{venue_id}`)
 
@@ -83,6 +86,7 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | `GET/PUT /game-settings` | O | chế độ check-in, điểm, mốc chuỗi ngày, thưởng đảm bảo tối thiểu/tối đa mỗi ngày |
 | `GET/PUT /networks` | O | IP/CIDR của quán (tối đa 10; từ chối dải quá rộng) |
 | `GET/PUT /wheel` | O | tổng tỷ lệ đúng 100%, cần ô "chúc may mắn" |
+nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng theo ngày (không đảm bảo, không giới hạn số quà/ngày); tỷ lệ và tồn kho vẫn áp dụng. Thống kê "lượt quay hôm nay" vì vậy không đếm khách chơi thử.
 | `GET /game-stats` | O | check-in/quay hôm nay, thưởng đảm bảo đã phát |
 | `GET /checkin-code` | O S | mã đổi theo chu kỳ (kỳ trước vẫn dùng được thêm một kỳ) |
 | `GET /my/game`, `POST /my/checkin`, `POST /my/spins/{ticket_id}/spin` | C | kết quả quay do máy chủ quyết định bằng `secrets`. Khách mời có `needs_code: false` và check-in qua luôn (`method: "guest"`) với mọi `checkin_mode` khác `off` (vẫn giữ luật 1 lần/ngày; `off` trả `409`) |
@@ -94,9 +98,9 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | `GET /reports/revenue?date_from&date_to&group=day\|week\|month` | tối đa 366 ngày; doanh thu = tổng hoá đơn (sau voucher, trước trừ cọc) theo ngày chốt phiên; kèm theo bàn, dịch vụ bán chạy, phiên theo giờ bắt đầu |
 | `GET /reports/export.csv?date_from&date_to` | UTF-8 có BOM; ô bắt đầu bằng `= + - @` được thêm dấu nháy để chống chèn công thức; ghi audit `report_exported` |
 
-## Lời nhắc Tròn Vo (`GET /api/hints`)
+## Lời nhắc Billy (`GET /api/hints`)
 
-- **Mục đích:** trả về danh sách lời nhắc theo ngữ cảnh cho linh vật **Tròn Vo**.
+- **Mục đích:** trả về danh sách lời nhắc theo ngữ cảnh cho linh vật **Billy**.
 - **Xác thực và phạm vi:** mọi người dùng đã đăng nhập (`platform_admin`, `owner`, `staff`, `customer`); quán được lấy trực tiếp từ tài khoản (không nhận tham số `venue_id`). Tài khoản đang bắt buộc đổi mật khẩu (`must_change_password = true`) nhận danh sách rỗng `[]`.
 - **Đảm bảo chỉ đọc:** chỉ thực hiện truy vấn `SELECT`, tuyệt đối không ghi DB (không tạo bản ghi cài đặt mặc định, không tự quét hay đổi trạng thái vé quay/voucher/đặt bàn quá hạn).
 - **Định dạng trả về:** `{"server_time": "<UTC ISO 8601 đuôi Z>", "hints": [{"id", "kind", "severity", "mood", "message", "action"}]}` (với `action` là `{"label", "href"}` hoặc `null`).

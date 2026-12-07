@@ -213,7 +213,7 @@ def run(base: str) -> tuple[int, str]:
     assert isinstance(owner_hints, list)
     customer_hints = customer.call("GET", "/api/hints", expect=200)["hints"]
     assert any(h["kind"] == "greeting" for h in customer_hints)
-    step("Tròn Vo: lời nhắc theo vai")
+    step("Billy: lời nhắc theo vai")
 
     audit = admin.call("GET", "/api/admin/audit?limit=200")
     actions = {row["action"] for row in audit}
