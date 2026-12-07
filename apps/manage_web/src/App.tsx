@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AuthProvider, useAuth } from './auth';
 import type { AuthUser } from './api';
 import { AppShell, parseRoute } from './pages/AppShell';
@@ -31,6 +32,7 @@ import { ShopDashboardPage } from './pages/shop/ShopDashboardPage';
 import { TablesManagePage } from './pages/shop/TablesManagePage';
 import { DesignPage } from './pages/DesignPage';
 import { GuestJoinPage } from './pages/GuestJoinPage';
+import { WheelDemoPage } from './pages/WheelDemoPage';
 import { LoginPage } from './pages/LoginPage';
 import { Skeleton, ToastProvider } from './ui/components';
 
@@ -74,7 +76,14 @@ function Router() {
   const { state } = useAuth();
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   useEffect(() => {
-    const onChange = () => setRoute(parseRoute(window.location.hash));
+    // Đổi trang có chuyển cảnh mượt (View Transitions) khi trình duyệt hỗ trợ và người dùng không chọn giảm chuyển động.
+    const onChange = () => {
+      const next = parseRoute(window.location.hash);
+      const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
+      if (doc.startViewTransition && !still) doc.startViewTransition(() => flushSync(() => setRoute(next)));
+      else setRoute(next);
+    };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
@@ -82,6 +91,8 @@ function Router() {
   if (state.status === 'loading') {
     return <div className="main" role="status" aria-label="Đang tải"><Skeleton width={220} height={32} /><Skeleton height={160} /></div>;
   }
+  // Trang quay thử không cần tài khoản: ai cũng mở được, kể cả đang đăng nhập.
+  if (route.name === 'wheel-demo') return <WheelDemoPage />;
   if (state.status === 'anonymous') {
     if (route.name === 'customer-entry') return <CustomerAuthPage slug={route.slug} offline={state.offline} />;
     if (route.name === 'login') return <LoginPage offline={state.offline} />;

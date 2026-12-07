@@ -10,13 +10,14 @@ import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   const path = hash.replace(/^#/, '');
   if (path === '/login') return { name: 'login' };
   if (path === '/play') return { name: 'play' };
+  if (path === '/quay-thu') return { name: 'wheel-demo' };
   if (path === '/venues') return { name: 'venues' };
   const venue = /^\/venues\/(\d+)$/.exec(path);
   if (venue) return { name: 'venue', id: Number(venue[1]) };

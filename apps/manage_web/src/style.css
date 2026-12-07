@@ -1545,3 +1545,193 @@ dialog.sheet::backdrop { background: var(--overlay); }
   .landing-faq details[open] .faq-mode-ai { animation-delay: .08s; }
 }
 .faq-mode, .faq-mode-ai { border-left: 0; }
+
+/* ===== Trang chơi thử (#/play): nền nỉ bi-a, giới thiệu bên trái, thẻ nhập tên bên phải ===== */
+.play { position: relative; min-height: 100dvh; overflow: hidden; display: grid; grid-template-rows: auto 1fr; color: #fff;
+  background: radial-gradient(120% 90% at 50% 0%, #15908e 0%, var(--cloth) 50%, var(--cloth-deep) 100%); }
+.play .pool-balls { opacity: .55; }
+.play-top { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--pad, var(--space-4)); --pad: max(var(--space-4), (100% - 1120px) / 2); }
+.play-top .brand { color: #fff; text-decoration: none; }
+.play-top .theme-toggle, .play-top button { color: #fff; }
+.play-in { position: relative; z-index: 1; display: grid; gap: var(--space-6); align-content: start; width: min(100% - 32px, 1120px); margin: 0 auto; padding: var(--space-4) 0 var(--space-7); }
+.play-back { color: #d7ecea; font-weight: 600; text-decoration: none; }
+.play-back:hover { color: #fff; text-decoration: underline; }
+.play-intro { display: grid; gap: var(--space-4); align-content: start; }
+.play-intro h1 { font-size: clamp(2.5rem, 11vw, 4.25rem); line-height: 1; color: #fff; text-wrap: balance; text-shadow: 0 2px 12px rgb(6 42 44 / .5); }
+.play-venue { color: var(--ball-yellow); }
+.play-steps { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.play-steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-3); align-items: center; }
+.play-steps div { display: grid; gap: 2px; }
+.play-steps span { color: #d7ecea; font-size: var(--text-sm); }
+.play-steps strong { color: #fff; }
+.play-step-art { position: relative; }
+.play-step-art .art { width: 64px; border-radius: 50%; border: 3px solid #10282a; }
+.play-step-art b { position: absolute; right: -4px; bottom: -2px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ball-yellow); color: #10282a; font-size: var(--text-xs); border: 2px solid #10282a; }
+.play-card { align-self: start; padding: var(--space-5); background: var(--surface); color: var(--ink); border: 3px solid #10282a; border-radius: var(--radius-lg); }
+.play-card h2 { font-size: var(--text-2xl); line-height: 1.1; }
+.play-hello { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.play-name { position: relative; }
+.play-name .input { min-height: 52px; font-size: var(--text-lg); padding-right: 56px; }
+.play-dice { position: absolute; right: 6px; top: 30px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--radius-md); background: var(--surface-3); color: var(--ink); cursor: pointer; }
+.play-dice:hover { background: var(--primary); }
+.play-ideas { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.play-ideas button { min-height: 36px; padding: 0 var(--space-3); border: 0; border-radius: 999px; background: var(--surface-3); color: var(--ink-soft); font-weight: 600; font-size: var(--text-sm); cursor: pointer; }
+.play-ideas button:hover { background: var(--line); color: var(--ink); }
+.play-ideas button[aria-pressed="true"] { background: var(--edge, #10282a); color: var(--surface); }
+@media (min-width: 900px) {
+  .play-in { grid-template-columns: minmax(0, 1.1fr) minmax(0, 440px); align-items: center; gap: 64px; padding-block: var(--space-6); }
+  .play-steps li { grid-template-columns: 80px minmax(0, 1fr); }
+  .play-step-art .art { width: 80px; }
+  .play-card { padding: var(--space-6); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play-intro > * { animation: page-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+  .play-intro > :nth-child(2) { animation-delay: 80ms; }
+  .play-steps li { animation: page-in .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .play-steps li:nth-child(1) { animation-delay: 220ms; } .play-steps li:nth-child(2) { animation-delay: 320ms; } .play-steps li:nth-child(3) { animation-delay: 420ms; }
+  .play-card { animation: modal-in .55s .15s cubic-bezier(.2, .8, .2, 1) both; }
+  .play-ideas button { transition: background-color .2s, color .2s, scale .12s; }
+  .play-ideas button:active { scale: .94; }
+}
+@keyframes dice-roll { from { rotate: 0deg; } to { rotate: 360deg; } }
+
+/* Chơi thử: điện thoại đặt thẻ nhập tên ngay dưới tiêu đề để nút "Vào chơi" nằm trong màn đầu; máy tính chia hai cột, căn giữa. */
+.play-in { grid-template-areas: "back" "title" "card" "steps"; gap: var(--space-4); }
+.play-back { grid-area: back; }
+.play-title { grid-area: title; font-size: clamp(2.25rem, 10vw, 4.25rem); line-height: 1; color: #fff; text-wrap: balance; text-shadow: 0 2px 12px rgb(6 42 44 / .5); }
+.play-venue { white-space: nowrap; }
+.play-card { grid-area: card; }
+.play-steps { grid-area: steps; padding-top: var(--space-2); }
+@media (min-width: 900px) {
+  .play-in { grid-template-areas: "back card" "title card" "steps card"; grid-template-rows: auto auto 1fr; align-content: center; min-height: calc(100dvh - 72px); column-gap: 64px; row-gap: var(--space-4); }
+  .play-card { align-self: center; }
+  .play-steps { align-self: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play-back, .play-title { animation: page-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+  .play-title { animation-delay: 80ms; }
+}
+
+/* Chơi thử: bi 3D, thanh khởi động, chữ bay, sao nổ */
+.play-name, .play-meter { position: relative; }
+.play-meter { display: grid; gap: var(--space-2); }
+.play-meter-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--text-sm); min-height: 30px; }
+.play-meter-hint { color: var(--ink-faint); font-weight: 500; }
+.play-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--ball-green); color: #fff; font-family: var(--font-display); font-size: var(--text-md); }
+.play-meter-track { height: 14px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.play-meter-fill { width: 0; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ball-yellow), var(--ball-green)); }
+.play-float { position: absolute; right: 8px; top: 20px; z-index: 5; font-family: var(--font-display); font-weight: 700; font-size: var(--text-lg); color: var(--ball-green); pointer-events: none; white-space: nowrap; }
+.play-star { position: absolute; right: 40px; top: 6px; z-index: 5; color: var(--ball-yellow); font-size: 18px; pointer-events: none; text-shadow: 0 0 2px #10282a; }
+
+.play-billy { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.play-billy:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.play-hello { grid-template-columns: auto minmax(0, 1fr); }
+/* Nút đổi tên: căn giữa theo chiều cao ô nhập (nhãn 26px + ô 52px), nằm gọn trong ô */
+.play-name .play-dice { top: 30px; right: 4px; width: 44px; height: 44px; min-height: 0; padding: 0; line-height: 0; }
+.play-name .play-dice svg { display: block; }
+
+/* ===== Trang quay thử (#/quay-thu): vòng quay lớn ở giữa, kết quả và túi quà bên cạnh ===== */
+.wd-in { position: relative; z-index: 1; display: grid; gap: var(--space-5); width: min(100% - 32px, 1180px); margin: 0 auto; padding: var(--space-3) 0 var(--space-7); }
+.wd-head { display: grid; gap: var(--space-3); }
+.wd-spins { display: flex; align-items: center; gap: var(--space-2); color: #fff; }
+.wd-spins > span[aria-hidden] { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; background: transparent; }
+.wd-spins > span.on { background: var(--ball-yellow); border-color: #10282a; }
+.wd-spins b { margin-left: var(--space-2); font-weight: 700; }
+.wd-stage { display: grid; justify-items: center; gap: var(--space-4); }
+.wd-wheel { position: relative; width: min(100%, 440px); }
+.wd-wheel .wheel { width: 100%; }
+.wd-wheel .wheel-pointer { border-top-color: var(--ball-yellow); }
+.wd-go { min-width: 220px; font-size: var(--text-xl); }
+.wd-side { display: grid; gap: var(--space-3); align-content: start; }
+.wd-result { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-4); background: var(--surface); color: var(--ink); border: 3px solid #10282a; border-radius: var(--radius-lg); }
+.wd-result span { color: var(--ink-soft); font-size: var(--text-sm); }
+.wd-result strong { display: block; font-family: var(--font-display); font-size: var(--text-2xl); line-height: 1.1; }
+.wd-letter { display: inline-block; }
+.wd-lucky { background: var(--ball-yellow); }
+.wd-lucky span { color: #10282a; }
+.wd-bag { padding: var(--space-4); background: rgb(255 255 255 / .1); border-radius: var(--radius-lg); color: #fff; }
+.wd-bag h2 { font-size: var(--text-lg); color: #fff; }
+.wd-bag ul { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.wd-bag li { padding: 4px 12px; border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: var(--text-sm); }
+.wd-bag p { color: #d7ecea; font-size: var(--text-sm); margin-top: var(--space-1); }
+@media (min-width: 960px) {
+  .wd-in { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); grid-template-areas: "head head" "stage side"; align-items: center; column-gap: 48px; }
+  .wd-head { grid-area: head; }
+  .wd-stage { grid-area: stage; }
+  .wd-side { grid-area: side; }
+  .wd-wheel { width: min(100%, calc(100dvh - 300px), 520px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wd-stage { animation: modal-in .6s .1s cubic-bezier(.2, .8, .2, 1) both; }
+  .wd-side { animation: page-in .6s .25s cubic-bezier(.2, .8, .2, 1) both; }
+  .wd-bag li { animation: off-pop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+}
+/* Tiêu đề, nút quay lại dùng lại kiểu của trang chơi thử nhưng không theo lưới của trang đó */
+.wd-head > * { grid-area: auto; }
+.wd-head .play-title { font-size: clamp(2.25rem, 9vw, 3.75rem); }
+
+/* ===== Màn trúng thưởng kiểu anime ===== */
+.win { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 45%, #1fa7a3 0%, #0a4f52 55%, #062a2c 100%); }
+.win-miss { background: radial-gradient(circle at 50% 45%, #3c5659 0%, #1d3436 60%, #0f1f20 100%); }
+.win-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.win-rays { position: absolute; width: max(160vmax, 900px); height: max(160vmax, 900px); left: 50%; top: 45%; margin: calc(max(160vmax, 900px) / -2) 0 0 calc(max(160vmax, 900px) / -2); pointer-events: none; }
+.win-rays polygon { fill: rgb(242 194 48 / .22); }
+.win-miss .win-rays polygon { fill: rgb(255 255 255 / .06); }
+.win .fireworks { position: absolute; inset: 0; width: 100%; height: 100%; left: 0; top: 0; }
+.win-drops { position: absolute; inset: 0; pointer-events: none; }
+.win-drop { position: absolute; top: 0; font-size: 26px; color: var(--ball-yellow); text-shadow: 0 0 6px rgb(242 194 48 / .8); }
+.win-drop:nth-child(3n) { color: #fff; font-size: 18px; }
+.win-drop:nth-child(4n) { color: #ff8a80; }
+.win-miss .win-drop { color: #86a8a5; font-size: 40px; text-shadow: none; }
+.win-center { position: relative; z-index: 2; display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-4); text-align: center; }
+.win-shout { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(3.5rem, 16vw, 8rem); line-height: .95; color: var(--ball-yellow); rotate: -6deg;
+  -webkit-text-stroke: 4px #10282a; paint-order: stroke fill; text-shadow: 6px 6px 0 #10282a, 0 0 40px rgb(242 194 48 / .7); letter-spacing: .02em; }
+.win-miss .win-shout { color: #d7ecea; text-shadow: 5px 5px 0 #10282a; }
+.win-card { display: grid; gap: var(--space-1); min-width: min(86vw, 360px); padding: var(--space-4) var(--space-6); background: #fff8e7; color: #10282a; border: 4px solid #10282a; border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 6px var(--ball-yellow), 0 18px 60px rgb(0 0 0 / .45); transform-style: preserve-3d; }
+.win-miss .win-card { box-shadow: 0 0 0 6px #86a8a5, 0 18px 60px rgb(0 0 0 / .45); }
+.win-card > span { font-size: var(--text-sm); font-weight: 600; color: #3c5659; }
+.win-card strong { font-family: var(--font-display); font-size: clamp(2rem, 9vw, 3.25rem); line-height: 1.05; }
+.win-letter { display: inline-block; }
+.win-billy { width: min(38vw, 170px); }
+.win-billy img, .win-billy svg { width: 100%; height: auto; }
+.win-actions .btn { min-width: 200px; }
+@media (prefers-reduced-motion: reduce) { .win-rays { display: none; } .win-drops { display: none; } }
+.win-card { text-align: center; }
+.win-drop { top: -48px; }
+.win-billy { width: min(42vw, 200px); }
+
+/* ===== Chuyển cảnh ===== */
+/* Đổi trang: trang cũ mờ và lùi nhẹ, trang mới trồi lên (View Transitions API; trình duyệt không hỗ trợ thì đổi tức thì). */
+::view-transition-old(root) { animation: vt-out .32s cubic-bezier(.4, 0, 1, 1) both; }
+::view-transition-new(root) { animation: vt-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes vt-out { to { opacity: 0; scale: .97; filter: blur(4px); } }
+@keyframes vt-in { from { opacity: 0; translate: 0 24px; scale: 1.02; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+
+/* Màn trúng thưởng: mở bằng vòng tròn lan từ tâm vòng quay, đóng bằng vòng tròn thu lại. */
+@media (prefers-reduced-motion: no-preference) {
+  .win { animation: win-iris-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+  .win-leave { animation: win-iris-out .48s cubic-bezier(.6, 0, .8, .2) both; pointer-events: none; }
+  .wd-result { transition: background-color .4s; }
+}
+@keyframes win-iris-in { from { clip-path: circle(0% at 50% 45%); } to { clip-path: circle(150% at 50% 45%); } }
+@keyframes win-iris-out { from { clip-path: circle(150% at 50% 45%); } to { clip-path: circle(0% at 50% 45%); } }
+/* Thẻ kết quả: chữ quà to, rõ (trước đó luật cỡ chữ nhỏ của nhãn lan cả vào từng chữ của tên quà) */
+.wd-result { padding: var(--space-5); gap: var(--space-4); }
+.wd-result > div > span:first-child { display: block; font-size: var(--text-md); font-weight: 600; }
+.wd-result strong, .wd-result strong .wd-letter { font-size: clamp(2rem, 6vw, 2.75rem); color: var(--ink); }
+.wd-lucky strong, .wd-lucky strong .wd-letter { color: #10282a; }
+.wd-result .tronvo-img, .wd-result img { width: 84px; height: auto; }
+
+/* Tên quà: không ngắt giữa một từ; thẻ bên cạnh dùng cỡ chữ vừa khung */
+.word-keep { display: inline-block; white-space: nowrap; }
+.wd-result strong, .wd-result strong .wd-letter { font-size: clamp(1.75rem, 4.5vw, 2.25rem); }
+.wd-result > div { min-width: 0; }
+
+/* Màn trúng/hụt: chữ lớn có khoảng trống bên dưới (dấu nặng của "HỤT" không bị thẻ che), Billy ở giữa giữa chữ và thẻ */
+.win-center { gap: var(--space-3); }
+.win-shout { padding-bottom: .12em; margin-bottom: var(--space-2); }
+.win-billy { display: grid; place-items: center; justify-self: center; width: min(44vw, 210px); margin-inline: auto; }
+.win-billy > * { margin-inline: auto; }
+.win-billy img { display: block; margin: 0 auto; }

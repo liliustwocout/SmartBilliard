@@ -151,12 +151,10 @@ export function LandingPage() {
               <Mascot mood="wave" size="head" />
               <div className="stack" style={{ gap: 'var(--space-2)' }}>
                 <div className="landing-hero-btns">
-                  {guest?.enabled && <a className="btn btn-primary btn-lg" href="#/play">Chơi thử</a>}
-                  <button type="button" className={`btn btn-lg ${guest?.enabled ? 'btn-ghost-light' : 'btn-primary'}`} onClick={() => jumpTo('cach-hoat-dong')}>Xem cách hoạt động</button>
+                  <a className="btn btn-primary btn-lg" href="#/quay-thu">Chơi thử</a>
+                  <button type="button" className="btn btn-lg btn-ghost-light" onClick={() => jumpTo('cach-hoat-dong')}>Xem cách hoạt động</button>
                 </div>
-                <p className="landing-hero-note">{guest?.enabled
-                  ? `Chỉ cần một biệt danh để thử tích điểm và quay thưởng${guest.venue_name ? ` tại ${guest.venue_name}` : ''}.`
-                  : 'Billy, chú mèo của quán, sẽ dẫn bạn đi một vòng.'}</p>
+                <p className="landing-hero-note">Quay thử vòng may mắn ngay trên trình duyệt, không cần đăng ký.</p>
               </div>
             </div>
           </div>
@@ -205,7 +203,7 @@ export function LandingPage() {
           <ol className="landing-steps">
             {STEPS.map(([art, title, text]) => <li key={title}><Art name={art} /><div><strong>{title}</strong><span>{text}</span></div></li>)}
           </ol>
-          {guest?.enabled && <a className="btn btn-primary btn-lg" href="#/play">Bắt đầu chơi thử</a>}
+          <a className="btn btn-primary btn-lg" href="#/quay-thu">Quay thử ngay</a>
         </div>
         {prizes.length > 0 ? (
           <div className="landing-prizes">
@@ -270,7 +268,7 @@ export function LandingPage() {
         </div>
         <p className="foot-note">© {new Date().getFullYear()} SmartBilliard, PSI 2026.</p>
       </footer>
-      {guest?.enabled && !nearTop && <a className="landing-cta" href="#/play">Thử ngay</a>}
+      {!nearTop && <a className="landing-cta" href="#/quay-thu">Quay thử</a>}
       {far && <button type="button" className="landing-up" onClick={toTop} aria-label="Lên đầu trang">↑</button>}
     </main>
   );

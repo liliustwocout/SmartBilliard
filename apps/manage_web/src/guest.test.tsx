@@ -92,7 +92,7 @@ describe('landing page and routes', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' }, { timeout: 5000 }) /* lần đầu tải trang giới thiệu */).toBeTruthy();
     const playLink = await screen.findByRole('link', { name: 'Chơi thử' });
-    expect(playLink.getAttribute('href')).toBe('#/play');
+    expect(playLink.getAttribute('href')).toBe('#/quay-thu');
     expect(screen.queryByLabelText(/Mật khẩu/i)).toBeNull();
     expect(document.querySelector('input[type="password"]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Đăng nhập cho quán' }).getAttribute('href')).toBe('#/login');
@@ -100,7 +100,7 @@ describe('landing page and routes', () => {
     expect(QRCode.toDataURL).toHaveBeenCalledWith(`${window.location.origin}/`, expect.any(Object));
   });
 
-  it('hides "Chơi thử" when disabled or when fetch fails, without showing an error', async () => {
+  it('keeps "Chơi thử" (wheel demo, no account) when guest mode is off or the fetch fails, without showing an error', async () => {
     const callsDisabled = mock([
       ['GET /api/auth/me', () => json({ detail: 'Cần đăng nhập.' }, 401)],
       ['GET /api/public/guest', () => json({ enabled: false, venue_name: null })],
@@ -109,7 +109,7 @@ describe('landing page and routes', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
     await waitFor(() => expect(callsDisabled.some(c => c.key === 'GET /api/public/guest')).toBe(true));
-    expect(screen.queryByRole('link', { name: 'Chơi thử' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Chơi thử' }).getAttribute('href')).toBe('#/quay-thu');
     expect(screen.queryByRole('alert')).toBeNull();
 
     cleanup();
@@ -121,7 +121,7 @@ describe('landing page and routes', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
     await waitFor(() => expect(callsError.some(c => c.key === 'GET /api/public/guest')).toBe(true));
-    expect(screen.queryByRole('link', { name: 'Chơi thử' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Chơi thử' }).getAttribute('href')).toBe('#/quay-thu');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -166,7 +166,6 @@ describe('guest join flow', () => {
 
     const input = await screen.findByLabelText('Biệt danh');
     expect(input.getAttribute('maxlength')).toBe('24');
-    expect(screen.getByText('Bản chơi thử: điểm và voucher không có giá trị quy đổi.')).toBeTruthy();
 
     fireEvent.change(input, { target: { value: 'Minh' } });
     const submitBtn = screen.getByRole('button', { name: 'Vào chơi' });

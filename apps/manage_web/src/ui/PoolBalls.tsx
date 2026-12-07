@@ -134,7 +134,7 @@ export function PoolBalls() {
       start();
     };
     const shoot = (e: PointerEvent) => {
-      if (still || (e.target as HTMLElement | null)?.closest('a, button, figure')) return;
+      if (still || (e.target as HTMLElement | null)?.closest('a, button, figure, input, form, .play-card')) return;
       const rect = canvas.getBoundingClientRect();
       const cue = balls[0];
       const dx = e.clientX - rect.left - cue.x, dy = e.clientY - rect.top - cue.y, d = Math.hypot(dx, dy) || 1;

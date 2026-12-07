@@ -32,21 +32,24 @@ function splitLabel(name: string): string[] {
 
 /** Vòng quay: các ô chia đều để dễ nhìn (tỷ lệ thật hiển thị ở bảng bên cạnh). Đích dừng do máy chủ quyết định
  *  (`targetIndex`); component chỉ chạy hoạt ảnh tới đúng ô đó. */
-export function Wheel({ prizes, targetIndex, spinning, onDone }:
-  { prizes: WheelPrizePublic[]; targetIndex: number | null; spinning: boolean; onDone: () => void }) {
+export function Wheel({ prizes, targetIndex, spinning, onDone, spinId }:
+  { prizes: WheelPrizePublic[]; targetIndex: number | null; spinning: boolean; onDone: () => void;
+    /** Đổi giá trị này để quay lại dù trúng đúng ô cũ (trang quay thử). Bỏ trống: quay khi targetIndex đổi. */
+    spinId?: number }) {
   const [rotation, setRotation] = useState(0);
   const lastTarget = useRef<number | null>(null);
   const slice = 360 / Math.max(1, prizes.length);
 
   useEffect(() => {
-    if (targetIndex === null || targetIndex === lastTarget.current) return;
-    lastTarget.current = targetIndex;
+    const key = spinId ?? targetIndex;
+    if (targetIndex === null || key === lastTarget.current) return;
+    lastTarget.current = key;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const landing = 360 - (targetIndex + 0.5) * slice; // kim chỉ ở đỉnh vòng
     setRotation(previous => Math.ceil(previous / 360) * 360 + (reduced ? 0 : 5 * 360) + landing);
     const timer = setTimeout(onDone, reduced ? 50 : 4200);
     return () => clearTimeout(timer);
-  }, [targetIndex, slice, onDone]);
+  }, [targetIndex, spinId, slice, onDone]);
 
   return (
     <div className="wheel" aria-busy={spinning || undefined}>
