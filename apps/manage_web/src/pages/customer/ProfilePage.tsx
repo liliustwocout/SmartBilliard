@@ -60,6 +60,9 @@ export function ProfilePage() {
       )}
 
       <nav className="menu-list" aria-label="Tài khoản">
+        <a href="#/my/rank"><span>Bảng xếp hạng Elo</span><span aria-hidden="true">›</span></a>
+        <a href="#/my/matches"><span>Lịch sử thi đấu QR</span><span aria-hidden="true">›</span></a>
+        <a href="#/my/highlights"><span>Video Highlight của tôi</span><span aria-hidden="true">›</span></a>
         {!isGuest && <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>}
         {!isGuest && <a href="#/my/history"><span>Lịch sử chơi</span><span aria-hidden="true">›</span></a>}
         <a href="#/my/wallet"><span>Ví và voucher</span><span aria-hidden="true">›</span></a>

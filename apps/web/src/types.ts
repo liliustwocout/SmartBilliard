@@ -152,3 +152,36 @@ export type RuntimeSettings = {
   auto_open: boolean; camera_source: string; camera_source_default: string;
   overridden: string[]; persisted: boolean;
 };
+
+export type HighlightStatus = {
+  enabled: boolean;
+  encoder_ready: boolean;
+  encoder_source: string;
+  encoder_status: string;
+  buffer_seconds: number;
+  default_pre_seconds: number;
+  default_post_seconds: number;
+  cooldown_seconds: number;
+  buffer: {
+    frame_count: number;
+    bytes_used: number;
+    span_seconds: number;
+    oldest_mono: number | null;
+    newest_mono: number | null;
+  };
+};
+
+export type HighlightClipItem = {
+  id: string;
+  table_id: number;
+  session_id: string | null;
+  status: 'PROCESSING' | 'READY' | 'FAILED';
+  pre_seconds: number;
+  post_seconds: number;
+  duration_seconds: number | null;
+  size_bytes: number | null;
+  error_message: string | null;
+  created_at: string;
+  video_url: string | null;
+  thumb_url: string | null;
+};

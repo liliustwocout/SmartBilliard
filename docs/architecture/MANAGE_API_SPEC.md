@@ -134,3 +134,19 @@ nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng t
 `MANAGE_DATABASE_URL`, `MANAGE_TIMEZONE`, `MANAGE_API_PORT`, `MANAGE_WEB_PORT`, `MANAGE_COOKIE_SECURE`, `MANAGE_ALLOWED_HOSTS`, `MANAGE_EXTRA_ORIGINS`,
 `MANAGE_PAYMENT_PROVIDER` (chỉ `mock`), `MANAGE_TRUSTED_PROXIES` (CIDR của reverse proxy được tin `X-Forwarded-For`),
 `MANAGE_IP_MAX_ATTEMPTS` (mặc định 30, ≥ 1), `MANAGE_GUEST_VENUE_SLUG` (mặc định rỗng/tắt), `MANAGE_GUEST_MAX_PER_HOUR` (mặc định 300, ≥ 1), `MANAGE_GUEST_MAX_PER_DAY` (mặc định 2000, ≥ 1). Giá trị sai làm máy chủ **không khởi động**.
+Highlight storage: `MANAGE_HIGHLIGHT_STORAGE_DIR` (mặc định `data/manage_highlights`), `MANAGE_HIGHLIGHT_TTL_DAYS` (mặc định 7), `MANAGE_HIGHLIGHT_MAX_CLIP_MB` (mặc định 15), `MANAGE_HIGHLIGHT_MAX_VENUE_MB` (mặc định 500).
+
+## QR Matching & Xếp hạng Elo (`/api/venues/{id}/...` & `/api/public/tables/{code}`)
+- `GET /api/public/tables/{code}`: trả `venue_id`, `venue_name`, `venue_slug`, `table_id`, `table_name`, `table_type`, `guest_enabled` (không lộ dữ liệu người chơi).
+- `GET /api/venues/{id}/tables/{table_id}/qr` (owner/staff), `POST .../qr/rotate` (owner, audit `table_qr_rotated`).
+- `GET /api/venues/{id}/tables/by-code/{code}`: tra cứu bàn + trận đang mở trên bàn (sau khi tự hết hạn phòng chờ 15 phút và tự chốt `PENDING_CONFIRM` quá 5 phút).
+- `GET /api/venues/{id}/matches/open`, `POST /api/venues/{id}/matches`, `POST /api/venues/{id}/matches/{mid}/join`, `POST /api/venues/{id}/matches/join-by-code`: ghép trận; 1 bàn tối đa 1 trận hoạt động (`one_active_match_per_table`); `is_guest` chỉ chơi `friendly`.
+- `PATCH /api/venues/{id}/matches/{mid}/score`, `POST .../submit` (nhập thẳng tỷ số cuối cùng, đặt `confirm_deadline_at = +5 phút`), `POST .../confirm` (idempotent, cộng Elo qua `match_rating_ledger`, tối đa 3 trận ranked/cặp/ngày), `POST .../dispute`, `POST .../cancel`.
+- `GET /api/venues/{id}/leaderboard`, `GET /api/venues/{id}/my/matches`, `GET /api/venues/{id}/matches` (owner/staff), `POST /api/venues/{id}/matches/{mid}/resolve` (owner/staff, audit).
+
+## Highlight Edge ↔ Cloud
+- `GET|POST /api/venues/{id}/edge-agents`, `PATCH /api/venues/{id}/edge-agents/{aid}` (owner): tạo khoá Edge (hiện 1 lần, lưu SHA-256), bật/tắt `highlight_enabled` (tắt mặc định) hoặc thu hồi khoá.
+- `GET /api/venues/{id}/highlights/availability`, `POST /api/venues/{id}/highlights/request` (202 `QUEUED`; `customer` phải đang trong trận trên bàn; cooldown 15 giây & 15 clip/giờ/bàn; TTL 7 ngày).
+- `GET /api/venues/{id}/highlights` (quầy), `GET /my/highlights` (khách), `GET /matches/{mid}/highlights`, `GET /highlights/{cid}/video` (`FileResponse` hỗ trợ HTTP Range 206), `POST /highlights/{cid}/share`, `DELETE /highlights/{cid}`.
+- `GET /api/public/highlights/{share_token}`, `GET /api/public/highlights/{share_token}/video`: xem & tải công khai khi bật chia sẻ và chưa hết hạn.
+- Edge outbound (`Authorization: Bearer <edge_key>`): `GET /api/edge/highlight-jobs` (claim atomic `QUEUED` → `PROCESSING`), `POST /api/edge/highlight-jobs/{id}/upload` (stream `video/mp4` thô, kiểm tra magic bytes `ftyp` + giới hạn dung lượng), `POST /api/edge/highlight-jobs/{id}/fail`.

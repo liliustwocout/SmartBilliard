@@ -47,3 +47,15 @@ class ExtractDatasetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     filename: str = Field(min_length=1, max_length=255)
     interval: float = Field(default=2.0, ge=0.2, le=60.0)
+
+
+class HighlightCaptureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    table_id: int = Field(ge=1, le=8)
+    pre_seconds: float | None = Field(default=None, ge=3.0, le=60.0)
+    post_seconds: float | None = Field(default=None, ge=0.0, le=15.0)
+
+
+class HighlightToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool

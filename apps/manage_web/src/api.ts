@@ -138,3 +138,62 @@ export type HintSeverity = 'warn' | 'remind' | 'info';
 export type MascotMood = 'wave' | 'happy' | 'remind' | 'guide' | 'warn' | 'plead';
 export interface Hint { id: string; kind: string; severity: HintSeverity; mood: MascotMood; message: string; action: { label: string; href: string } | null }
 export interface HintsResponse { server_time: string; hints: Hint[] }
+
+export type GameType = 'pool_8' | 'pool_9' | 'pool_10' | 'carom' | 'snooker';
+export type MatchMode = 'ranked' | 'friendly';
+export type MatchStatus = 'WAITING' | 'IN_PROGRESS' | 'PENDING_CONFIRM' | 'COMPLETED' | 'DISPUTED' | 'CANCELLED' | 'EXPIRED';
+
+export interface TableQrInfo { table_id: number; table_name: string; code: string; rotated_at: string }
+export interface PublicTableInfo {
+  venue_id: number; venue_name: string; venue_slug: string;
+  table_id: number; table_name: string; table_type: TableType; guest_enabled: boolean;
+}
+export interface MatchPlayerBox {
+  id: number; name: string; is_guest: boolean; elo: number | null; elo_delta: number | null;
+}
+export interface MatchView {
+  id: string; venue_id: number; table_id: number; table_name: string | null; session_id: string | null;
+  game_type: GameType; mode: MatchMode; race_to: number; status: MatchStatus;
+  player1: MatchPlayerBox | null; player2: MatchPlayerBox | null;
+  score1: number; score2: number; winner_id: number | null;
+  submitted_by: number | null; submitted_at: string | null; confirm_deadline_at: string | null;
+  confirm_remaining_seconds: number; confirmed_by: number | null; confirm_method: string | null;
+  dispute_reason: string | null; join_code: string; open_challenge: boolean;
+  created_at: string; started_at: string | null; ended_at: string | null; expires_at: string | null;
+  duplicate?: boolean;
+}
+export interface TableByCodeResponse {
+  table: { id: number; name: string; table_type: TableType };
+  active_match: MatchView | null;
+}
+export interface LeaderboardItem {
+  rank: number; customer_id: number; name: string; elo: number;
+  matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number;
+}
+export interface LeaderboardResponse {
+  items: LeaderboardItem[];
+  me: { rank: number | null; elo: number; matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number } | null;
+}
+export interface MyMatchesResponse {
+  active_match: MatchView | null;
+  rating: { elo: number; matches_played: number; wins: number; losses: number; win_streak: number; best_streak: number } | null;
+  items: MatchView[];
+}
+
+export type HighlightJobStatus = 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED' | 'EXPIRED';
+export interface EdgeAgentItem {
+  id: number; name: string; status: 'ACTIVE' | 'REVOKED';
+  highlight_enabled: boolean; last_seen_at: string | null; created_at: string;
+}
+export interface CreatedEdgeAgent { agent: EdgeAgentItem; edge_key: string }
+export interface VenueHighlightClipItem {
+  id: string; venue_id: number; table_id: number; table_name: string | null;
+  match_id: string | null; session_id: string | null; status: HighlightJobStatus;
+  pre_seconds: number; post_seconds: number; duration_seconds: number | null;
+  size_bytes: number | null; share_token: string | null; error_message: string | null;
+  requested_at: string; completed_at: string | null; expires_at: string; video_url: string | null;
+}
+export interface PublicHighlightMeta {
+  id: string; venue_name: string; table_name: string | null; duration_seconds: number | null;
+  created_at: string; expires_at: string; video_url: string;
+}

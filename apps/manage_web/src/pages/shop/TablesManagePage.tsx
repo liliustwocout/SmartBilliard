@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import QRCode from 'qrcode';
 import { api } from '../../api';
-import type { TableRow, TableType, TablesResponse } from '../../api';
+import type { TableQrInfo, TableRow, TableType, TablesResponse } from '../../api';
 import { useAuth } from '../../auth';
 import { money } from '../../format';
 import { useLoad } from '../../useLoad';
@@ -61,6 +62,47 @@ export function TablesManagePage() {
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
   const tables = useLoad(() => api<TablesResponse>(`/venues/${venueId}/tables`), [venueId]);
   const [modal, setModal] = useState<{ open: boolean; editing: TableRow | null }>({ open: false, editing: null });
+  const [qrTable, setQrTable] = useState<TableRow | null>(null);
+  const [qrInfo, setQrInfo] = useState<TableQrInfo | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [qrBusy, setQrBusy] = useState(false);
+
+  useEffect(() => {
+    if (!qrTable) { setQrInfo(null); setQrDataUrl(''); return; }
+    let cancelled = false;
+    setQrBusy(true);
+    api<TableQrInfo>(`/venues/${venueId}/tables/${qrTable.id}/qr`)
+      .then(info => { if (!cancelled) setQrInfo(info); })
+      .catch(err => { if (!cancelled) toast('error', (err as Error).message); })
+      .finally(() => { if (!cancelled) setQrBusy(false); });
+    return () => { cancelled = true; };
+  }, [qrTable, venueId, toast]);
+
+  const qrLink = qrInfo ? `${window.location.origin}${window.location.pathname}#/t/${qrInfo.code}` : '';
+  useEffect(() => {
+    if (!qrLink) { setQrDataUrl(''); return; }
+    let cancelled = false;
+    QRCode.toDataURL(qrLink, { width: 280, margin: 2, errorCorrectionLevel: 'M' })
+      .then(url => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(''); });
+    return () => { cancelled = true; };
+  }, [qrLink]);
+
+  async function rotateQr() {
+    if (!qrTable) return;
+    setQrBusy(true);
+    try {
+      const next = await api<TableQrInfo>(`/venues/${venueId}/tables/${qrTable.id}/qr/rotate`, { body: {} });
+      setQrInfo(next);
+      toast('success', `Đã đổi mã QR mới cho ${qrTable.name}.`);
+    } catch (failure) { toast('error', (failure as Error).message); } finally { setQrBusy(false); }
+  }
+
+  async function copyQrLink() {
+    if (!qrLink) return;
+    try { await navigator.clipboard.writeText(qrLink); toast('success', 'Đã sao chép link QR bàn.'); }
+    catch { toast('error', 'Không sao chép được link.'); }
+  }
 
   async function toggle(table: TableRow) {
     const next = table.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
@@ -89,6 +131,7 @@ export function TablesManagePage() {
               { key: 'status', header: 'Trạng thái', render: t => t.session ? <Badge tone="warn">Đang chơi</Badge> : t.status === 'ACTIVE' ? <Badge tone="ok">Sẵn sàng</Badge> : <Badge>Ngừng dùng</Badge> },
               { key: 'act', header: '', align: 'right', render: t => (
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
+                  <Button size="sm" variant="secondary" onClick={() => setQrTable(t)}>Mã QR</Button>
                   <Button size="sm" onClick={() => setModal({ open: true, editing: t })}>Sửa</Button>
                   <Button size="sm" variant="ghost" disabled={t.session !== null} onClick={() => void toggle(t)}>{t.status === 'ACTIVE' ? 'Ngừng dùng' : 'Dùng lại'}</Button>
                 </div>) },
@@ -96,6 +139,22 @@ export function TablesManagePage() {
         )}
       <TableModal venueId={venueId} editing={modal.editing} open={modal.open} onClose={() => setModal({ open: false, editing: null })}
         onSaved={() => { setModal({ open: false, editing: null }); tables.reload(); toast('success', 'Đã lưu bàn.'); }} />
+      <Modal open={qrTable !== null} title={`Mã QR · ${qrTable?.name ?? ''}`} onClose={() => setQrTable(null)}>
+        <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
+          {qrBusy && !qrInfo ? <Skeleton width={180} height={180} /> : (
+            <>
+              {qrDataUrl && <img src={qrDataUrl} alt={`Mã QR ${qrTable?.name ?? ''}`} width={180} height={180} style={{ background: '#fff', borderRadius: 'var(--radius-md)' }} />}
+              <p className="muted">In mã này dán trên {qrTable?.name}. Hai cơ thủ quét bằng điện thoại để lập trận và tính Elo.</p>
+              {qrLink && <Field label="Link quét QR" readOnly value={qrLink} onFocus={e => e.currentTarget.select()} />}
+              <div className="row" style={{ justifyContent: 'center' }}>
+                <Button onClick={() => void copyQrLink()} disabled={!qrLink}>Sao chép link</Button>
+                {qrDataUrl && <a className="btn btn-primary" href={qrDataUrl} download={`qr-${qrTable?.name ?? 'ban'}.png`}>Tải ảnh QR</a>}
+                <Button variant="ghost" loading={qrBusy} onClick={() => void rotateQr()}>Đổi mã QR</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
     </>
   );
 }

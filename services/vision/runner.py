@@ -30,6 +30,7 @@ from services.vision.performance import VisionPerformanceConfig
 logger = logging.getLogger("smartbilliard.vision.runner")
 
 ObservationCallback = Callable[[int, TableObservationSummary, str], None]
+FrameCallback = Callable[[np.ndarray, float], None]
 
 
 def _infer_source_type(source: str | int) -> str:
@@ -118,6 +119,7 @@ class CameraRunner:
         target_fps: float | None = None,
         performance: VisionPerformanceConfig | None = None,
         on_observation: ObservationCallback | None = None,
+        on_frame: FrameCallback | None = None,
     ) -> None:
         self.source_spec = source
         self.camera_id = camera_id
@@ -130,6 +132,7 @@ class CameraRunner:
         self.performance = performance or VisionPerformanceConfig()
         self.target_fps = target_fps if target_fps is not None else self.performance.target_fps
         self.on_observation = on_observation
+        self.on_frame = on_frame
 
         self._pipeline: VisionPipeline | None = None
         self._thread: threading.Thread | None = None
@@ -408,6 +411,11 @@ class CameraRunner:
                             self._latest_detections = detections
                             self._latest_summaries = summaries
                             self._last_processed_time = now_ts
+                    if ok and frame is not None and self.on_frame is not None:
+                        try:
+                            self.on_frame(frame, now_ts)
+                        except Exception as frame_cb_err:
+                            logger.error("Error in on_frame callback: %s", frame_cb_err)
 
                     if not ok or frame is None:
                         self._fps_measured = self._inference_fps_measured = 0.0

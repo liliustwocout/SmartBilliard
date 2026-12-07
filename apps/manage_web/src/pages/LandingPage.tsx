@@ -224,7 +224,7 @@ export function LandingPage() {
       <section className="landing-section landing-band landing-split" id="thi-dau">
         <div className="landing-head">
           <h2>Thi đấu QR và quản lý trận đấu</h2>
-          <div><Badge tone="warn">Đang phát triển</Badge></div>
+          <div><Badge tone="ok">Đã hỗ trợ</Badge></div>
         </div>
         <ul className="plan">
           {MATCH_FLOW.map(([art, title, text]) => <li key={title}><Art name={art} /><div><strong>{title}</strong><span>{text}</span></div></li>)}

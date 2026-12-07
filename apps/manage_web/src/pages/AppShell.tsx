@@ -10,7 +10,7 @@ import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
@@ -26,12 +26,23 @@ export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   if (path === '/tables') return { name: 'tables' };
   if (path === '/history') return { name: 'history' };
   if (path === '/bookings') return { name: 'bookings' };
+  if (path === '/matches') return { name: 'matches' };
+  if (path === '/highlights') return { name: 'highlights' };
   if (path === '/my/bookings') return { name: 'my-bookings' };
   if (path === '/my/history') return { name: 'my-history' };
   if (path === '/my/book') return { name: 'my-book' };
   if (path === '/my/spin') return { name: 'my-spin' };
   if (path === '/my/wallet') return { name: 'my-wallet' };
   if (path === '/my/profile') return { name: 'my-profile' };
+  if (path === '/my/rank') return { name: 'my-rank' };
+  if (path === '/my/matches') return { name: 'my-matches' };
+  if (path === '/my/highlights') return { name: 'my-highlights' };
+  const pubHighlight = /^\/h\/([A-Za-z0-9_-]+)$/.exec(path);
+  if (pubHighlight) return { name: 'public-highlight', token: pubHighlight[1] };
+  const myMatch = /^\/my\/match\/([A-Za-z0-9-]+)$/.exec(path);
+  if (myMatch) return { name: 'my-match', id: myMatch[1] };
+  const tableQr = /^\/t\/([A-Za-z0-9_-]+)$/.exec(path);
+  if (tableQr) return { name: 'table-qr', code: tableQr[1] };
   if (path === '/game') return { name: 'game' };
   if (path === '/reports') return { name: 'reports' };
   if (path === '/checkin-code') return { name: 'checkin-code' };
@@ -52,8 +63,10 @@ const NAV: NavItem[] = [
   { href: '#/guest-wheel', group: 'Hệ thống', label: 'Quà quay thử', roles: ['platform_admin'], active: r => r.name === 'guest-wheel' },
   { href: '#/tables', group: 'Thiết lập quán', label: 'Bàn và giá', roles: ['owner'], active: r => r.name === 'tables' },
   { href: '#/bookings', group: 'Vận hành', label: 'Đặt bàn', roles: ['owner', 'staff'], active: r => r.name === 'bookings' },
+  { href: '#/matches', group: 'Vận hành', label: 'Thi đấu QR', roles: ['owner', 'staff'], active: r => r.name === 'matches' },
   { href: '#/checkin-code', group: 'Vận hành', label: 'Mã check-in', roles: ['owner', 'staff'], active: r => r.name === 'checkin-code' },
   { href: '#/game', group: 'Thiết lập quán', label: 'Tích điểm, quay thưởng', roles: ['owner'], active: r => r.name === 'game' },
+  { href: '#/highlights', group: 'Thiết lập quán', label: 'Highlight & Edge', roles: ['owner'], active: r => r.name === 'highlights' },
   { href: '#/customers', group: 'Vận hành', label: 'Khách hàng', roles: ['owner', 'staff'], active: r => r.name === 'customers' },
   { href: '#/menu', group: 'Thiết lập quán', label: 'Menu dịch vụ', roles: ['owner'], active: r => r.name === 'menu' },
   { href: '#/staff', group: 'Thiết lập quán', label: 'Nhân viên', roles: ['owner'], active: r => r.name === 'staff' },

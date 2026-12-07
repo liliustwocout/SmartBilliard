@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
-import type { BookingView, CheckinResult, GameState } from '../../api';
+import type { BookingView, CheckinResult, GameState, MatchView, MyMatchesResponse } from '../../api';
 import { useAuth } from '../../auth';
 import { dateTime } from '../../format';
-import { BOOKING_LABEL } from '../../labels';
+import { BOOKING_LABEL, GAME_LABEL, MATCH_STATUS_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
 import { CountUp } from '../../ui/CountUp';
@@ -31,6 +31,16 @@ export function HomePage() {
   const [busy, setBusy] = useState(false);
   const memberCardRef = useRef<HTMLElement>(null);
   const checkinBtnRef = useRef<HTMLDivElement>(null);
+  const [activeMatch, setActiveMatch] = useState<MatchView | null>(null);
+
+  useEffect(() => {
+    if (!venueId) return;
+    let cancelled = false;
+    api<MyMatchesResponse>(`/venues/${venueId}/my/matches?limit=5`)
+      .then(res => { if (!cancelled) setActiveMatch(res.active_match); })
+      .catch(() => { if (!cancelled) setActiveMatch(null); });
+    return () => { cancelled = true; };
+  }, [venueId]);
 
   async function doCheckin() {
     setBusy(true); setCheckinError('');
@@ -99,6 +109,7 @@ export function HomePage() {
       <div className="tiles">
         <a className="tile" href="#/my/spin"><span className="tile-count num">{data.tickets.length}</span><strong>Lượt quay</strong><span className="muted">{data.tickets.length > 0 ? 'Quay ngay' : 'Check-in để nhận'}</span></a>
         <a className="tile" href="#/my/wallet"><span className="tile-count num">{data.vouchers.length}</span><strong>Voucher</strong><span className="muted">Trong ví của bạn</span></a>
+        <a className="tile" href="#/my/rank"><span className="tile-count" aria-hidden="true">★</span><strong>Xếp hạng</strong><span className="muted">Bảng Elo &amp; lịch sử đấu</span></a>
         {!isGuest && (
           <>
             <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
@@ -106,6 +117,17 @@ export function HomePage() {
           </>
         )}
       </div>
+
+      {activeMatch && (
+        <Card className="booking-card">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2>Trận đấu đang mở</h2>
+            <Badge tone={MATCH_STATUS_LABEL[activeMatch.status].tone}>{MATCH_STATUS_LABEL[activeMatch.status].text}</Badge>
+          </div>
+          <p><strong>{activeMatch.table_name}</strong> · {GAME_LABEL[activeMatch.game_type]} · {activeMatch.player1?.name} vs {activeMatch.player2?.name ?? 'Đang chờ'}</p>
+          <a className="btn btn-primary" href={`#/my/match/${activeMatch.id}`}>Vào màn hình trận đấu</a>
+        </Card>
+      )}
 
       {!isGuest && upcoming && (
         <Card className="booking-card">

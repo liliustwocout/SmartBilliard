@@ -540,4 +540,21 @@ describe('reorganized UI views', () => {
       ),
     ).toEqual({ clearAutoPreview: false, refreshPreview: true });
   });
+
+  it('LiveView renders the HighlightPanel controls', () => {
+    const html = renderToStaticMarkup(
+      <LiveView
+        data={makeSnapshot()}
+        active={true}
+        locked={false}
+        onStartCamera={vi.fn()}
+        onStopCamera={vi.fn()}
+        onJumpCalibration={vi.fn()}
+        onNotice={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    expect(html).toContain('Cắt Video Highlight');
+    expect(html).toContain('Lưu Highlight');
+  });
 });

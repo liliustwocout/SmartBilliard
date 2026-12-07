@@ -1,0 +1,14 @@
+# Cấu hình đệm vòng và cắt video Highlight (mặc định tắt cho tới khi chủ quán bật).
+enabled = false
+buffer_seconds = 45.0
+default_pre_seconds = 20.0
+default_post_seconds = 3.0
+max_clip_seconds = 30.0
+buffer_fps = 15.0
+max_width = 1280
+jpeg_quality = 80
+cooldown_seconds = 10.0
+crop_to_table_roi = true
+roi_padding_ratio = 0.15
+retention_days = 7
+max_storage_mb = 2048
