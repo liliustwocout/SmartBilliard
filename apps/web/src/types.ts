@@ -185,3 +185,32 @@ export type HighlightClipItem = {
   video_url: string | null;
   thumb_url: string | null;
 };
+
+export type AlertStatus = {
+  enabled: boolean;
+  include_snapshot: boolean;
+  blur_faces: boolean;
+  unbilled_repeat_seconds: number;
+  camera_offline_grace_seconds: number;
+  notify_unbilled: boolean;
+  notify_camera_offline: boolean;
+  telegram_configured: boolean;
+  telegram_chat_id_hint: string;
+  cloud_relay_configured: boolean;
+  cloud_url_hint: string;
+};
+
+export type AlertLogItem = {
+  id: string;
+  table_id: number | null;
+  event_type: string;
+  channel: string;
+  source: string;
+  title: string;
+  body: string;
+  has_photo: boolean;
+  status: 'SENT' | 'FAILED' | 'SUPPRESSED';
+  attempts: number;
+  error_message: string | null;
+  created_at: string;
+};

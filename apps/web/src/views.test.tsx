@@ -557,4 +557,11 @@ describe('reorganized UI views', () => {
     expect(html).toContain('Cắt Video Highlight');
     expect(html).toContain('Lưu Highlight');
   });
+
+  it('SystemView renders the AlertsPanel controls cleanly', () => {
+    const html = renderToStaticMarkup(<SystemView data={makeSnapshot()} />);
+    expect(html).toContain('alerts-panel');
+    expect(html).toContain('Cảnh báo qua Telegram');
+    expect(html).toContain('Gửi cảnh báo Telegram thử');
+  });
 });

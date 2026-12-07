@@ -52,3 +52,10 @@ Session trả: id, table_id, started_at/ended_at ISO UTC, status, hourly_rate_sn
 Observation response: state, reason, session_id nullable, source=SIMULATED, duplicate. state thuộc FSM; reason enum được định nghĩa trong decision.py. Event snapshot có event_type, confidence, timestamp, provenance và decision result.
 
 Lỗi: 404 không có bàn/phiên; 422 input; 403 browser Origin không hợp lệ hoặc tắt mô phỏng; 409 idempotency conflict; 400 Host không hợp lệ. Chưa có auth; chỉ chạy local. Giữ default port 8000/5173 để khớp danh sách browser Origin.
+
+## Cảnh báo Telegram & Edge Relay (tùy chọn, tắt mặc định)
+- Cấu hình trong `configs/alerts.toml` và biến môi trường `ALERT_*` (`ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, hoặc `ALERT_CLOUD_URL` + `ALERT_EDGE_KEY`). Không trả token/key thô qua API.
+- `GET /api/alerts/status`: trả trạng thái bật/tắt, cấu hình làm mờ mặt, trạng thái sẵn sàng của Telegram / Cloud Relay (đã che Chat ID).
+- `POST /api/alerts/toggle`: `{"enabled": bool?, "include_snapshot": bool?}` — bật/tắt cảnh báo và đính kèm ảnh cắt ROI bàn (làm mờ khuôn mặt trong RAM, không ghi đĩa).
+- `POST /api/alerts/test`: `{"message": str?, "include_snapshot": bool?}` — gửi ngay tin kiểm tra tới Telegram / Cloud Relay (409 nếu chưa cấu hình kênh).
+- `GET /api/alerts/logs?limit=30`: nhật ký các lần gửi `UNBILLED_PLAY_ALERT`, `CAMERA_OFFLINE`, `CAMERA_RECOVERED`, `TEST_ALERT` từ bảng `alert_logs`. Cảnh báo nguồn `SIMULATED`/`VIDEO` luôn gắn tiền tố `[MÔ PHỎNG]` / `[VIDEO DEMO]`.

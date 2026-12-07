@@ -59,3 +59,15 @@ class HighlightCaptureRequest(BaseModel):
 class HighlightToggleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool
+
+
+class AlertToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool | None = None
+    include_snapshot: bool | None = None
+
+
+class AlertTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str | None = Field(default=None, max_length=300)
+    include_snapshot: bool = False

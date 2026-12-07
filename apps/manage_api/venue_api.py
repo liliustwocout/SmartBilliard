@@ -58,7 +58,13 @@ def iso(value: datetime | None) -> str | None:
     return value.isoformat() + "Z" if value else None
 
 
-def build_venue_api(get_db: Callable, require_venue_roles: Callable, now_fn: Callable[[], datetime], timezone_name: str) -> APIRouter:
+def build_venue_api(
+    get_db: Callable,
+    require_venue_roles: Callable,
+    now_fn: Callable[[], datetime],
+    timezone_name: str,
+    on_alert: Callable[..., None] | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["venue"])
     zone = ZoneInfo(timezone_name)
     Db = Annotated[Session, Depends(get_db)]
@@ -252,6 +258,16 @@ def build_venue_api(get_db: Callable, require_venue_roles: Callable, now_fn: Cal
               detail={"session_id": session.id, "from": iso(old_start), "to": iso(new_start)})
         db.commit()
         db.refresh(session)
+        if on_alert is not None:
+            old_local = old_start.replace(tzinfo=timezone.utc).astimezone(zone).strftime("%H:%M")
+            new_local = new_start.replace(tzinfo=timezone.utc).astimezone(zone).strftime("%H:%M")
+            on_alert(
+                venue_id,
+                "SESSION_START_BACKDATED",
+                f"Lùi giờ bắt đầu · {table_name}",
+                f"{principal.user.display_name} ({principal.user.login}) chỉnh giờ mở bàn từ {old_local} về {new_local}.",
+                dedupe_key=f"backdate:{session.id}:{iso(new_start)}",
+            )
         return session_view(session, table_name, now, items_sum(db, [session.id]).get(session.id, 0), item_lines(db, session.id))
 
     @router.get("/sessions/{session_id}/quote")
@@ -331,6 +347,14 @@ def build_venue_api(get_db: Callable, require_venue_roles: Callable, now_fn: Cal
         audit(db, now, "session_voided", actor=principal.user, venue_id=venue_id, target=table_name,
               detail={"session_id": session.id, "reason": session.void_reason})
         db.commit()
+        if on_alert is not None:
+            on_alert(
+                venue_id,
+                "SESSION_VOIDED",
+                f"Huỷ phiên chơi · {table_name}",
+                f"{principal.user.display_name} ({principal.user.login}) đã huỷ phiên. Lý do: {session.void_reason}",
+                dedupe_key=f"void:{session.id}",
+            )
         return session_view(session, table_name, now)
 
     @router.get("/sessions")

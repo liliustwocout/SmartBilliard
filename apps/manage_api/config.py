@@ -35,6 +35,10 @@ class ManageSettings:
     highlight_ttl_days: int = 7
     highlight_max_clip_mb: int = 15
     highlight_max_venue_mb: int = 500
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    telegram_webhook_secret: str = ""
+    telegram_api_base: str = "https://api.telegram.org"
 
     def __post_init__(self):
         if not self.database_url.startswith("sqlite:"):
@@ -60,6 +64,11 @@ class ManageSettings:
         if self.guest_venue_slug is not None:
             cleaned = self.guest_venue_slug.strip().lower()
             object.__setattr__(self, "guest_venue_slug", cleaned or None)
+        object.__setattr__(self, "telegram_bot_token", self.telegram_bot_token.strip())
+        object.__setattr__(self, "telegram_bot_username", self.telegram_bot_username.strip().lstrip("@"))
+        object.__setattr__(self, "telegram_webhook_secret", self.telegram_webhook_secret.strip())
+        api_base = self.telegram_api_base.strip().rstrip("/") or "https://api.telegram.org"
+        object.__setattr__(self, "telegram_api_base", api_base)
         ZoneInfo(self.timezone)
 
     @property
@@ -91,4 +100,8 @@ class ManageSettings:
             highlight_ttl_days=int(os.environ.get("MANAGE_HIGHLIGHT_TTL_DAYS", cls.highlight_ttl_days)),
             highlight_max_clip_mb=int(os.environ.get("MANAGE_HIGHLIGHT_MAX_CLIP_MB", cls.highlight_max_clip_mb)),
             highlight_max_venue_mb=int(os.environ.get("MANAGE_HIGHLIGHT_MAX_VENUE_MB", cls.highlight_max_venue_mb)),
+            telegram_bot_token=os.environ.get("MANAGE_TELEGRAM_BOT_TOKEN", cls.telegram_bot_token),
+            telegram_bot_username=os.environ.get("MANAGE_TELEGRAM_BOT_USERNAME", cls.telegram_bot_username),
+            telegram_webhook_secret=os.environ.get("MANAGE_TELEGRAM_WEBHOOK_SECRET", cls.telegram_webhook_secret),
+            telegram_api_base=os.environ.get("MANAGE_TELEGRAM_API_BASE", cls.telegram_api_base),
         )

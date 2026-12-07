@@ -8,6 +8,7 @@ from services.vision.decision import DecisionConfig
 from services.vision.auto_roi_config import AutoRoiConfig
 from services.vision.performance import VisionPerformanceConfig
 from services.highlight.config import HighlightConfig
+from services.alerts.config import AlertConfig, load_alert_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,6 +36,7 @@ class Settings:
     auto_roi: AutoRoiConfig = AutoRoiConfig()
     vision: VisionPerformanceConfig = VisionPerformanceConfig()
     highlight: HighlightConfig = HighlightConfig()
+    alerts: AlertConfig = AlertConfig()
 
     def __post_init__(self):
         if not 1 <= self.table_count <= 8:
@@ -67,6 +69,7 @@ class Settings:
         if "HIGHLIGHT_ENABLED" in os.environ:
             hl_raw["enabled"] = env_bool("HIGHLIGHT_ENABLED", False)
         highlight = HighlightConfig.model_validate(hl_raw)
+        alerts = load_alert_config(Path(os.environ.get("ALERTS_CONFIG", str(ROOT / "configs/alerts.toml"))))
         return cls(
             database_url=os.environ.get("DATABASE_URL", cls.database_url),
             table_count=int(os.environ.get("TABLE_COUNT", "4")),
@@ -78,6 +81,7 @@ class Settings:
             auto_roi=auto_roi,
             vision=vision,
             highlight=highlight,
+            alerts=alerts,
             camera_id=os.environ.get("CAMERA_ID", cls.camera_id),
             camera_source=os.environ.get("CAMERA_SOURCE", cls.camera_source),
             zones_config=os.environ.get("ZONES_CONFIG", str(ROOT / "configs/zones.json")),

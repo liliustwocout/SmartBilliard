@@ -27,6 +27,7 @@ import { SpinPage } from './pages/customer/SpinPage';
 import { TableMatchEntryPage } from './pages/customer/TableMatchEntryPage';
 import { WalletPage } from './pages/customer/WalletPage';
 import { CheckinCodePage } from './pages/shop/CheckinCodePage';
+import { AlertsPage } from './pages/shop/AlertsPage';
 import { GamePage } from './pages/shop/GamePage';
 import { HighlightSettingsPage } from './pages/shop/HighlightSettingsPage';
 import { ReportsPage } from './pages/shop/ReportsPage';
@@ -64,6 +65,7 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
   if (route.name === 'checkin-code') return <CheckinCodePage />;
   if (route.name === 'game' && user.role === 'owner') return <GamePage />;
   if (route.name === 'highlights' && user.role === 'owner') return <HighlightSettingsPage />;
+  if (route.name === 'alerts' && user.role === 'owner') return <AlertsPage />;
   if (route.name === 'reports' && user.role === 'owner') return <ReportsPage />;
   if (route.name === 'customers') return <CustomersPage />;
   if (route.name === 'tables' && user.role === 'owner') return <TablesManagePage />;

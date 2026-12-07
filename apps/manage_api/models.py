@@ -538,3 +538,64 @@ class VenueHighlightClip(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+# ---------------- Cảnh báo vận hành (Telegram) ----------------
+
+class VenueAlertSettings(Base):
+    """Cấu hình nhận cảnh báo theo quán (tắt mặc định để đảm bảo chủ động bật)."""
+    __tablename__ = "venue_alert_settings"
+    __table_args__ = (
+        CheckConstraint("cooldown_seconds >= 30 AND cooldown_seconds <= 86400"),
+    )
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_unbilled: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_camera_offline: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_session_void: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_start_backdate: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_match_dispute: Mapped[bool] = mapped_column(Boolean, default=True)
+    include_snapshot: Mapped[bool] = mapped_column(Boolean, default=False)
+    cooldown_seconds: Mapped[int] = mapped_column(Integer, default=600)
+
+
+class VenueAlertChannel(Base):
+    """Kênh nhận cảnh báo của quán (hiện hỗ trợ Telegram Bot API, sẵn sàng mở rộng Zalo OA)."""
+    __tablename__ = "venue_alert_channels"
+    __table_args__ = (
+        CheckConstraint("channel_type IN ('telegram')"),
+        CheckConstraint("status IN ('PENDING', 'ACTIVE', 'DISABLED')"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    channel_type: Mapped[str] = mapped_column(String(20), default="telegram")
+    label: Mapped[str] = mapped_column(String(80))
+    recipient_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="PENDING")
+    link_code: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True, index=True)
+    link_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AlertDelivery(Base):
+    """Nhật ký gửi cảnh báo và khoá chống gửi trùng (dedupe_key + cooldown)."""
+    __tablename__ = "alert_deliveries"
+    __table_args__ = (
+        CheckConstraint("status IN ('SENT', 'FAILED', 'SUPPRESSED')"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("venue_alert_channels.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    event_type: Mapped[str] = mapped_column(String(32), index=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(String(1000))
+    has_photo: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    error_message: Mapped[str | None] = mapped_column(String(250), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

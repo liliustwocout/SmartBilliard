@@ -82,8 +82,15 @@ def build_match_api(
     require_venue_roles: Callable,
     now_fn: Callable[[], datetime],
     timezone_name: str,
+def build_match_api(
+    get_db: Callable,
+    require_venue_roles: Callable,
+    now_fn: Callable[[], datetime],
+    timezone_name: str,
     guest_venue_slug: str | None,
     trial: GuestTrial,
+    on_alert: Callable[..., None] | None = None,
+) -> tuple[APIRouter, APIRouter]:
 ) -> tuple[APIRouter, APIRouter]:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["matches"])
     public = APIRouter(prefix="/api/public", tags=["public"])
@@ -659,6 +666,16 @@ def build_match_api(
               detail={"reason": body.reason.strip()})
         db.commit()
         db.refresh(match)
+        if on_alert is not None:
+            tbl = db.get(BilliardTable, match.table_id)
+            tname = tbl.name if tbl else f"Bàn #{match.table_id}"
+            on_alert(
+                venue_id,
+                "MATCH_DISPUTED",
+                f"Tranh chấp tỷ số · {tname}",
+                f"{principal.user.display_name} báo sai tỷ số ({match.score1} - {match.score2}). Lý do: {match.dispute_reason}",
+                dedupe_key=f"dispute:{match.id}",
+            )
         return match_view(db, match, now)
 
     @router.post("/matches/{match_id}/cancel")

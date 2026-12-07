@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,6 +8,7 @@ import re
 import time
 from typing import Callable
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -23,8 +24,18 @@ from apps.api.billing import quote, utc
 from apps.api.config import ROOT, Settings
 from apps.api.runtime_settings import (RateUpdate, SettingsUpdate, apply_overrides, load_overrides,
                                        merge_decision, save_overrides)
-from apps.api.models import Base, DetectionEvent, HighlightClip, PlaySession, Table, LATEST_DETECTION_EVENTS_INDEX
+from apps.api.models import (
+    AlertLog,
+    Base,
+    DetectionEvent,
+    HighlightClip,
+    PlaySession,
+    Table,
+    LATEST_DETECTION_EVENTS_INDEX,
+)
 from apps.api.schemas import (
+    AlertTestRequest,
+    AlertToggleRequest,
     ExtractDatasetRequest,
     GenerateDemoRequest,
     HighlightCaptureRequest,
@@ -36,6 +47,8 @@ from apps.api.schemas import (
 from scripts.evaluate_video import evaluate_video, generate_synthetic_demo_video
 from scripts.extract_frames import VIDEO_EXTS, extract_dataset
 from pydantic import ValidationError
+from services.alerts.dispatcher import AlertDispatcher, AlertEvent
+from services.alerts.privacy import prepare_alert_snapshot
 from services.highlight.manager import CooldownError, HighlightManager
 from services.vision.adapters import sanitize_uri
 from services.vision.decision import Memory, Observation, advance
@@ -143,6 +156,40 @@ def create_app(settings: Settings | None = None,
         if decision.should_open and current is None:
             current = new_session(db, table, now, source, source)
 
+        if decision.memory.state in ("EMPTY", "ACTIVE") or current is not None:
+            alert_dispatcher.reset_cooldown(table.id, "UNBILLED_PLAY_ALERT")
+        elif decision.memory.unbilled_alert and current is None:
+            playing_since = decision.memory.playing_since
+            elapsed_min = (
+                max(1, int(round((now.timestamp() - playing_since) / 60)))
+                if playing_since is not None
+                else max(1, int(round(settings.decision.unbilled_alert_seconds / 60)))
+            )
+            local_time = now.astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m")
+            photo = None
+            if alert_dispatcher.config.enabled and alert_dispatcher.config.include_snapshot and source in ("CAMERA", "VIDEO") and runner:
+                frame, dets = runner.get_latest_frame_and_detections()
+                photo = prepare_alert_snapshot(
+                    frame,
+                    dets,
+                    _zone_for_table(table.id),
+                    blur_faces=alert_dispatcher.config.blur_faces,
+                )
+            alert_dispatcher.emit_async(
+                AlertEvent(
+                    event_type="UNBILLED_PLAY_ALERT",
+                    table_id=table.id,
+                    source=source,
+                    title=f"{table.name} chơi chưa mở giờ",
+                    body=(
+                        f"Phát hiện đang chơi khoảng {elapsed_min} phút chưa có phiên tính tiền.\n"
+                        f"Nguồn: {source} · Lúc {local_time}"
+                    ),
+                    dedupe_key=f"unbilled:{table.id}",
+                    photo_jpeg=photo,
+                )
+            )
+
         result = {
             "state": decision.memory.state,
             "reason": decision.reason,
@@ -232,6 +279,36 @@ def create_app(settings: Settings | None = None,
         except Exception as err:
             logger.error("Lỗi cập nhật trạng thái highlight %s: %s", clip_id, err)
 
+    def _on_alert_delivery(record: dict) -> None:
+        try:
+            with Session(engine) as db:
+                db.add(
+                    AlertLog(
+                        id=str(uuid4()),
+                        table_id=record.get("table_id"),
+                        event_type=str(record["event_type"]),
+                        channel=str(record["channel"]),
+                        source=str(record.get("source") or "SYSTEM"),
+                        title=str(record["title"])[:160],
+                        body=str(record["body"])[:1000],
+                        has_photo=bool(record.get("has_photo", False)),
+                        status=str(record["status"]),
+                        attempts=int(record.get("attempts", 1)),
+                        error_message=record.get("error_message"),
+                        created_at=utc(record.get("created_at") or clock()),
+                    )
+                )
+                db.commit()
+            changed()
+        except Exception as err:
+            logger.warning("Không thể lưu lịch sử cảnh báo: %s", err)
+
+    alert_dispatcher = AlertDispatcher(
+        settings.alerts,
+        clock=clock,
+        on_delivery=_on_alert_delivery,
+    )
+
     highlight_manager = HighlightManager(
         settings.highlight,
         highlights_dir,
@@ -252,6 +329,56 @@ def create_app(settings: Settings | None = None,
         on_frame=lambda frame, ts: highlight_manager.push_frame(frame, ts),
     )
 
+    async def _monitor_camera_health() -> None:
+        seen_online = False
+        offline_since: float | None = None
+        offline_notified = False
+        while True:
+            await asyncio.sleep(2.0)
+            if not runner.is_running:
+                seen_online = False
+                offline_since = None
+                offline_notified = False
+                continue
+            status = runner.status
+            if status in ("CONNECTED", "RUNNING"):
+                if offline_notified:
+                    local_time = utc(clock()).astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m")
+                    alert_dispatcher.emit_async(
+                        AlertEvent(
+                            event_type="CAMERA_RECOVERED",
+                            source=runner.source_type,
+                            title=f"Camera {settings.camera_id} đã kết nối lại",
+                            body=f"Luồng hình ảnh hoạt động bình thường trở lại lúc {local_time}.",
+                            dedupe_key=f"camera:{settings.camera_id}:recovered",
+                        )
+                    )
+                seen_online = True
+                offline_since = None
+                offline_notified = False
+            elif seen_online and status in ("DISCONNECTED", "ERROR", "CONNECTING"):
+                now_mono = time.monotonic()
+                if offline_since is None:
+                    offline_since = now_mono
+                elif (
+                    not offline_notified
+                    and (now_mono - offline_since) >= alert_dispatcher.config.camera_offline_grace_seconds
+                ):
+                    offline_notified = True
+                    local_time = utc(clock()).astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m")
+                    alert_dispatcher.emit_async(
+                        AlertEvent(
+                            event_type="CAMERA_OFFLINE",
+                            source=runner.source_type,
+                            title=f"Mất tín hiệu Camera {settings.camera_id}",
+                            body=(
+                                f"Camera ở trạng thái {status} quá "
+                                f"{alert_dispatcher.config.camera_offline_grace_seconds}s (lúc {local_time})."
+                            ),
+                            dedupe_key=f"camera:{settings.camera_id}:offline",
+                        )
+                    )
+
     @asynccontextmanager
     async def lifespan(_app):
         nonlocal main_loop
@@ -268,9 +395,14 @@ def create_app(settings: Settings | None = None,
             sync_paused_tables(db)
         if settings.camera_enabled:
             runner.start()
+        monitor_task = asyncio.create_task(_monitor_camera_health())
         yield
+        monitor_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await monitor_task
         runner.stop()
         highlight_manager.shutdown()
+        alert_dispatcher.shutdown()
         engine.dispose()
 
     app = FastAPI(title="SmartBilliard · Phase 2", version="0.1.0", lifespan=lifespan)
@@ -279,6 +411,7 @@ def create_app(settings: Settings | None = None,
     app.state.settings = settings
     app.state.runner = runner
     app.state.highlight_manager = highlight_manager
+    app.state.alert_dispatcher = alert_dispatcher
 
     allowed_origins = {"http://127.0.0.1:5173", "http://localhost:5173",
                        "http://127.0.0.1:8000", "http://localhost:8000"}
@@ -492,6 +625,7 @@ def create_app(settings: Settings | None = None,
                                           evidence_source)
                     db.commit()
                 sync_paused_tables(db)
+                alert_dispatcher.reset_cooldown(table_id, "UNBILLED_PLAY_ALERT")
                 result = serialize_session(session, now)
             changed()
             return result
@@ -521,6 +655,7 @@ def create_app(settings: Settings | None = None,
                     table.memory = asdict(Memory(state="CLOSED", cooldown_until=now.timestamp() + settings.decision.cooldown_seconds))
                     db.commit()
                 sync_paused_tables(db)
+                alert_dispatcher.reset_cooldown(session.table_id, "UNBILLED_PLAY_ALERT")
                 result = serialize_session(session, now)
             changed()
             return result
@@ -1054,6 +1189,86 @@ def create_app(settings: Settings | None = None,
             db.delete(clip)
             db.commit()
         return {"deleted": True, "id": clip_id}
+
+    @app.get("/api/alerts/status")
+    async def alerts_status():
+        return alert_dispatcher.status_dict()
+
+    @app.post("/api/alerts/toggle")
+    async def alerts_toggle(payload: AlertToggleRequest):
+        if payload.enabled is not None:
+            alert_dispatcher.set_enabled(payload.enabled)
+        if payload.include_snapshot is not None:
+            alert_dispatcher.set_include_snapshot(payload.include_snapshot)
+        return alert_dispatcher.status_dict()
+
+    @app.post("/api/alerts/test")
+    async def alerts_test(payload: AlertTestRequest | None = None):
+        if not alert_dispatcher.has_configured_channel():
+            raise HTTPException(409, "Chưa cấu hình Telegram Bot Token / Chat ID hoặc Cloud Relay.")
+        req = payload or AlertTestRequest()
+        photo = None
+        if req.include_snapshot and runner and runner.is_running:
+            frame, dets = runner.get_latest_frame_and_detections()
+            photo = prepare_alert_snapshot(
+                frame,
+                dets,
+                blur_faces=alert_dispatcher.config.blur_faces,
+            )
+        local_time = utc(clock()).astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m/%Y")
+        body = (req.message or "").strip() or f"Kiểm tra kết nối Telegram từ máy quán lúc {local_time}."
+        results = await asyncio.to_thread(
+            alert_dispatcher.send_sync,
+            AlertEvent(
+                event_type="TEST_ALERT",
+                source="SYSTEM",
+                title="SmartBilliard · Tin nhắn kiểm tra Telegram",
+                body=body,
+                photo_jpeg=photo,
+                force=True,
+            ),
+        )
+        ok = any(item["status"] == "SENT" for item in results)
+        return {
+            "ok": ok,
+            "results": [
+                {
+                    "channel": item["channel"],
+                    "status": item["status"],
+                    "attempts": item["attempts"],
+                    "error_message": item["error_message"],
+                }
+                for item in results
+            ],
+        }
+
+    @app.get("/api/alerts/logs")
+    async def alerts_logs(limit: int = 30):
+        with Session(engine) as db:
+            rows = db.scalars(
+                select(AlertLog)
+                .order_by(AlertLog.created_at.desc(), AlertLog.id.desc())
+                .limit(max(1, min(limit, 100)))
+            ).all()
+            return {
+                "items": [
+                    {
+                        "id": r.id,
+                        "table_id": r.table_id,
+                        "event_type": r.event_type,
+                        "channel": r.channel,
+                        "source": r.source,
+                        "title": r.title,
+                        "body": r.body,
+                        "has_photo": r.has_photo,
+                        "status": r.status,
+                        "attempts": r.attempts,
+                        "error_message": r.error_message,
+                        "created_at": iso(r.created_at),
+                    }
+                    for r in rows
+                ]
+            }
 
     @app.websocket("/ws")
     async def websocket(socket: WebSocket):

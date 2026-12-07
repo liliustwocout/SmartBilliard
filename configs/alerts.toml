@@ -1,0 +1,10 @@
+# Cấu hình cảnh báo Telegram / Cloud Relay cho phòng máy cục bộ (tắt mặc định)
+enabled = false
+unbilled_repeat_seconds = 600
+camera_offline_grace_seconds = 60
+include_snapshot = false
+blur_faces = true
+request_timeout_seconds = 6.0
+max_retries = 3
+notify_unbilled = true
+notify_camera_offline = true

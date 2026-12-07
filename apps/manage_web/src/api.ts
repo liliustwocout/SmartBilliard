@@ -198,3 +198,58 @@ export interface PublicHighlightMeta {
   id: string; venue_name: string; table_name: string | null; duration_seconds: number | null;
   created_at: string; expires_at: string; video_url: string;
 }
+
+export interface AlertSettingsResponse {
+  venue_id: number;
+  enabled: boolean;
+  notify_unbilled: boolean;
+  notify_camera_offline: boolean;
+  notify_session_void: boolean;
+  notify_start_backdate: boolean;
+  notify_match_dispute: boolean;
+  include_snapshot: boolean;
+  cooldown_seconds: number;
+  bot_configured: boolean;
+  bot_username: string;
+  webhook_configured: boolean;
+}
+
+export interface AlertChannelItem {
+  id: number;
+  venue_id: number;
+  channel_type: 'telegram';
+  label: string;
+  recipient_id: string | null;
+  status: 'PENDING' | 'ACTIVE' | 'DISABLED';
+  link_code: string | null;
+  link_expires_at: string | null;
+  created_at: string;
+}
+
+export interface TelegramLinkResponse {
+  channel: AlertChannelItem;
+  link_code: string;
+  deep_link: string | null;
+  command: string;
+  expires_at: string;
+}
+
+export interface AlertDeliveryItem {
+  id: number;
+  venue_id: number;
+  channel_id: number | null;
+  event_type: string;
+  title: string;
+  body: string;
+  has_photo: boolean;
+  status: 'SENT' | 'FAILED' | 'SUPPRESSED';
+  attempts: number;
+  error_message: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+
+export interface AlertTestResponse {
+  ok: boolean;
+  results: Array<{ channel_id: number; status: string; attempts: number; error_message: string | null }>;
+}

@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse
 
 from apps.manage_api.config import ManageSettings
 from apps.manage_api.admin import build_admin
+from apps.manage_api.alert_api import CloudAlertService, build_alert_api
 from apps.manage_api.booking_api import build_booking_api
 from apps.manage_api.clip_storage import LocalDiskClipStorage
 from apps.manage_api.game_api import build_game_api
@@ -24,6 +25,7 @@ from apps.manage_api.match_api import build_match_api
 from apps.manage_api.report_api import build_report_api
 from apps.manage_api.payments import provider_for
 from apps.manage_api.shop_api import build_shop_api
+from apps.manage_api.telegram_client import TelegramClient
 from apps.manage_api.trial import GuestTrial, build_trial_api
 from apps.manage_api.venue_api import build_venue_api
 from apps.manage_api.auth import GUEST_PREFIX, Principal, build_auth
@@ -48,16 +50,24 @@ def create_app(settings: ManageSettings | None = None,
         connection.execute("PRAGMA busy_timeout=5000")
         connection.create_function("fold", 1, fold, deterministic=True)
 
+    telegram_client = TelegramClient(
+        settings.telegram_bot_token,
+        api_base=settings.telegram_api_base,
+    )
+    alert_service = CloudAlertService(engine, telegram_client, clock, settings.timezone)
+
     @asynccontextmanager
     async def lifespan(_app):
         Base.metadata.create_all(engine)
         yield
+        alert_service.shutdown()
         engine.dispose()
 
     app = FastAPI(title="SmartBilliard · Phòng quản lý", version="0.1.0", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     app.state.engine = engine
     app.state.settings = settings
+    app.state.alert_service = alert_service
 
     @app.middleware("http")
     async def same_origin_writes(request, call_next):
@@ -85,7 +95,9 @@ def create_app(settings: ManageSettings | None = None,
     trial = GuestTrial(clock, settings.timezone)
     app.include_router(build_trial_api(get_db, require_venue_roles, trial))
     app.include_router(build_admin(get_db, require_roles, clock))
-    app.include_router(build_venue_api(get_db, require_venue_roles, clock, settings.timezone))
+    app.include_router(
+        build_venue_api(get_db, require_venue_roles, clock, settings.timezone, on_alert=alert_service.emit_async)
+    )
     app.include_router(build_shop_api(get_db, require_venue_roles, clock))
     booking_router, public_router = build_booking_api(get_db, require_venue_roles, clock, settings.timezone, provider_for(settings.payment_provider), trial)
     app.include_router(booking_router)
@@ -93,9 +105,28 @@ def create_app(settings: ManageSettings | None = None,
     app.include_router(build_report_api(get_db, require_venue_roles, clock, settings.timezone))
     app.include_router(build_game_api(get_db, require_venue_roles, clock, settings.timezone, settings.trusted_proxies,
                                       require_roles, settings.guest_venue_slug))
-    match_router, match_public = build_match_api(get_db, require_venue_roles, clock, settings.timezone, settings.guest_venue_slug, trial)
+    match_router, match_public = build_match_api(
+        get_db,
+        require_venue_roles,
+        clock,
+        settings.timezone,
+        settings.guest_venue_slug,
+        trial,
+        on_alert=alert_service.emit_async,
+    )
     app.include_router(match_router)
     app.include_router(match_public)
+    alert_router, alert_edge_router, alert_webhook_router = build_alert_api(
+        get_db,
+        require_venue_roles,
+        clock,
+        alert_service,
+        bot_username=settings.telegram_bot_username,
+        webhook_secret=settings.telegram_webhook_secret,
+    )
+    app.include_router(alert_router)
+    app.include_router(alert_edge_router)
+    app.include_router(alert_webhook_router)
     clip_storage = LocalDiskClipStorage(Path(settings.highlight_storage_dir))
     hl_router, hl_edge_router, hl_public_router = build_highlight_api(
         get_db,

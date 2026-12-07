@@ -164,3 +164,13 @@ Nút giả lập, chỉ khách mời (khách thường `403`):
 | `POST /my/trial/matches/{id}/opponent-join \| opponent-submit \| opponent-confirm \| staff-resolve` | thay đối thủ hoặc quầy |
 | `POST /my/trial/bookings/{id}/check-in \| checkout` | quầy nhận bàn; tính tiền (trừ cọc, tự dùng một voucher còn hạn) |
 | `POST /my/trial/sessions` | thêm một lượt chơi 60 phút đã tính tiền |
+
+## Cảnh báo vận hành qua Telegram Bot API
+- Biến môi trường tuỳ chọn trên Manage API: `MANAGE_TELEGRAM_BOT_TOKEN`, `MANAGE_TELEGRAM_BOT_USERNAME`, `MANAGE_TELEGRAM_WEBHOOK_SECRET`, `MANAGE_TELEGRAM_API_BASE`. Thuần thư viện chuẩn `urllib.request`, không thêm dependency vào `requirements-manage.txt`.
+- Cấu hình & kênh theo quán (chỉ `owner`):
+  - `GET|PUT /api/venues/{id}/alert-settings`: bật/tắt cảnh báo (tắt mặc định) theo từng sự kiện (`notify_unbilled`, `notify_camera_offline`, `notify_session_void`, `notify_start_backdate`, `notify_match_dispute`), `include_snapshot`, `cooldown_seconds` (`30..86400`), kèm trạng thái bot.
+  - `GET /api/venues/{id}/alerts/channels`, `POST .../telegram/link` (tạo mã liên kết `t.me/<bot>?start=<code>` hiệu lực 10 phút), `POST .../telegram/sync` (đối soát `getUpdates` 1 chạm cho môi trường localhost), `POST .../telegram/manual` (thêm trực tiếp bằng `chat_id`), `PATCH|DELETE .../channels/{cid}`.
+  - `POST /api/venues/{id}/alerts/test` (503 nếu chưa có bot token, 409 nếu chưa có kênh `ACTIVE`), `GET /api/venues/{id}/alerts/deliveries`.
+- Webhook Telegram: `POST /api/webhooks/telegram` — xác thực `X-Telegram-Bot-Api-Secret-Token` bằng `hmac.compare_digest` (403 nếu sai), tự kích hoạt kênh `PENDING` khi nhận `/start <code>`.
+- Edge Alert Relay: `POST /api/edge/alerts` (`Authorization: Bearer <edge_key>`, 202 Accepted) — nhận `UNBILLED_PLAY_ALERT`, `CAMERA_OFFLINE`, `CAMERA_RECOVERED` (kèm ảnh JPEG base64 ≤ 400 KB nếu bật), tự giữ tiền tố `[MÔ PHỎNG]` / `[VIDEO DEMO]` và phát qua Telegram của quán.
+- Hook vận hành tự động (bất đồng bộ): `POST /sessions/{id}/void` (`SESSION_VOIDED`), `PATCH /sessions/{id}/start` (`SESSION_START_BACKDATED`), `POST /matches/{id}/dispute` (`MATCH_DISPUTED`).
