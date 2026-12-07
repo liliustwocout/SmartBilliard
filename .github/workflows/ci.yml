@@ -39,8 +39,10 @@ jobs:
             apps/manage_web/package-lock.json
       - name: Install Python dependencies
         run: python -m pip install -r requirements.lock.txt
+      # Phòng quản lý chỉ chạy trên VPS Linux; Windows chỉ kiểm phần chạy trên laptop ở quán.
       - name: Test API, billing and decision engine
-        run: python -m pytest -n auto
+        shell: bash
+        run: python -m pytest -n auto --basetemp="$RUNNER_TEMP/pytest" ${{ runner.os == 'Windows' && '--ignore=apps/manage_api/tests' || '' }}
       - name: Install frontend dependencies
         working-directory: apps/web
         run: npm ci
@@ -51,17 +53,21 @@ jobs:
         working-directory: apps/web
         run: npm run build
       - name: Install manage frontend dependencies
+        if: runner.os == 'Linux'
         working-directory: apps/manage_web
         run: npm ci
       - name: Test manage frontend
+        if: runner.os == 'Linux'
         working-directory: apps/manage_web
         run: npm test
       - name: Build manage frontend
+        if: runner.os == 'Linux'
         working-directory: apps/manage_web
         run: npm run build
       - name: Smoke-test real HTTP and WebSocket flow
         run: python scripts/smoke.py
       - name: Smoke-test the management room over real HTTP
+        if: runner.os == 'Linux'
         run: python scripts/manage_smoke.py
 
   # Tên job này nằm trong REQUIRED_CHECKS của deploy/vps/update.sh; đổi tên thì phải sửa cả hai.
