@@ -74,7 +74,7 @@ class GuestJoinBody(BaseModel):
 
 
 class ChangePasswordBody(BaseModel):
-    current_password: str = Field(max_length=200)
+    current_password: str = Field(default="", max_length=200)
     new_password: str = Field(max_length=200)
 
 
@@ -321,12 +321,13 @@ def build_auth(
         user = principal.user
         if is_guest(user):
             raise HTTPException(403, "Bản chơi thử không đổi mật khẩu.")
-        if not verify_password(body.current_password, user.password_hash):
+        # Mật khẩu tạm: người dùng vừa đăng nhập bằng nó nên không hỏi lại.
+        if not user.must_change_password and not verify_password(body.current_password, user.password_hash):
             raise HTTPException(400, "Mật khẩu hiện tại không đúng.")
         problem = password_problem(body.new_password)
         if problem:
             raise HTTPException(400, problem)
-        if body.new_password == body.current_password:
+        if verify_password(body.new_password, user.password_hash):
             raise HTTPException(400, "Mật khẩu mới phải khác mật khẩu hiện tại.")
         user.password_hash = hash_password(body.new_password)
         user.must_change_password = False

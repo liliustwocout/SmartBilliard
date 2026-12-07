@@ -6,7 +6,6 @@ import { BrandBall } from '../ui/FeltTable';
 
 export function ChangePasswordPage() {
   const { changePassword, logout } = useAuth();
-  const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -16,7 +15,7 @@ export function ChangePasswordPage() {
     event.preventDefault();
     if (next !== confirm) { setError('Hai lần nhập mật khẩu mới chưa khớp.'); return; }
     setBusy(true); setError('');
-    try { await changePassword(current, next); } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
+    try { await changePassword('', next); } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   }
 
   return (
@@ -27,7 +26,6 @@ export function ChangePasswordPage() {
           <h1>Đổi mật khẩu</h1>
           <p className="muted">Tài khoản của bạn đang dùng mật khẩu tạm. Đặt mật khẩu mới (ít nhất 10 ký tự) để tiếp tục.</p>
         </div>
-        <Field label="Mật khẩu hiện tại" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} />
         <Field label="Mật khẩu mới" type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} />
         <Field label="Nhập lại mật khẩu mới" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} error={error || undefined} />
         <Button type="submit" variant="primary" size="lg" block loading={busy}>Lưu mật khẩu mới</Button>

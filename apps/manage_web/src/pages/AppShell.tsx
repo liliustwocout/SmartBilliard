@@ -73,7 +73,7 @@ const NAV: NavItem[] = [
   { href: '#/staff', group: 'Thiết lập quán', label: 'Nhân viên', roles: ['owner'], active: r => r.name === 'staff' },
   { href: '#/reports', label: 'Báo cáo', roles: ['owner'], active: r => r.name === 'reports' },
   { href: '#/history', group: 'Vận hành', label: 'Lịch sử phiên', roles: ['owner', 'staff'], active: r => r.name === 'history' },
-  { href: '#/audit', group: 'Hệ thống', label: 'Nhật ký', roles: ['platform_admin'], active: r => r.name === 'audit' },
+  { href: '#/audit', group: 'Hệ thống', label: 'Nhật ký', roles: ['platform_admin', 'owner'], active: r => r.name === 'audit' },
   { href: '#/design', group: 'Công cụ', label: 'Giao diện mẫu', devOnly: true, active: r => r.name === 'design' },
 ];
 

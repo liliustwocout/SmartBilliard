@@ -21,6 +21,8 @@ export const ACTION_LABEL: Record<string, string> = {
   booking_no_show: 'Khách không đến', booking_settings_changed: 'Đổi luật đặt bàn/cọc', deposit_paid_mock: 'Trả cọc (mô phỏng)',
   checkin: 'Khách check-in', checkin_rejected: 'Check-in bị từ chối', game_settings_changed: 'Đổi cấu hình gamification',
   networks_changed: 'Đổi mạng wifi check-in', wheel_changed: 'Đổi vòng quay', wheel_spin: 'Khách quay thưởng', report_exported: 'Xuất báo cáo',
+  opening_hours_updated: 'Đổi giờ mở cửa', table_qr_rotated: 'Đổi mã QR bàn', edge_agent_created: 'Thêm máy highlight', guest_joined: 'Khách vào chơi thử',
+  match_disputed: 'Trận bị báo sai tỷ số', match_resolved_completed: 'Quầy chốt kết quả trận', match_resolved_cancelled: 'Quầy huỷ trận',
 };
 
 const ACTIONS = Object.entries(ACTION_LABEL).sort((a, b) => a[1].localeCompare(b[1], 'vi'));
@@ -28,10 +30,12 @@ const ACTIONS = Object.entries(ACTION_LABEL).sort((a, b) => a[1].localeCompare(b
 interface Filters { action: string; venueId: string; q: string; from: string; to: string }
 const EMPTY: Filters = { action: '', venueId: '', q: '', from: '', to: '' };
 
-export function AdminAuditPage() {
+/** Nhật ký toàn hệ thống cho quản trị; có `venueId` thì là nhật ký của riêng quán đó (chủ quán). */
+export function AdminAuditPage({ venueId }: { venueId?: number }) {
+  const ownVenue = venueId !== undefined;
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [debouncedQ, setDebouncedQ] = useState('');
-  const venues = useLoad(() => api<Page<VenueSummary>>('/admin/venues?limit=200'), []);
+  const venues = useLoad(async () => ownVenue ? null : api<Page<VenueSummary>>('/admin/venues?limit=200'), []);
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQ(filters.q.trim()), 300);
     return () => clearTimeout(timer);
@@ -43,7 +47,7 @@ export function AdminAuditPage() {
   if (debouncedQ) params.set('q', debouncedQ);
   if (filters.from) params.set('date_from', filters.from);
   if (filters.to) params.set('date_to', filters.to);
-  const { data, error, loading, reload } = useLoad(() => api<AuditRow[]>(`/admin/audit?${params.toString()}`), [params.toString()]);
+  const { data, error, loading, reload } = useLoad(() => api<AuditRow[]>(`${ownVenue ? `/venues/${venueId}` : '/admin'}/audit?${params.toString()}`), [params.toString()]);
 
   const active = filters.action !== '' || filters.venueId !== '' || filters.q !== '' || filters.from !== '' || filters.to !== '';
   const set = (patch: Partial<Filters>) => setFilters(current => ({ ...current, ...patch }));
@@ -59,9 +63,9 @@ export function AdminAuditPage() {
       <form className="filter-bar" role="search" aria-label="Bộ lọc nhật ký" onSubmit={e => e.preventDefault()}>
         <Combobox label="Hành động" value={filters.action} onChange={action => set({ action })} emptyLabel="Tất cả hành động"
           options={ACTIONS.map(([value, label]) => ({ value, label }))} />
-        <Combobox label="Quán" value={filters.venueId} onChange={venueId => set({ venueId })} emptyLabel="Tất cả quán"
-          options={(venues.data?.items ?? []).map(v => ({ value: String(v.id), label: v.name, hint: v.slug }))} />
-        <Field label="Tìm theo đối tượng hoặc người làm" placeholder="Ví dụ: bi-a-dai-nam, admin" value={filters.q} onChange={e => set({ q: e.target.value })} />
+        {!ownVenue && <Combobox label="Quán" value={filters.venueId} onChange={venueId => set({ venueId })} emptyLabel="Tất cả quán"
+          options={(venues.data?.items ?? []).map(v => ({ value: String(v.id), label: v.name, hint: v.slug }))} />}
+        <Field label="Tìm theo đối tượng hoặc người làm" placeholder={ownVenue ? 'Ví dụ: Bàn 1, 0901234567' : 'Ví dụ: bi-a-dai-nam, admin'} value={filters.q} onChange={e => set({ q: e.target.value })} />
         <Field label="Từ ngày" type="date" max={filters.to || today} value={filters.from} onChange={e => set({ from: e.target.value })} />
         <Field label="Đến ngày" type="date" min={filters.from || undefined} max={today} value={filters.to} onChange={e => set({ to: e.target.value })} />
         <Button variant="ghost" disabled={!active} onClick={() => setFilters(EMPTY)}>Xoá bộ lọc</Button>
@@ -75,11 +79,11 @@ export function AdminAuditPage() {
             <DataTable rows={data} rowKey={r => String(r.id)}
               empty={active
                 ? <EmptyState title="Không có hoạt động khớp" description="Thử bỏ bớt điều kiện hoặc mở rộng khoảng ngày." action={<Button onClick={() => setFilters(EMPTY)}>Xoá bộ lọc</Button>} />
-                : <EmptyState title="Chưa có hoạt động" description="Đăng nhập, tạo quán và đổi trạng thái tài khoản sẽ được ghi tại đây." />}
+                : <EmptyState title="Chưa có hoạt động" description={ownVenue ? 'Mở bàn, thu tiền, đặt lịch và thay đổi cài đặt của quán sẽ được ghi tại đây.' : 'Đăng nhập, tạo quán và đổi trạng thái tài khoản sẽ được ghi tại đây.'} />}
               columns={[
                 { key: 'at', header: 'Thời gian', render: r => dateTime(r.at) },
                 { key: 'action', header: 'Hành động', render: r => ACTION_LABEL[r.action] ?? r.action },
-                { key: 'venue', header: 'Quán', render: r => r.venue_name ?? '—' },
+                ...(ownVenue ? [] : [{ key: 'venue', header: 'Quán', render: (r: AuditRow) => r.venue_name ?? '—' }]),
                 { key: 'target', header: 'Đối tượng', render: r => r.target ?? '—' },
                 { key: 'actor', header: 'Người thực hiện', render: r => r.actor_login ?? '—' },
               ]} />

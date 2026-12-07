@@ -27,7 +27,8 @@ OpenAPI sinh tự động tại `/docs` khi chạy. Tài liệu này ghi **vai t
 | `POST /api/auth/guest` | ai cũng gọi | `{nickname}` (2–24 ký tự sau khi gộp khoảng trắng, không ký tự điều khiển Unicode `C*`); 201 cùng dạng `/api/auth/register` (`is_guest: true`), phiên 168 giờ, không áp throttle theo IP mà dùng trần toàn hệ thống theo giờ/ngày (`429`), 404 khi tắt, ghi audit `guest_joined`. Nếu tắt cấu hình hoặc đổi quán chơi thử, phiên khách mời cũ trả `401` |
 | `GET /api/auth/me` | đã đăng nhập | trả thêm `csrf_token` và `is_guest` |
 | `POST /api/auth/logout` | đã đăng nhập | |
-| `POST /api/auth/change-password` | đã đăng nhập | thu hồi phiên ở thiết bị khác; gỡ cờ `must_change_password`; khách mời bị từ chối (`403`) |
+| `POST /api/auth/change-password` | đã đăng nhập | thu hồi phiên ở thiết bị khác; gỡ cờ `must_change_password`; khi đang dùng mật khẩu tạm thì không cần `current_password`; khách mời bị từ chối (`403`) |
+| `GET /api/venues/{venue_id}/audit` | chủ quán của đúng quán | nhật ký của quán, lọc `action`, `q`, `date_from`, `date_to`, `limit` ≤ 500; không gồm hoạt động chơi thử, không trả `detail` |
 
 ## Admin nền tảng (`/api/admin`, chỉ `platform_admin`)
 
