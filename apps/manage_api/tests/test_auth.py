@@ -216,13 +216,14 @@ def test_forced_password_change_flow_and_other_sessions_revoked(env):
     headers = csrf_headers(first)
     change = lambda current, new: client.post("/api/auth/change-password", headers=headers,
                                               json={"current_password": current, "new_password": new})
-    assert change("sai-mat-khau", "Mat-khau-moi-2026").status_code == 400
     assert change(PASSWORD, "12345678901").status_code == 400  # toàn số
     assert change(PASSWORD, "short1").status_code == 400
     assert change(PASSWORD, PASSWORD).status_code == 400
     assert change(PASSWORD, "Mat-khau-moi-2026").status_code == 200
     assert client.get(f"/api/venues/{ids['a']}").status_code == 200
     assert second.get("/api/auth/me").status_code == 401  # thiết bị khác bị đăng xuất
+    # Hết mật khẩu tạm: đổi tiếp phải nhập đúng mật khẩu hiện tại.
+    assert change("sai-mat-khau", "Mat-khau-khac-2026").status_code == 400
     assert login(fresh_client(app), "owner-a", "Mat-khau-moi-2026").status_code == 200
 
 

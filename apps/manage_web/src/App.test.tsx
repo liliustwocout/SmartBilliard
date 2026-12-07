@@ -93,7 +93,7 @@ describe('authentication flow', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Đổi mật khẩu' })).toBeTruthy();
     expect(screen.queryByText('Tổng quan bàn')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: 'old-pass-123' } });
+    expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
     fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'Mat-khau-moi-2026' } });
     fireEvent.change(screen.getByLabelText('Nhập lại mật khẩu mới'), { target: { value: 'khac' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mật khẩu mới' }));

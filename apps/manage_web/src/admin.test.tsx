@@ -50,7 +50,7 @@ describe('navigation by role', () => {
     render(<App />);
     await screen.findByText('Chủ A');
     expect(screen.queryByRole('link', { name: 'Quán' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Nhật ký' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Nhật ký' })).toBeTruthy(); // chủ quán xem nhật ký quán mình
   });
 
   it('parses routes and hides the design page outside development', () => {

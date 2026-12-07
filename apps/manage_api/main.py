@@ -26,7 +26,7 @@ from apps.manage_api.payments import provider_for
 from apps.manage_api.shop_api import build_shop_api
 from apps.manage_api.trial import GuestTrial, build_trial_api
 from apps.manage_api.venue_api import build_venue_api
-from apps.manage_api.auth import Principal, build_auth
+from apps.manage_api.auth import GUEST_PREFIX, Principal, build_auth
 from apps.manage_api.textutil import fold
 from apps.manage_api.models import AuditLog, Base, User, Venue
 
@@ -121,12 +121,9 @@ def create_app(settings: ManageSettings | None = None,
             raise HTTPException(404, "Không tìm thấy quán.")
         return {"id": venue.id, "name": venue.name, "slug": venue.slug, "status": venue.status}
 
-    @app.get("/api/admin/audit")
-    def admin_audit(_: Annotated[Principal, Depends(require_roles("platform_admin"))],
-                    db: Annotated[Session, Depends(get_db)], limit: int = 100, action: str | None = None,
-                    venue_id: int | None = None, q: str = "", date_from: str | None = None, date_to: str | None = None):
+    def audit_rows(db: Session, query, limit: int, action: str | None, venue_id: int | None, q: str,
+                   date_from: str | None, date_to: str | None) -> list[dict]:
         """Lọc nhật ký: loại hành động, quán, từ khoá (đối tượng hoặc tên đăng nhập người làm), ngày theo giờ Việt Nam (UTC+7)."""
-        query = select(AuditLog)
         if action:
             query = query.where(AuditLog.action == action)
         if venue_id is not None:
@@ -157,6 +154,24 @@ def create_app(settings: ManageSettings | None = None,
         return [{"id": r.id, "at": r.at.isoformat() + "Z", "actor_user_id": r.actor_user_id,
                  "actor_login": logins.get(r.actor_user_id), "venue_id": r.venue_id, "venue_name": venues.get(r.venue_id),
                  "action": r.action, "target": r.target, "detail": r.detail} for r in rows]
+
+    @app.get("/api/admin/audit")
+    def admin_audit(_: Annotated[Principal, Depends(require_roles("platform_admin"))],
+                    db: Annotated[Session, Depends(get_db)], limit: int = 100, action: str | None = None,
+                    venue_id: int | None = None, q: str = "", date_from: str | None = None, date_to: str | None = None):
+        return audit_rows(db, select(AuditLog), limit, action, venue_id, q, date_from, date_to)
+
+    @app.get("/api/venues/{venue_id}/audit")
+    def venue_audit(venue_id: int, _: Annotated[Principal, Depends(require_venue_roles("owner"))],
+                    db: Annotated[Session, Depends(get_db)], limit: int = 100, action: str | None = None,
+                    q: str = "", date_from: str | None = None, date_to: str | None = None):
+        """Chủ quán xem nhật ký của đúng quán mình; bỏ hoạt động chơi thử, giấu tên đăng nhập quản trị hệ thống."""
+        guests = select(User.id).where(User.login.like(f"{GUEST_PREFIX}%"))
+        query = select(AuditLog).where(or_(AuditLog.actor_user_id.is_(None), AuditLog.actor_user_id.not_in(guests)))
+        rows = audit_rows(db, query, limit, action, venue_id, q, date_from, date_to)
+        admins = set(db.scalars(select(User.id).where(User.role == "platform_admin")))
+        return [{**row, "detail": {}, "actor_login": "Quản trị hệ thống" if row["actor_user_id"] in admins else row["actor_login"]}
+                for row in rows]
 
     @app.get("/api/health")
     async def health():

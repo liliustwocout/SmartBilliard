@@ -57,6 +57,7 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
     if (route.name === 'guest-wheel') return <AdminGuestWheelPage />;
     return <AdminOverviewPage />;
   }
+  if (route.name === 'audit' && user.role === 'owner' && user.venue) return <AdminAuditPage venueId={user.venue.id} />;
   if (route.name === 'history') return <HistoryPage />;
   if (route.name === 'bookings') return <BookingsPage />;
   if (route.name === 'matches') return <ShopMatchesPage />;
