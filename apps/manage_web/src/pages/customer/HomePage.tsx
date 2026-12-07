@@ -22,10 +22,7 @@ export function HomePage() {
   const venueId = user?.venue?.id ?? 0;
   const isGuest = Boolean(user?.is_guest);
   const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
-  const bookings = useLoad(
-    () => (isGuest ? Promise.resolve<BookingView[]>([]) : api<BookingView[]>(`/venues/${venueId}/my/bookings`)),
-    [venueId, isGuest],
-  );
+  const bookings = useLoad(() => api<BookingView[]>(`/venues/${venueId}/my/bookings`), [venueId]);
   const [code, setCode] = useState('');
   const [checkinError, setCheckinError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,10 +39,11 @@ export function HomePage() {
     return () => { cancelled = true; };
   }, [venueId]);
 
-  async function doCheckin() {
+  async function doCheckin(extraDay = false) {
     setBusy(true); setCheckinError('');
     try {
-      const result = await api<CheckinResult>(`/venues/${venueId}/my/checkin`, { body: { code: code.trim() || null } });
+      const body = extraDay ? { extra_day: true } : { code: code.trim() || null };
+      const result = await api<CheckinResult>(`/venues/${venueId}/my/checkin`, { body });
       if (result.already_checked_in) toast('info', 'Bạn đã check-in hôm nay rồi.');
       else {
         const added = result.points_added + (result.streak_bonus ?? 0);
@@ -86,10 +84,22 @@ export function HomePage() {
         <p className="member-streak"><strong className="num" data-testid="streak">🔥 {data.streak} ngày</strong> liên tiếp{data.best_streak > data.streak ? ` · kỷ lục ${data.best_streak} ngày` : ''}</p>
       </section>
 
-      {data.checkin_mode !== 'off' && (
+      {(data.checkin_mode !== 'off' || isGuest) && (
         <Card>
           <div className="stack">
-            {data.checked_in_today ? <p className="notice" role="status">Bạn đã check-in hôm nay. Hẹn gặp lại ngày mai!</p> : (
+            {data.checked_in_today ? (
+              <>
+                <p className="notice" role="status">Bạn đã check-in hôm nay. Hẹn gặp lại ngày mai!</p>
+                {isGuest && (
+                  <>
+                    {checkinError && <p className="field-error" role="alert">{checkinError}</p>}
+                    <div ref={checkinBtnRef} className="checkin-action">
+                      <Button variant="secondary" block loading={busy} onClick={() => void doCheckin(true)}>Giả lập thêm 1 ngày check-in</Button>
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
               <>
                 <h2>Check-in hôm nay</h2>
                 {data.next_milestone && <p className="muted">Check-in {data.next_milestone.days} ngày liên tiếp để nhận thêm +{data.next_milestone.bonus} điểm.</p>}
@@ -110,12 +120,11 @@ export function HomePage() {
         <a className="tile" href="#/my/spin"><span className="tile-count num">{data.tickets.length}</span><strong>Lượt quay</strong><span className="muted">{data.tickets.length > 0 ? 'Quay ngay' : 'Check-in để nhận'}</span></a>
         <a className="tile" href="#/my/wallet"><span className="tile-count num">{data.vouchers.length}</span><strong>Voucher</strong><span className="muted">Trong ví của bạn</span></a>
         <a className="tile" href="#/my/rank"><span className="tile-count" aria-hidden="true">★</span><strong>Xếp hạng</strong><span className="muted">Bảng Elo &amp; lịch sử đấu</span></a>
-        {!isGuest && (
-          <>
-            <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
-            <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
-          </>
+        {isGuest && (
+          <a className="tile" href="#/t/choi-thu"><span className="tile-count" aria-hidden="true">⚡</span><strong>Ghép trận QR</strong><span className="muted">Bàn mô phỏng, không cần quét</span></a>
         )}
+        <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
+        <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
       </div>
 
       {activeMatch && (
@@ -129,7 +138,7 @@ export function HomePage() {
         </Card>
       )}
 
-      {!isGuest && upcoming && (
+      {upcoming && (
         <Card className="booking-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2>Lịch đặt sắp tới</h2><Badge tone={BOOKING_LABEL[upcoming.status].tone}>{BOOKING_LABEL[upcoming.status].text}</Badge>

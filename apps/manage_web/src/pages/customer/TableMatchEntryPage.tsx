@@ -62,7 +62,7 @@ function AnonymousTableEntry({ code }: { code: string }) {
                 </Button>
                 {pub.data.guest_enabled && (
                   <Button variant="secondary" size="lg" block onClick={() => goTo('#/play')}>
-                    Chơi thử nhanh (Giao hữu, không tính Elo)
+                    Chơi thử nhanh (trận mô phỏng)
                   </Button>
                 )}
               </div>
@@ -84,7 +84,7 @@ function CustomerTableMatch({ code }: { code: string }) {
   const openList = useLoad(() => api<{ items: MatchView[] }>(`/venues/${venueId}/matches/open`), [venueId]);
 
   const [gameType, setGameType] = useState<GameType>('pool_8');
-  const [mode, setMode] = useState<MatchMode>(isGuest ? 'friendly' : 'ranked');
+  const [mode, setMode] = useState<MatchMode>('ranked');
   const [raceTo, setRaceTo] = useState('5');
   const [openChallenge, setOpenChallenge] = useState(true);
   const [joinCode, setJoinCode] = useState('');
@@ -102,7 +102,7 @@ function CustomerTableMatch({ code }: { code: string }) {
         body: {
           table_id: info.data.table.id,
           game_type: gameType,
-          mode: isGuest ? 'friendly' : mode,
+          mode,
           race_to: race,
           open_challenge: openChallenge,
         },
@@ -144,6 +144,7 @@ function CustomerTableMatch({ code }: { code: string }) {
         <h1>{info.data.table.name}</h1>
         <Badge tone="info">{user?.venue?.name}</Badge>
       </div>
+      {isGuest && <p className="muted">Bản chơi thử: không cần quét QR, đối thủ là máy.</p>}
 
       {error && <p className="field-error" role="alert">{error}</p>}
 
@@ -176,11 +177,10 @@ function CustomerTableMatch({ code }: { code: string }) {
             <SelectField label="Thể thức" value={gameType} onChange={e => setGameType(e.target.value as GameType)}>
               {(Object.keys(GAME_LABEL) as GameType[]).map(k => <option key={k} value={k}>{GAME_LABEL[k]}</option>)}
             </SelectField>
-            <SelectField label="Chế độ" value={isGuest ? 'friendly' : mode} disabled={isGuest} onChange={e => setMode(e.target.value as MatchMode)}>
+            <SelectField label="Chế độ" value={mode} onChange={e => setMode(e.target.value as MatchMode)}>
               <option value="ranked">Tính hạng Elo</option>
               <option value="friendly">Giao hữu (không tính Elo)</option>
             </SelectField>
-            {isGuest && <p className="muted">Tài khoản chơi thử chỉ đánh được trận Giao hữu. Đăng ký SĐT để đánh Tính hạng Elo.</p>}
             <Field label="Chạm mấy (Race to)" inputMode="numeric" value={raceTo} onChange={e => setRaceTo(e.target.value)} />
             <Switch label="Mở kèo cho cơ thủ khác trong quán thấy" checked={openChallenge} onChange={setOpenChallenge} />
             <Button type="submit" variant="primary" size="lg" block loading={busy}>Lập phòng chờ QR</Button>

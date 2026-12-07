@@ -17,9 +17,9 @@ import { PricingPlans, ScrollStory, TeamBlock, Timeline } from '../ui/LandingPar
 import type { Item } from '../ui/LandingParts';
 
 const STEPS: Item[] = [
-  ['name', 'Nhập biệt danh', 'Gõ một cái tên bất kỳ là vào được, không hỏi số điện thoại hay mật khẩu.'],
-  ['checkin', 'Check-in', 'Mỗi ngày bấm check-in một lần để cộng điểm và nhận thêm lượt quay.'],
-  ['wheel', 'Quay thưởng', 'Quay vòng may mắn. Điểm hoặc voucher trúng được nằm sẵn trong ví của bạn.'],
+  ['name', 'Nhập tên của bạn', 'Chỉ cần nhập tên là vào bản chơi thử, không cần số điện thoại hay mật khẩu.'],
+  ['checkin', 'Check-in và vòng quay', 'Check-in tích điểm, giả lập thêm ngày để quay thưởng và nhận voucher vào ví.'],
+  ['versus', 'Đủ mọi tính năng khách', 'Ghép trận QR tính Elo, đặt bàn, xem lịch sử chơi và lưu highlight mô phỏng.'],
 ];
 const FEATURES: Item[] = [
   ['bill', 'Mở bàn và tính tiền', 'Chốt giá giờ lúc mở, cộng đồ uống, in hoá đơn.'],
@@ -77,7 +77,7 @@ const FAQS: [string, ReactNode][] = [
   ['Trả trước 6 hoặc 12 tháng thì được giảm bao nhiêu?', 'Mỗi gói giảm một mức khác nhau. Chọn 6 tháng hoặc 12 tháng ở bảng giá để xem giá mỗi tháng và số tiền tiết kiệm của từng gói.'],
   ['Quán cần mua thiết bị gì để dùng?', 'Phần quản lý chạy trên trình duyệt của điện thoại hoặc máy tính và cần có Internet.'],
   ['Điểm và voucher có đổi ra tiền được không?', 'Không. Điểm và voucher chỉ dùng tại quán.'],
-  ['Chơi thử có cần số điện thoại không?', 'Không, chỉ cần biệt danh. Tài khoản chơi thử gắn với trình duyệt này, đăng xuất là mất.'],
+  ['Chơi thử có cần số điện thoại không?', 'Không, chỉ cần nhập tên là vào. Bạn thử được check-in, vòng quay, ghép trận, đặt bàn và highlight (đối thủ, quầy và camera là mô phỏng). Tài khoản chơi thử gắn với trình duyệt này, đăng xuất là mất.'],
 ];
 const SECTIONS = [['thuc-trang', 'Thực trạng'], ['giai-phap', 'Giải pháp'], ['cach-hoat-dong', 'Cách hoạt động'], ['choi-thu', 'Chơi thử'], ['thi-dau', 'Thi đấu'], ['bang-gia', 'Bảng giá'], ['hoi-dap', 'Hỏi đáp']];
 
@@ -132,7 +132,10 @@ export function LandingPage() {
           <nav className="landing-nav" aria-label="Các phần của trang">
             {SECTIONS.map(([id, label]) => <button key={id} type="button" aria-current={active === id ? 'true' : undefined} onClick={() => jumpTo(id)}>{label}</button>)}
           </nav>
-          <ThemeToggle />
+          <div className="landing-top-actions">
+            <a className="btn btn-secondary btn-sm" href="#/login">Quán đăng nhập</a>
+            <ThemeToggle />
+          </div>
         </div>
         <div className="landing-progress" aria-hidden="true" style={{ transform: `scaleX(${progress})` }} />
       </header>
@@ -151,10 +154,12 @@ export function LandingPage() {
               <Mascot mood="wave" size="head" />
               <div className="stack" style={{ gap: 'var(--space-2)' }}>
                 <div className="landing-hero-btns">
-                  <a className="btn btn-primary btn-lg" href="#/quay-thu">Chơi thử</a>
+                  <a className="btn btn-primary btn-lg" href={guest?.enabled ? '#/play' : '#/quay-thu'}>Chơi thử</a>
                   <button type="button" className="btn btn-lg btn-ghost-light" onClick={() => jumpTo('cach-hoat-dong')}>Xem cách hoạt động</button>
                 </div>
-                <p className="landing-hero-note">Quay thử vòng may mắn ngay trên trình duyệt, không cần đăng ký.</p>
+                <p className="landing-hero-note">{guest?.enabled
+                  ? 'Chỉ cần tên. Dùng thử mọi tính năng của khách; đối thủ, quầy và camera là mô phỏng.'
+                  : 'Quay thử vòng may mắn ngay trên trình duyệt, không cần đăng ký.'}</p>
               </div>
             </div>
           </div>
@@ -203,7 +208,7 @@ export function LandingPage() {
           <ol className="landing-steps">
             {STEPS.map(([art, title, text]) => <li key={title}><Art name={art} /><div><strong>{title}</strong><span>{text}</span></div></li>)}
           </ol>
-          <a className="btn btn-primary btn-lg" href="#/quay-thu">Quay thử ngay</a>
+          <a className="btn btn-primary btn-lg" href={guest?.enabled ? '#/play' : '#/quay-thu'}>{guest?.enabled ? 'Chơi thử ngay' : 'Quay thử ngay'}</a>
         </div>
         {prizes.length > 0 ? (
           <div className="landing-prizes">
@@ -268,7 +273,7 @@ export function LandingPage() {
         </div>
         <p className="foot-note">© {new Date().getFullYear()} SmartBilliard, PSI 2026.</p>
       </footer>
-      {!nearTop && <a className="landing-cta" href="#/quay-thu">Quay thử</a>}
+      {!nearTop && <a className="landing-cta" href={guest?.enabled ? '#/play' : '#/quay-thu'}>{guest?.enabled ? 'Chơi thử' : 'Quay thử'}</a>}
       {far && <button type="button" className="landing-up" onClick={toTop} aria-label="Lên đầu trang">↑</button>}
     </main>
   );

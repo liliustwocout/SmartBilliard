@@ -7,19 +7,28 @@ import { Card, DataTable, EmptyState, ErrorState, Skeleton } from '../../ui/comp
 export function LeaderboardPage() {
   const { state } = useAuth();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
+  const isGuest = Boolean(state.status === 'ready' && state.user.is_guest);
   const { data, error, reload } = useLoad(() => api<LeaderboardResponse>(`/venues/${venueId}/leaderboard`), [venueId]);
 
   return (
     <div className="stack">
       <div className="page-head">
         <h1>Bảng xếp hạng Elo</h1>
-        <a className="btn btn-secondary btn-sm" href="#/my/matches">Lịch sử trận</a>
+        {isGuest ? (
+          <div className="row">
+            <a className="btn btn-primary btn-sm" href="#/t/choi-thu">Ghép trận để lên hạng</a>
+            <a className="btn btn-secondary btn-sm" href="#/my/matches">Lịch sử trận</a>
+          </div>
+        ) : (
+          <a className="btn btn-secondary btn-sm" href="#/my/matches">Lịch sử trận</a>
+        )}
       </div>
 
       {error ? <Card><ErrorState message={error} onRetry={reload} /></Card>
         : !data ? <Skeleton height={200} />
         : (
           <>
+            {data.sample && <p className="notice" role="note">Bảng xếp hạng chơi thử: các cơ thủ "mẫu" là dữ liệu giả để minh hoạ.</p>}
             {data.me && (
               <Card>
                 <div className="profile-stats">

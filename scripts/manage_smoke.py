@@ -274,7 +274,16 @@ def run_guest(base: str, vid: int) -> None:
     assert checkin["already_checked_in"] is False and checkin["points_added"] == 10 and checkin["ticket_id"]
     spin = guest.call("POST", f"{v}/my/spins/{checkin['ticket_id']}/spin", {})
     assert spin["duplicate"] is False and spin["prize"]["kind"] in ("points", "nothing")
-    step("chơi thử: khách mời vào bằng biệt danh, check-in và quay thưởng")
+    keo = guest.call("GET", f"{v}/matches/open")["items"][0]
+    match = guest.call("POST", f"{v}/matches/{keo['id']}/join", {})
+    guest.call("POST", f"{v}/highlights/request", {"table_id": match["table_id"], "match_id": match["id"]}, expect=202)
+    guest.call("POST", f"{v}/matches/{match['id']}/submit", {"score1": 2, "score2": 5})
+    done = guest.call("POST", f"{v}/my/trial/matches/{match['id']}/opponent-confirm", {})
+    assert done["status"] == "COMPLETED" and done["player2"]["elo_delta"] > 0
+    assert guest.call("GET", f"{v}/leaderboard")["sample"] is True
+    guest.call("POST", f"{v}/my/trial/sessions", {}, expect=201)
+    assert guest.call("GET", f"{v}/my/sessions")["total"] == 1
+    step("chơi thử: vào bằng biệt danh, check-in, quay thưởng, trận mô phỏng, highlight, lịch sử")
 
 
 if __name__ == "__main__":

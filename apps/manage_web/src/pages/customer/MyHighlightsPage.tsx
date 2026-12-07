@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import type { VenueHighlightClipItem } from '../../api';
 import { useAuth } from '../../auth';
@@ -10,11 +10,19 @@ export function MyHighlightsPage() {
   const { state } = useAuth();
   const toast = useToast();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
+  const isGuest = Boolean(state.status === 'ready' && state.user.is_guest);
   const { data, error, reload } = useLoad(
     () => api<{ items: VenueHighlightClipItem[] }>(`/venues/${venueId}/my/highlights`),
     [venueId],
   );
   const [busy, setBusy] = useState(false);
+
+  const hasPending = isGuest && Boolean(data?.items.some(c => c.status !== 'READY' && c.status !== 'FAILED' && c.status !== 'EXPIRED'));
+  useEffect(() => {
+    if (!hasPending) return;
+    const t = setInterval(reload, 2000);
+    return () => clearInterval(t);
+  }, [hasPending, reload]);
 
   async function toggleShare(clip: VenueHighlightClipItem) {
     setBusy(true);
@@ -48,12 +56,14 @@ export function MyHighlightsPage() {
         <h1>Video Highlight của tôi</h1>
         <Button variant="secondary" size="sm" onClick={reload}>Làm mới</Button>
       </div>
+      {isGuest && <p className="muted">Video trong bản chơi thử là hình minh hoạ, không phải từ camera.</p>}
       {error ? <Card><ErrorState message={error} onRetry={reload} /></Card>
         : !data ? <Skeleton height={200} />
         : data.items.length === 0 ? (
           <EmptyState
             title="Chưa có video Highlight nào"
             description="Khi đang thi đấu tại bàn có hỗ trợ Highlight, bấm 'Lưu Highlight (20s vừa qua)' để lưu lại."
+            action={isGuest ? <a className="btn btn-primary" href="#/t/choi-thu">Ghép trận để thử</a> : undefined}
           />
         ) : (
           <div className="stack">

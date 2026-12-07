@@ -25,13 +25,12 @@ export function initials(name: string | undefined): string {
   return ((parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.slice(0, 2)) ?? '?').toUpperCase();
 }
 
-/** Khung dành cho khách, ưu tiên điện thoại: 5 mục ở đáy (4 mục với bản chơi thử). */
+/** Khung dành cho khách, ưu tiên điện thoại: 5 mục ở đáy. */
 export function CustomerShell({ page, back, children }: { page: CustomerPage; back?: { href: string; label: string }; children: ReactNode }) {
   const { state } = useAuth();
   const user = state.status === 'ready' ? state.user : null;
   const isGuest = Boolean(user?.is_guest);
-  const navItems = isGuest ? NAV.filter(item => item.page !== 'book') : NAV;
-  const index = navItems.findIndex(item => item.page === page);
+  const index = NAV.findIndex(item => item.page === page);
   return (
     <div className="customer-shell">
       <header className="customer-top">
@@ -39,19 +38,19 @@ export function CustomerShell({ page, back, children }: { page: CustomerPage; ba
         <a className="cx-avatar" href="#/my/profile" aria-label="Tài khoản của tôi">{initials(user?.display_name)}</a>
       </header>
       <main className="customer-main">
-        {isGuest && <p className="notice notice-warn guest-banner" role="note">Bản chơi thử: điểm và voucher không có giá trị quy đổi.</p>}
+        {isGuest && <p className="notice notice-warn guest-banner" role="note">Bản chơi thử: điểm và voucher không có giá trị quy đổi. Đối thủ, quầy và camera là mô phỏng.</p>}
         {back && <a className="back-link" href={back.href}>‹ {back.label}</a>}
         {children}
       </main>
-      <nav className={`customer-nav${isGuest ? ' customer-nav-guest' : ''}`} aria-label="Điều hướng khách">
+      <nav className="customer-nav" aria-label="Điều hướng khách">
         {index >= 0 && (
           <span
             className="cx-nav-indicator"
             aria-hidden="true"
-            style={{ '--cx-nav-index': index, '--cx-nav-count': navItems.length } as CSSProperties}
+            style={{ '--cx-nav-index': index, '--cx-nav-count': NAV.length } as CSSProperties}
           />
         )}
-        {navItems.map(item => (
+        {NAV.map(item => (
           <a key={item.page} href={item.href} className={item.page === 'spin' ? 'cx-nav-spin' : undefined} aria-current={item.page === page ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[item.page]}</svg>
             <span>{item.label}</span>

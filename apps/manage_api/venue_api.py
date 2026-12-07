@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from apps.manage_api.auth import Principal, audit, utc_naive
-from apps.manage_api.billing import quote
+from apps.manage_api.billing import quote, voucher_discount
 from apps.manage_api.models import BilliardTable, Deposit, Payment, PlaySession, SessionItem, User, Voucher
 
 TableType = Literal["pool", "carom", "snooker", "other"]
@@ -102,9 +102,7 @@ def build_venue_api(get_db: Callable, require_venue_roles: Callable, now_fn: Cal
         return db.scalar(select(Deposit.amount).where(Deposit.booking_id == session.booking_id, Deposit.status == "PAID")) or 0
 
     def voucher_discount_for(voucher: Voucher, table_amount: int, gross: int, rate: int) -> int:
-        if voucher.kind == "discount_vnd":
-            return min(voucher.value, gross)
-        return min(table_amount, (voucher.value * rate + 59) // 60)  # free_minutes: chỉ trừ vào tiền giờ
+        return voucher_discount(voucher.kind, voucher.value, table_amount, gross, rate)
 
     def usable_voucher(db: Session, venue_id: int, session: PlaySession, voucher_id: int, now: datetime) -> Voucher:
         voucher = db.get(Voucher, voucher_id)

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from apps.manage_api.auth import Principal, audit, utc_naive
+from apps.manage_api.auth import Principal, audit, is_guest, utc_naive
 from apps.manage_api.clip_storage import ClipStorage
 from apps.manage_api.models import (
     BilliardTable,
@@ -20,6 +20,7 @@ from apps.manage_api.models import (
     VenueHighlightClip,
 )
 from apps.manage_api.security import new_token, token_digest
+from apps.manage_api.trial import VIDEO as TRIAL_VIDEO, GuestTrial
 
 COOLDOWN_SECONDS = 15
 HOURLY_CAP_PER_TABLE = 15
@@ -59,6 +60,7 @@ def build_highlight_api(
     require_venue_roles: Callable,
     now_fn: Callable[[], datetime],
     storage: ClipStorage,
+    trial: GuestTrial,
     *,
     ttl_days: int = 7,
     max_clip_mb: int = 15,
@@ -244,7 +246,9 @@ def build_highlight_api(
 
     # ---------------- Yêu cầu & xem Highlight (Khách / Quầy) ----------------
     @router.get("/highlights/availability")
-    def highlight_availability(venue_id: int, _: VenueMember, db: Db):
+    def highlight_availability(venue_id: int, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return {"enabled": True}
         enabled = db.scalar(
             select(VenueEdgeAgent.id).where(
                 VenueEdgeAgent.venue_id == venue_id,
@@ -256,6 +260,9 @@ def build_highlight_api(
 
     @router.post("/highlights/request", status_code=202)
     def request_highlight(venue_id: int, body: RequestHighlightBody, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.request_clip(db, principal.user, venue_id, body.table_id, body.match_id,
+                                      body.pre_seconds, body.post_seconds)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
 
@@ -347,6 +354,8 @@ def build_highlight_api(
 
     @router.get("/my/highlights")
     def list_my_highlights(venue_id: int, principal: VenueMember, db: Db, limit: int = 40):
+        if is_guest(principal.user):
+            return trial.clips(db, principal.user)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
         my_match_ids = select(Match.id).where(
@@ -370,6 +379,8 @@ def build_highlight_api(
 
     @router.get("/matches/{match_id}/highlights")
     def list_match_highlights(venue_id: int, match_id: str, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.clips(db, principal.user, match_id)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
         match = db.get(Match, match_id)
@@ -390,6 +401,8 @@ def build_highlight_api(
 
     @router.get("/highlights/{clip_id}/video")
     def get_clip_video(venue_id: int, clip_id: str, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.clip_video(db, principal.user, clip_id)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
         clip = db.get(VenueHighlightClip, clip_id)
@@ -406,6 +419,8 @@ def build_highlight_api(
 
     @router.post("/highlights/{clip_id}/share")
     def toggle_clip_share(venue_id: int, clip_id: str, body: ShareHighlightBody, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.share_clip(db, principal.user, clip_id, body.enabled)
         clip = db.get(VenueHighlightClip, clip_id)
         if clip is None or clip.venue_id != venue_id:
             raise HTTPException(404, "Không tìm thấy highlight.")
@@ -419,6 +434,8 @@ def build_highlight_api(
 
     @router.delete("/highlights/{clip_id}")
     def delete_clip(venue_id: int, clip_id: str, principal: VenueMember, db: Db):
+        if is_guest(principal.user):
+            return trial.delete_clip(db, principal.user, clip_id)
         clip = db.get(VenueHighlightClip, clip_id)
         if clip is None or clip.venue_id != venue_id:
             raise HTTPException(404, "Không tìm thấy highlight.")
@@ -432,6 +449,13 @@ def build_highlight_api(
     # ---------------- Chia sẻ công khai ----------------
     @public_router.get("/highlights/{share_token}")
     def public_highlight_meta(share_token: str, db: Db):
+        shared = trial.shared_clip(db, share_token.strip())
+        if shared:
+            clip, venue_name = shared
+            view = trial.clip_view(clip)
+            return {"id": clip["id"], "venue_name": venue_name, "table_name": clip["table_name"],
+                    "duration_seconds": view["duration_seconds"], "created_at": clip["requested_at"],
+                    "expires_at": clip["expires_at"], "video_url": f"/api/public/highlights/{clip['share_token']}/video"}
         clip = db.scalar(select(VenueHighlightClip).where(VenueHighlightClip.share_token == share_token.strip()))
         if clip is None or clip.status != "READY" or clip.expires_at <= utc_naive(now_fn()):
             raise HTTPException(404, "Clip không tồn tại hoặc đã hết hạn.")
@@ -449,6 +473,8 @@ def build_highlight_api(
 
     @public_router.get("/highlights/{share_token}/video")
     def public_highlight_video(share_token: str, db: Db):
+        if trial.shared_clip(db, share_token.strip()):
+            return FileResponse(TRIAL_VIDEO, media_type="video/mp4", filename="highlight-choi-thu.mp4")
         clip = db.scalar(select(VenueHighlightClip).where(VenueHighlightClip.share_token == share_token.strip()))
         if clip is None or clip.status != "READY" or not clip.storage_key or clip.expires_at <= utc_naive(now_fn()):
             raise HTTPException(404, "Video không tồn tại hoặc đã hết hạn.")

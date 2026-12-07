@@ -696,7 +696,6 @@ dialog.sheet::backdrop { background: var(--overlay); }
 .chip-count { padding: 2px 12px; border-radius: 999px; background: var(--primary); color: var(--primary-ink); font-size: var(--text-lg); font-weight: 700; }
 
 .customer-nav { grid-template-columns: repeat(5, 1fr); align-items: end; border-top: 3px solid var(--wood); padding-bottom: env(safe-area-inset-bottom); }
-.customer-nav-guest { grid-template-columns: repeat(4, 1fr); }
 .guest-banner { margin: 0; }
 .customer-nav a { grid-template-rows: auto auto; gap: 2px; place-items: center; align-content: center; min-height: 62px; font-size: var(--text-xs); font-weight: 600; text-align: center; }
 .customer-nav a[aria-current="page"] { background: transparent; color: var(--brand); box-shadow: inset 0 3px 0 var(--primary); }
@@ -986,6 +985,9 @@ dialog.sheet::backdrop { background: var(--overlay); }
 .landing-top-in { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "brand theme" "nav nav"; align-items: center; gap: var(--space-1) var(--space-3); }
 .landing-top .brand { grid-area: brand; color: var(--brand); }
 .landing-top-in > :last-child { grid-area: theme; }
+.landing-top-actions { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.landing-top-actions > * { padding-inline: var(--space-2); }
+@media (max-width: 399px) { .landing-top .brand { font-size: var(--text-lg); } }
 .landing-nav { grid-area: nav; display: flex; justify-content: space-between; overflow-x: auto; }
 .landing-nav button { flex: none; min-height: 44px; padding: 0 var(--space-1); border: 0; background: none; font-weight: 600; font-size: var(--text-sm); }
 .landing-nav button:hover { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: var(--ball-yellow); text-underline-offset: 6px; }
@@ -1427,14 +1429,6 @@ dialog.sheet::backdrop { background: var(--overlay); }
 
 /* ===== Chuyển động chung cho mọi trang trong app (tắt khi giảm chuyển động) ===== */
 @media (prefers-reduced-motion: no-preference) {
-  /* Vào trang: từng khối trồi lên lần lượt. Đổi trang thì khối mới được gắn lại nên chạy lại. */
-  :is(.main, .customer-main) > * { animation: page-in .45s cubic-bezier(.2, .8, .2, 1) both; }
-  :is(.main, .customer-main) > :nth-child(2) { animation-delay: 50ms; }
-  :is(.main, .customer-main) > :nth-child(3) { animation-delay: 100ms; }
-  :is(.main, .customer-main) > :nth-child(4) { animation-delay: 150ms; }
-  :is(.main, .customer-main) > :nth-child(5) { animation-delay: 200ms; }
-  :is(.main, .customer-main) > :nth-child(n + 6) { animation-delay: 250ms; }
-
   /* Trang đăng nhập, chơi thử, đổi mật khẩu */
   .login-art { animation: page-fade .6s ease both; }
   .login-card, .customer-auth > * { animation: page-in .5s cubic-bezier(.2, .8, .2, 1) both; }
@@ -1613,13 +1607,7 @@ dialog.sheet::backdrop { background: var(--overlay); }
 }
 
 /* Chơi thử: bi 3D, thanh khởi động, chữ bay, sao nổ */
-.play-name, .play-meter { position: relative; }
-.play-meter { display: grid; gap: var(--space-2); }
-.play-meter-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--text-sm); min-height: 30px; }
-.play-meter-hint { color: var(--ink-faint); font-weight: 500; }
-.play-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--ball-green); color: #fff; font-family: var(--font-display); font-size: var(--text-md); }
-.play-meter-track { height: 14px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-.play-meter-fill { width: 0; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ball-yellow), var(--ball-green)); }
+.play-name { position: relative; }
 .play-float { position: absolute; right: 8px; top: 20px; z-index: 5; font-family: var(--font-display); font-weight: 700; font-size: var(--text-lg); color: var(--ball-green); pointer-events: none; white-space: nowrap; }
 .play-star { position: absolute; right: 40px; top: 6px; z-index: 5; color: var(--ball-yellow); font-size: 18px; pointer-events: none; text-shadow: 0 0 2px #10282a; }
 
@@ -1629,6 +1617,23 @@ dialog.sheet::backdrop { background: var(--overlay); }
 /* Nút đổi tên: căn giữa theo chiều cao ô nhập (nhãn 26px + ô 52px), nằm gọn trong ô */
 .play-name .play-dice { top: 30px; right: 4px; width: 44px; height: 44px; min-height: 0; padding: 0; line-height: 0; }
 .play-name .play-dice svg { display: block; }
+/* Trang nhập tên chơi thử: một cột cân giữa, thẻ tên ở trên, hai bước bằng nhau ở dưới. */
+.play-guest .play-in { grid-template-columns: minmax(0, 1fr); grid-template-areas: "back" "title" "card" "steps"; grid-template-rows: none; justify-items: center; align-content: center; min-height: 0; gap: var(--space-4); width: min(100% - 32px, 560px); }
+.play-guest .play-title { text-align: center; font-size: clamp(2rem, 8vw, 3.25rem); }
+.play-guest .play-card { width: 100%; padding: var(--space-5) var(--space-5) var(--space-6); }
+.play-guest .play-card form { width: 100%; }
+.play-guest .play-hello { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-2); text-align: center; }
+.play-guest .play-billy .tronvo-img { display: block; width: 112px; height: 112px; object-fit: contain; }
+.play-guest .play-name .input { padding-right: var(--space-3); text-align: center; }
+.play-guest .play-name .field-hint, .play-guest .play-name label { text-align: center; }
+.play-guest .play-actions { display: grid; gap: var(--space-2); }
+.play-guest .play-actions .btn { min-height: 52px; }
+.play-guest .play-steps { width: 100%; grid-auto-rows: 1fr; padding-top: 0; }
+.play-guest .play-steps li { grid-template-columns: 56px minmax(0, 1fr); padding: var(--space-3); border-radius: var(--radius-lg); background: rgb(6 42 44 / .4); border: 1px solid rgb(255 255 255 / .14); }
+.play-guest .play-step-art .art { width: 56px; }
+@media (min-width: 720px) {
+  .play-guest .play-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* ===== Trang quay thử (#/quay-thu): vòng quay lớn ở giữa, kết quả và túi quà bên cạnh ===== */
 .wd-in { position: relative; z-index: 1; display: grid; gap: var(--space-5); width: min(100% - 32px, 1180px); margin: 0 auto; padding: var(--space-3) 0 var(--space-7); }
@@ -1702,12 +1707,8 @@ dialog.sheet::backdrop { background: var(--overlay); }
 .win-billy { width: min(42vw, 200px); }
 
 /* ===== Chuyển cảnh ===== */
-/* Đổi trang: trang cũ mờ và lùi nhẹ, trang mới trồi lên (View Transitions API; trình duyệt không hỗ trợ thì đổi tức thì). */
-::view-transition-old(root) { animation: vt-out .32s cubic-bezier(.4, 0, 1, 1) both; }
-::view-transition-new(root) { animation: vt-in .45s cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes vt-out { to { opacity: 0; scale: .97; filter: blur(4px); } }
-@keyframes vt-in { from { opacity: 0; translate: 0 24px; scale: 1.02; } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+/* Đổi trang: chỉ hoà tan ngắn. Không trượt hay phóng cả màn hình, nên thanh trên và thanh dưới đứng yên. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 
 /* Màn trúng thưởng: mở bằng vòng tròn lan từ tâm vòng quay, đóng bằng vòng tròn thu lại. */
 @media (prefers-reduced-motion: no-preference) {
@@ -1773,7 +1774,6 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 :root[data-theme="dark"] .customer-top .cx-venue { color: #fff; }
 /* .customer-nav đã dùng position: fixed ở trên (làm gốc định vị cho .cx-nav-indicator) nên giữ cố định ở đáy màn hình */
 .customer-nav { --cx-nav-count: 5; }
-.customer-nav-guest { --cx-nav-count: 4; }
 .customer-nav a[aria-current="page"] { box-shadow: none; }
 .cx-nav-indicator { position: absolute; top: 0; left: 0; width: calc(100% / var(--cx-nav-count, 5)); height: 4px; border-radius: 999px; background: var(--ball-yellow); translate: calc(var(--cx-nav-index, 0) * 100%) 0; pointer-events: none; }
 @keyframes cx-spin-glow {
@@ -1924,7 +1924,7 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
   }
 }
 
-/* ===== Trang quản lý: chỉ vùng nội dung chuyển cảnh ===== */
+/* ===== Trang quản lý: vạch menu ===== */
 .nav { position: relative; }
 .side-indicator {
   position: absolute;
@@ -1934,21 +1934,6 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
   background: var(--primary);
   pointer-events: none;
 }
-@keyframes app-main-out {
-  to { opacity: 0; translate: 0 -8px; }
-}
-@keyframes app-main-in {
-  from { opacity: 0; translate: 0 12px; }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .shell .main { view-transition-name: app-main; }
-  ::view-transition-old(app-main) { animation: app-main-out .2s cubic-bezier(.4, 0, 1, 1) both; }
-  ::view-transition-new(app-main) { animation: app-main-in .3s cubic-bezier(.2, .8, .2, 1) both; }
-  :root:has(.shell)::view-transition-old(root),
-  :root:has(.shell)::view-transition-new(root) { animation: none; }
   .side-indicator { transition: top .35s cubic-bezier(.2, .8, .2, 1), height .35s cubic-bezier(.2, .8, .2, 1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(app-main),
-  ::view-transition-new(app-main) { animation: none; }
 }

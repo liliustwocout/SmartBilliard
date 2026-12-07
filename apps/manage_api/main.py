@@ -24,6 +24,7 @@ from apps.manage_api.match_api import build_match_api
 from apps.manage_api.report_api import build_report_api
 from apps.manage_api.payments import provider_for
 from apps.manage_api.shop_api import build_shop_api
+from apps.manage_api.trial import GuestTrial, build_trial_api
 from apps.manage_api.venue_api import build_venue_api
 from apps.manage_api.auth import Principal, build_auth
 from apps.manage_api.textutil import fold
@@ -81,16 +82,18 @@ def create_app(settings: ManageSettings | None = None,
         guest_max_per_day=settings.guest_max_per_day,
     )
     app.include_router(auth_router)
+    trial = GuestTrial(clock, settings.timezone)
+    app.include_router(build_trial_api(get_db, require_venue_roles, trial))
     app.include_router(build_admin(get_db, require_roles, clock))
     app.include_router(build_venue_api(get_db, require_venue_roles, clock, settings.timezone))
     app.include_router(build_shop_api(get_db, require_venue_roles, clock))
-    booking_router, public_router = build_booking_api(get_db, require_venue_roles, clock, settings.timezone, provider_for(settings.payment_provider))
+    booking_router, public_router = build_booking_api(get_db, require_venue_roles, clock, settings.timezone, provider_for(settings.payment_provider), trial)
     app.include_router(booking_router)
     app.include_router(public_router)
     app.include_router(build_report_api(get_db, require_venue_roles, clock, settings.timezone))
     app.include_router(build_game_api(get_db, require_venue_roles, clock, settings.timezone, settings.trusted_proxies,
                                       require_roles, settings.guest_venue_slug))
-    match_router, match_public = build_match_api(get_db, require_venue_roles, clock, settings.timezone, settings.guest_venue_slug)
+    match_router, match_public = build_match_api(get_db, require_venue_roles, clock, settings.timezone, settings.guest_venue_slug, trial)
     app.include_router(match_router)
     app.include_router(match_public)
     clip_storage = LocalDiskClipStorage(Path(settings.highlight_storage_dir))
@@ -99,6 +102,7 @@ def create_app(settings: ManageSettings | None = None,
         require_venue_roles,
         clock,
         clip_storage,
+        trial,
         ttl_days=settings.highlight_ttl_days,
         max_clip_mb=settings.highlight_max_clip_mb,
         max_venue_mb=settings.highlight_max_venue_mb,

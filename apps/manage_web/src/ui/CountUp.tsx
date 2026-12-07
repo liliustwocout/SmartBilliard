@@ -20,7 +20,9 @@ export function CountUp({ value, from = 0 }: { value: number; from?: number }) {
     const t0 = performance.now();
     const tick = (t: number) => {
       const k = Math.min(1, Math.max(0, (t - t0) / ms));
-      const v = Math.round((from + (to - from) * (1 - (1 - k) ** 3)) / 1000) * 1000;
+      // Chỉ làm tròn nghìn khi đang chạy số tiền lớn; điểm nhỏ phải giữ đúng giá trị.
+      const step = k < 1 && Math.abs(to) >= 10_000 ? 1000 : 1;
+      const v = Math.round((from + (to - from) * (1 - (1 - k) ** 3)) / step) * step;
       shownRef.current = v;
       setShown(v);
       if (k < 1) raf.current = requestAnimationFrame(tick);

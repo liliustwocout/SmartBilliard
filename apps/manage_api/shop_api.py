@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from apps.manage_api.admin import temp_password
-from apps.manage_api.auth import Principal, audit, utc_naive
+from apps.manage_api.auth import GUEST_PREFIX, Principal, audit, utc_naive
 from apps.manage_api.models import AuthSession, BilliardTable, Payment, PlaySession, Product, SessionItem, User, Venue
 from apps.manage_api.security import hash_password, password_problem
 from apps.manage_api.textutil import PHONE_RE, fold, normalize_phone
@@ -282,7 +282,8 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
 
     @router.get("/customers")
     def list_customers(venue_id: int, _: Operator, db: Db, q: str = "", limit: int = 50, offset: int = 0):
-        query = select(User).where(User.venue_id == venue_id, User.role == "customer").order_by(User.id.desc())
+        query = select(User).where(User.venue_id == venue_id, User.role == "customer",
+                                   ~User.login.startswith(GUEST_PREFIX)).order_by(User.id.desc())
         if q.strip():
             like = f"%{fold(q.strip())}%"
             query = query.where(or_(func.fold(User.display_name).like(like), User.login.like(like)))

@@ -73,7 +73,7 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | `GET/PUT /booking-settings` | đọc: O S C; ghi: O | cọc, thời gian giữ chỗ, hạn hoàn cọc, thời gian chờ khách |
 | `GET/PUT /opening-hours` | đọc: O S C; ghi: O | giờ mở cửa theo thứ (`weekday` 0=Thứ 2…6=Chủ nhật, giờ quán), bước 30 phút, `0 <= open_minute < close_minute <= 1800` (cho phép qua nửa đêm), cờ `closed`; mặc định 07:00–22:00 (`is_default: true` khi chưa cài). `PUT` nhận đủ 7 ngày, không tự huỷ lịch đã có, trả thêm `outside_bookings` (số lịch `PENDING` còn hạn / `CONFIRMED` sắp tới nằm ngoài giờ mới) và ghi audit `opening_hours_updated` |
 | `GET /availability?date=` | C | khoảng bận của từng bàn (không lộ ai đặt), kèm `open_windows` (UTC), `closed_today`, `next_open_date`, `hours_text` |
-| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra; `POST` trả `400` nếu lịch không nằm trọn trong một ca mở cửa (hoặc ngày nghỉ; chỉ áp dụng đặt online, không chặn quầy mở bàn); khách mời gọi `POST` bị từ chối `403` (`"Bản chơi thử không đặt bàn."`) |
+| `GET/POST /my/bookings` | C | bước 30 phút, tối đa 14 ngày tới, tối đa 3 lịch chưa diễn ra; `POST` trả `400` nếu lịch không nằm trọn trong một ca mở cửa (hoặc ngày nghỉ; chỉ áp dụng đặt online, không chặn quầy mở bàn); khách mời đi theo nhánh mô phỏng, xem "Bản chơi thử" |
 | `POST /my/bookings/{id}/deposit/mock-pay` | C | giả lập trả cọc → `CONFIRMED`; giữ chỗ quá hạn → `EXPIRED` |
 | `POST /my/bookings/{id}/cancel` | C | trước hạn hoàn cọc: hoàn; muộn: mất cọc |
 | `GET /my/sessions` | C | lịch sử chơi của chính mình |
@@ -89,7 +89,7 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng theo ngày (không đảm bảo, không giới hạn số quà/ngày); tỷ lệ và tồn kho vẫn áp dụng. Thống kê "lượt quay hôm nay" vì vậy không đếm khách chơi thử.
 | `GET /game-stats` | O | check-in/quay hôm nay, thưởng đảm bảo đã phát |
 | `GET /checkin-code` | O S | mã đổi theo chu kỳ (kỳ trước vẫn dùng được thêm một kỳ) |
-| `GET /my/game`, `POST /my/checkin`, `POST /my/spins/{ticket_id}/spin` | C | kết quả quay do máy chủ quyết định bằng `secrets`. Khách mời có `needs_code: false` và check-in qua luôn (`method: "guest"`) với mọi `checkin_mode` khác `off` (vẫn giữ luật 1 lần/ngày; `off` trả `409`) |
+| `GET /my/game`, `POST /my/checkin`, `POST /my/spins/{ticket_id}/spin` | C | kết quả quay do máy chủ quyết định bằng `secrets`. Khách mời có `needs_code: false` và check-in qua luôn (`method: "guest"`) với mọi `checkin_mode`, kể cả `off`. Khi hôm nay đã check-in, khách mời gửi `{"extra_day": true}` để giả lập thêm một ngày liền trước (cộng chuỗi, điểm, một lượt quay; tối đa 30 ngày, sau đó `409`). Khách thường bị bỏ qua trường này |
 
 ## Báo cáo (chỉ chủ quán)
 
@@ -140,7 +140,7 @@ Highlight storage: `MANAGE_HIGHLIGHT_STORAGE_DIR` (mặc định `data/manage_hi
 - `GET /api/public/tables/{code}`: trả `venue_id`, `venue_name`, `venue_slug`, `table_id`, `table_name`, `table_type`, `guest_enabled` (không lộ dữ liệu người chơi).
 - `GET /api/venues/{id}/tables/{table_id}/qr` (owner/staff), `POST .../qr/rotate` (owner, audit `table_qr_rotated`).
 - `GET /api/venues/{id}/tables/by-code/{code}`: tra cứu bàn + trận đang mở trên bàn (sau khi tự hết hạn phòng chờ 15 phút và tự chốt `PENDING_CONFIRM` quá 5 phút).
-- `GET /api/venues/{id}/matches/open`, `POST /api/venues/{id}/matches`, `POST /api/venues/{id}/matches/{mid}/join`, `POST /api/venues/{id}/matches/join-by-code`: ghép trận; 1 bàn tối đa 1 trận hoạt động (`one_active_match_per_table`); `is_guest` chỉ chơi `friendly`.
+- `GET /api/venues/{id}/matches/open`, `POST /api/venues/{id}/matches`, `POST /api/venues/{id}/matches/{mid}/join`, `POST /api/venues/{id}/matches/join-by-code`: ghép trận; 1 bàn tối đa 1 trận hoạt động (`one_active_match_per_table`); khách mời đi theo nhánh mô phỏng (xem "Bản chơi thử").
 - `PATCH /api/venues/{id}/matches/{mid}/score`, `POST .../submit` (nhập thẳng tỷ số cuối cùng, đặt `confirm_deadline_at = +5 phút`), `POST .../confirm` (idempotent, cộng Elo qua `match_rating_ledger`, tối đa 3 trận ranked/cặp/ngày), `POST .../dispute`, `POST .../cancel`.
 - `GET /api/venues/{id}/leaderboard`, `GET /api/venues/{id}/my/matches`, `GET /api/venues/{id}/matches` (owner/staff), `POST /api/venues/{id}/matches/{mid}/resolve` (owner/staff, audit).
 
@@ -150,3 +150,16 @@ Highlight storage: `MANAGE_HIGHLIGHT_STORAGE_DIR` (mặc định `data/manage_hi
 - `GET /api/venues/{id}/highlights` (quầy), `GET /my/highlights` (khách), `GET /matches/{mid}/highlights`, `GET /highlights/{cid}/video` (`FileResponse` hỗ trợ HTTP Range 206), `POST /highlights/{cid}/share`, `DELETE /highlights/{cid}`.
 - `GET /api/public/highlights/{share_token}`, `GET /api/public/highlights/{share_token}/video`: xem & tải công khai khi bật chia sẻ và chưa hết hạn.
 - Edge outbound (`Authorization: Bearer <edge_key>`): `GET /api/edge/highlight-jobs` (claim atomic `QUEUED` → `PROCESSING`), `POST /api/edge/highlight-jobs/{id}/upload` (stream `video/mp4` thô, kiểm tra magic bytes `ftyp` + giới hạn dung lượng), `POST /api/edge/highlight-jobs/{id}/fail`.
+
+## Bản chơi thử (tài khoản `guest-…`)
+Khách mời gọi **cùng các endpoint của khách** và nhận cùng dạng JSON, nhưng đặt bàn, cọc, trận đấu, Elo, highlight và lịch sử chơi là **mô phỏng**, lưu riêng trong bảng `guest_trials` (một dòng JSON mỗi khách, giữ 20 mục mới nhất mỗi loại). Không có dòng nào vào `bookings`, `matches`, `player_ratings`, `play_sessions` hay `venue_highlight_clips`, nên quầy, bảng xếp hạng thật, lịch bàn và báo cáo không thấy. Check-in, điểm, lượt quay và voucher vẫn ở bảng gamification của quán thử; `GET /game-stats` và `GET /customers` bỏ qua tài khoản khách mời.
+
+Điều kiện được bỏ qua: giờ mở cửa, trùng giờ, giới hạn số lịch; mã QR bàn (mã bất kỳ mở được một bàn); đối thủ (máy); camera và máy Edge (video minh hoạ dựng sẵn `apps/manage_api/assets/trial_highlight.mp4`, `READY` sau 3 giây). Quán thử chưa có bàn thì dùng 3 bàn ảo (id âm). `GET /leaderboard` trả thêm `sample: true` cùng các cơ thủ mẫu.
+
+Nút giả lập, chỉ khách mời (khách thường `403`):
+
+| Endpoint | Việc |
+|---|---|
+| `POST /my/trial/matches/{id}/opponent-join \| opponent-submit \| opponent-confirm \| staff-resolve` | thay đối thủ hoặc quầy |
+| `POST /my/trial/bookings/{id}/check-in \| checkout` | quầy nhận bàn; tính tiền (trừ cọc, tự dùng một voucher còn hạn) |
+| `POST /my/trial/sessions` | thêm một lượt chơi 60 phút đã tính tiền |
