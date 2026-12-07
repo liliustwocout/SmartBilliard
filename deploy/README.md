@@ -28,7 +28,7 @@ Phòng demo (`apps/api`, `apps/web`) không đưa lên mạng.
 6. `install -m 755 vps/update.sh /usr/local/sbin/smartbilliard-update`
 7. `systemctl daemon-reload && systemctl enable --now smartbilliard smartbilliard-backup.timer smartbilliard-update.timer`
 8. Thêm một site nginx riêng theo `vps/nginx.conf.example`, chạy `nginx -t`, `systemctl reload nginx`, rồi `certbot --nginx -d <tên miền>`.
-9. Web: chép `vercel.json.example` thành `apps/manage_web/vercel.json`, thay tên miền, chạy `vercel deploy --prod` trong `apps/manage_web`. Nếu không muốn lộ địa chỉ máy chủ trên repo công khai thì thêm file này vào `.git/info/exclude`.
+9. Web: chép `vercel.json.example` thành `apps/manage_web/vercel.json`, thay tên miền và commit file này. Trên Vercel, đặt Root Directory là `apps/manage_web` và kết nối repo, nhánh production là `main`.
 
 Tạo admin (người vận hành tự gõ mật khẩu):
 
@@ -54,7 +54,7 @@ Sao lưu hoặc kiểm schema lỗi thì bản cũ giữ nguyên. Bản mới kh
 
 **Quyền:** ai đẩy được code vào `main` thì code đó sẽ chạy trên VPS bằng user `smartbilliard`. Hãy bật bảo vệ nhánh `main` và bật xác thực hai bước cho tài khoản GitHub. Script cập nhật chạy bằng root và **không tự cập nhật từ repo**; khi sửa `vps/update.sh` phải cài lại tay (bước 6).
 
-**Web trên Vercel không tự deploy:** chạy `vercel deploy --prod` trong `apps/manage_web` trên máy có `vercel.json`. API và web đổi cùng lúc thì chờ API cập nhật xong rồi mới deploy web.
+**Web trên Vercel tự deploy khi `main` đổi** và không đợi CI, nên có thể lên trước API vài phút. Muốn build lại thì dùng Redeploy trên trang Vercel. Không chạy `vercel deploy` trong `apps/manage_web` nữa (Root Directory sẽ bị lặp), và không chạy ở gốc repo khi thư mục còn file riêng chưa commit. Trong ngày thi, không đẩy code vào `main`.
 
 ## Quay lui bằng tay
 
