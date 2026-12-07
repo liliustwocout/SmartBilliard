@@ -9,7 +9,7 @@ interface AuthApi {
   state: AuthState;
   login: (login: string, password: string, venueSlug?: string) => Promise<void>;
   register: (venueSlug: string, displayName: string, phone: string, password: string) => Promise<void>;
-  joinGuest: (nickname: string) => Promise<void>;
+  joinGuest: (nickname: string, venueSlug?: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
 }
@@ -87,8 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (pending) window.location.hash = pending;
       accept(user);
     },
-    joinGuest: async (nickname) => {
-      const user = await api<AuthUser>('/auth/guest', { body: { nickname } });
+    joinGuest: async (nickname, venueSlug) => {
+      const body = venueSlug ? { nickname, venue_slug: venueSlug } : { nickname };
+      const user = await api<AuthUser>('/auth/guest', { body });
       resetEntryHash();
       accept(user);
     },

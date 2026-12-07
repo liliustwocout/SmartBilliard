@@ -1,5 +1,6 @@
 import { money } from '../format';
 import type { Snapshot } from '../types';
+import { AlertsPanel } from '../AlertsPanel';
 import { SettingsEditor } from './SettingsEditor';
 
 export type SystemViewProps = {
@@ -96,6 +97,8 @@ export function SystemView({ data, locked, onNotice, onError }: SystemViewProps)
           Camera, vẽ polygon và hai chế độ REAL_CLUB / MINI_TABLE nằm ngoài Phase 2. Ngưỡng, tự mở bàn, nguồn camera và giá giờ chỉnh ngay bên dưới.
         </div>
       </section>
+
+      <AlertsPanel timezone={data.timezone} locked={locked} onNotice={onNotice} onError={onError} />
 
       <SettingsEditor data={data} locked={locked} onNotice={onNotice} onError={onError} />
     </div>

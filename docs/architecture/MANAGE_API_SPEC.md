@@ -138,12 +138,13 @@ nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng t
 Highlight storage: `MANAGE_HIGHLIGHT_STORAGE_DIR` (mặc định `data/manage_highlights`), `MANAGE_HIGHLIGHT_TTL_DAYS` (mặc định 7), `MANAGE_HIGHLIGHT_MAX_CLIP_MB` (mặc định 15), `MANAGE_HIGHLIGHT_MAX_VENUE_MB` (mặc định 500).
 
 ## QR Matching & Xếp hạng Elo (`/api/venues/{id}/...` & `/api/public/tables/{code}`)
-- `GET /api/public/tables/{code}`: trả `venue_id`, `venue_name`, `venue_slug`, `table_id`, `table_name`, `table_type`, `guest_enabled` (không lộ dữ liệu người chơi).
+- `GET /api/public/tables/{code}`: trả `venue_id`, `venue_name`, `venue_slug`, `table_id`, `table_name`, `table_type`, `allow_friendly`, `guest_enabled` (không lộ dữ liệu người chơi).
+- `GET /api/venues/{id}/match-settings` (`owner`/`staff`), `PUT /api/venues/{id}/match-settings` (`owner`, audit `match_settings_changed`): bật/tắt `allow_friendly` và `allow_guest_qr` (cho phép khách quét QR vào chơi nhanh không cần SĐT qua `POST /api/auth/guest` kèm `venue_slug`; khách QR-only bị chặn check-in/quay thưởng với 403).
 - `GET /api/venues/{id}/tables/{table_id}/qr` (owner/staff), `POST .../qr/rotate` (owner, audit `table_qr_rotated`).
-- `GET /api/venues/{id}/tables/by-code/{code}`: tra cứu bàn + trận đang mở trên bàn (sau khi tự hết hạn phòng chờ 15 phút và tự chốt `PENDING_CONFIRM` quá 5 phút).
-- `GET /api/venues/{id}/matches/open`, `POST /api/venues/{id}/matches`, `POST /api/venues/{id}/matches/{mid}/join`, `POST /api/venues/{id}/matches/join-by-code`: ghép trận; 1 bàn tối đa 1 trận hoạt động (`one_active_match_per_table`); khách mời đi theo nhánh mô phỏng (xem "Bản chơi thử").
-- `PATCH /api/venues/{id}/matches/{mid}/score`, `POST .../submit` (nhập thẳng tỷ số cuối cùng, đặt `confirm_deadline_at = +5 phút`), `POST .../confirm` (idempotent, cộng Elo qua `match_rating_ledger`, tối đa 3 trận ranked/cặp/ngày), `POST .../dispute`, `POST .../cancel`.
-- `GET /api/venues/{id}/leaderboard`, `GET /api/venues/{id}/my/matches`, `GET /api/venues/{id}/matches` (owner/staff), `POST /api/venues/{id}/matches/{mid}/resolve` (owner/staff, audit).
+- `GET /api/venues/{id}/tables/by-code/{code}`: tra cứu bàn + trận đang mở trên bàn (sau khi tự hết hạn phòng chờ 15 phút và tự chốt `PENDING_CONFIRM` quá 5 phút); `table` trả kèm `allowed_game_types` phù hợp với `table_type`, kèm `allow_friendly`.
+- `GET /api/venues/{id}/matches/open`, `POST /api/venues/{id}/matches`, `POST /api/venues/{id}/matches/{mid}/join`, `POST /api/venues/{id}/matches/join-by-code`: ghép trận; 1 bàn tối đa 1 trận hoạt động (`one_active_match_per_table`); khách thử nền tảng (`is_trial`) đi theo nhánh mô phỏng (xem "Bản chơi thử"), khách chơi nhanh QR tại quán chỉ chơi `friendly`; `POST /matches` kiểm tra `allow_friendly` và `game_type` khớp `table_type` (`pool` → `pool_8`/`pool_9`/`pool_10`, `carom` → `carom`, `snooker` → `snooker`, `other` → tất cả; trả 400 nếu không phù hợp).
+- `PATCH /api/venues/{id}/matches/{mid}/score`, `POST .../submit` (nhập thẳng tỷ số cuối cùng, đặt `confirm_deadline_at = +5 phút`), `POST .../confirm` (idempotent, cộng Elo tổng quán & Elo theo bộ môn qua `match_rating_ledger`, tối đa 3 trận ranked/cặp/ngày), `POST .../dispute`, `POST .../cancel`. `match_view` trả thêm `discipline`, `rating_status` (`applied` | `friendly` | `guest` | `daily_pair_cap`) và `player.tier`.
+- `GET /api/venues/{id}/leaderboard` (`discipline=all|pool|carom|snooker`, `q`, `limit`, `offset`; trả `total`, `has_more`, `tier`, `win_rate`, bảo đảm `me.rank == item.rank`), `GET /api/venues/{id}/my/matches` (kèm `rank`, `tier`, `win_rate`, `by_discipline`), `GET /api/venues/{id}/matches` (owner/staff), `POST /api/venues/{id}/matches/{mid}/resolve` (owner/staff, audit), `POST /api/venues/{id}/matches/{mid}/correct` (owner, audit `match_corrected_completed` / `match_voided_completed`, tính lại toàn bộ Elo quán theo thứ tự thời gian).
 
 ## Highlight Edge ↔ Cloud
 - `GET|POST /api/venues/{id}/edge-agents`, `PATCH /api/venues/{id}/edge-agents/{aid}` (owner): tạo khoá Edge (hiện 1 lần, lưu SHA-256), bật/tắt `highlight_enabled` (tắt mặc định) hoặc thu hồi khoá.
@@ -164,3 +165,13 @@ Nút giả lập, chỉ khách mời (khách thường `403`):
 | `POST /my/trial/matches/{id}/opponent-join \| opponent-submit \| opponent-confirm \| staff-resolve` | thay đối thủ hoặc quầy |
 | `POST /my/trial/bookings/{id}/check-in \| checkout` | quầy nhận bàn; tính tiền (trừ cọc, tự dùng một voucher còn hạn) |
 | `POST /my/trial/sessions` | thêm một lượt chơi 60 phút đã tính tiền |
+
+## Cảnh báo vận hành qua Telegram Bot API
+- Biến môi trường tuỳ chọn trên Manage API: `MANAGE_TELEGRAM_BOT_TOKEN`, `MANAGE_TELEGRAM_BOT_USERNAME`, `MANAGE_TELEGRAM_WEBHOOK_SECRET`, `MANAGE_TELEGRAM_API_BASE`. Thuần thư viện chuẩn `urllib.request`, không thêm dependency vào `requirements-manage.txt`.
+- Cấu hình & kênh theo quán (chỉ `owner`):
+  - `GET|PUT /api/venues/{id}/alert-settings`: bật/tắt cảnh báo (tắt mặc định) theo từng sự kiện (`notify_unbilled`, `notify_camera_offline`, `notify_session_void`, `notify_start_backdate`, `notify_match_dispute`), `include_snapshot`, `cooldown_seconds` (`30..86400`), kèm trạng thái bot.
+  - `GET /api/venues/{id}/alerts/channels`, `POST .../telegram/link` (tạo mã liên kết `t.me/<bot>?start=<code>` hiệu lực 10 phút), `POST .../telegram/sync` (đối soát `getUpdates` 1 chạm cho môi trường localhost), `POST .../telegram/manual` (thêm trực tiếp bằng `chat_id`), `PATCH|DELETE .../channels/{cid}`.
+  - `POST /api/venues/{id}/alerts/test` (503 nếu chưa có bot token, 409 nếu chưa có kênh `ACTIVE`), `GET /api/venues/{id}/alerts/deliveries`.
+- Webhook Telegram: `POST /api/webhooks/telegram` — xác thực `X-Telegram-Bot-Api-Secret-Token` bằng `hmac.compare_digest` (403 nếu sai), tự kích hoạt kênh `PENDING` khi nhận `/start <code>`.
+- Edge Alert Relay: `POST /api/edge/alerts` (`Authorization: Bearer <edge_key>`, 202 Accepted) — nhận `UNBILLED_PLAY_ALERT`, `CAMERA_OFFLINE`, `CAMERA_RECOVERED` (kèm ảnh JPEG base64 ≤ 400 KB nếu bật), tự giữ tiền tố `[MÔ PHỎNG]` / `[VIDEO DEMO]` và phát qua Telegram của quán.
+- Hook vận hành tự động (bất đồng bộ): `POST /sessions/{id}/void` (`SESSION_VOIDED`), `PATCH /sessions/{id}/start` (`SESSION_START_BACKDATED`), `POST /matches/{id}/dispute` (`MATCH_DISPUTED`).

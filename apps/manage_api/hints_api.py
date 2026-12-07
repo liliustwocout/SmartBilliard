@@ -103,7 +103,13 @@ def _greeting_part(hour: int) -> str:
     return "tối"
 
 
-def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> list[Hint]:
+def customer_hints(
+    db: Session,
+    user: User,
+    now: datetime,
+    zone: ZoneInfo,
+    guest_venue_slug: str | None = None,
+) -> list[Hint]:
     naive_now = utc_naive(now)
     local_now = now.astimezone(zone) if now.tzinfo else now.replace(tzinfo=timezone.utc).astimezone(zone)
     today = local_now.date().isoformat()
@@ -199,7 +205,13 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                 db.scalar(select(VenueNetwork.id).where(VenueNetwork.venue_id == venue_id).limit(1)) is not None
             )
         # Khách mời check-in không cần wifi hay mã, nên thiếu cấu hình mạng không chặn lời nhắc.
-        checkin_available = mode != "off" and (is_guest(user) or not (mode in ("wifi", "wifi_and_code") and not has_network))
+        # Tuy nhiên khách chơi nhanh qua QR tại quán thường (không phải quán demo nền tảng) không check-in/quay thưởng.
+        is_qr_only = False
+        if is_guest(user):
+            venue_row = db.get(Venue, venue_id)
+            slug_norm = guest_venue_slug.strip().lower() if guest_venue_slug else None
+            is_qr_only = not (slug_norm and venue_row is not None and venue_row.slug == slug_norm)
+        checkin_available = (not is_qr_only) and mode != "off" and (is_guest(user) or not (mode in ("wifi", "wifi_and_code") and not has_network))
 
         if checkin_available:
             checked_today = (
@@ -247,7 +259,7 @@ def customer_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                     )
 
         # 3. Lượt quay may mắn còn hạn
-        if wheel_enabled:
+        if wheel_enabled and not is_qr_only:
             active_prizes = list(
                 db.scalars(
                     select(WheelPrize).where(WheelPrize.venue_id == venue_id, WheelPrize.status == "ACTIVE")
@@ -676,6 +688,7 @@ def build_hints_api(
     current_principal: Callable,
     now_fn: Callable[[], datetime],
     timezone_name: str,
+    guest_venue_slug: str | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api", tags=["hints"])
     zone = ZoneInfo(timezone_name)
@@ -689,7 +702,7 @@ def build_hints_api(
         if user.must_change_password:
             items: list[Hint] = []
         elif user.role == "customer":
-            items = rank(customer_hints(db, user, now, zone))
+            items = rank(customer_hints(db, user, now, zone, guest_venue_slug=guest_venue_slug))
         elif user.role in ("owner", "staff"):
             items = rank(operator_hints(db, user, now, zone))
         elif user.role == "platform_admin":

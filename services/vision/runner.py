@@ -226,6 +226,12 @@ class CameraRunner:
         with self._lock:
             return self._latest_frame.copy() if self._latest_frame is not None else None
 
+    def get_latest_frame_and_detections(self) -> tuple[np.ndarray | None, list[Detection]]:
+        with self._lock:
+            frame = self._latest_frame.copy() if self._latest_frame is not None else None
+            dets = list(self._latest_detections)
+            return frame, dets
+
     def get_latest_frame_jpeg(self) -> bytes | None:
         return self.get_stream_frame(annotated=False)[1]
 

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.manage_api.models import AuditLog, AuthSession, User, Venue
+from apps.manage_api.models import AuditLog, AuthSession, User, Venue, VenueMatchSettings
 from apps.manage_api.netutil import client_ip as resolve_client_ip
 from apps.manage_api.security import DUMMY_HASH, hash_password, new_token, password_problem, token_digest, verify_password
 from apps.manage_api.textutil import PHONE_RE, normalize_phone
@@ -71,6 +71,7 @@ class RegisterBody(BaseModel):
 
 class GuestJoinBody(BaseModel):
     nickname: str
+    venue_slug: str | None = Field(default=None, max_length=60)
 
 
 class ChangePasswordBody(BaseModel):
@@ -78,11 +79,18 @@ class ChangePasswordBody(BaseModel):
     new_password: str = Field(max_length=200)
 
 
-def public_user(user: User, venue: Venue | None, csrf_token: str | None = None) -> dict:
+def public_user(
+    user: User,
+    venue: Venue | None,
+    csrf_token: str | None = None,
+    *,
+    is_trial: bool | None = None,
+) -> dict:
     return {
         "id": user.id, "role": user.role, "login": user.login, "display_name": user.display_name,
         "must_change_password": user.must_change_password,
         "is_guest": is_guest(user),
+        **({"is_trial": is_trial} if is_trial is not None else {}),
         "venue": {"id": venue.id, "name": venue.name, "slug": venue.slug} if venue else None,
         **({"csrf_token": csrf_token} if csrf_token else {}),
     }
@@ -90,8 +98,8 @@ def public_user(user: User, venue: Venue | None, csrf_token: str | None = None) 
 
 class Principal:
     """Người đang đăng nhập đã được xác minh cho request hiện tại."""
-    def __init__(self, user: User, session: AuthSession, venue: Venue | None):
-        self.user, self.session, self.venue = user, session, venue
+    def __init__(self, user: User, session: AuthSession, venue: Venue | None, *, is_trial: bool = False):
+        self.user, self.session, self.venue, self.is_trial = user, session, venue, is_trial
 
 
 def build_auth(
@@ -120,6 +128,17 @@ def build_auth(
             return None
         return venue
 
+    def is_demo_guest(user: User, venue: Venue | None) -> bool:
+        return bool(is_guest(user) and guest_slug and venue is not None and venue.slug == guest_slug)
+
+    def venue_allows_guest(db: Session, venue: Venue | None) -> bool:
+        if venue is None or venue.status != "ACTIVE":
+            return False
+        if guest_slug and venue.slug == guest_slug:
+            return True
+        settings = db.get(VenueMatchSettings, venue.id)
+        return bool(settings and settings.allow_friendly and settings.allow_guest_qr)
+
     def request_ip(request: Request) -> str:
         peer = request.client.host if request.client else None
         return resolve_client_ip(peer, request.headers.get("x-forwarded-for"), trusted_proxies) or "unknown"
@@ -146,13 +165,13 @@ def build_auth(
         venue = db.get(Venue, user.venue_id) if user and user.venue_id else None
         if user is None or user.status != "ACTIVE" or (venue is not None and venue.status != "ACTIVE"):
             raise HTTPException(401, "Tài khoản hoặc quán đã bị khoá.")
-        if is_guest(user) and (not guest_slug or venue is None or venue.slug != guest_slug):
+        if is_guest(user) and not venue_allows_guest(db, venue):
             raise HTTPException(401, "Chế độ chơi thử đã tắt.")
         if request.method not in SAFE_METHODS and not (csrf and csrf == session.csrf_token):
             raise HTTPException(403, "Thiếu hoặc sai mã CSRF.")
         session.last_seen_at = now
         db.commit()
-        return Principal(user, session, venue)
+        return Principal(user, session, venue, is_trial=is_demo_guest(user, venue))
 
     def require_roles(*roles: str) -> Callable:
         def dependency(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
@@ -178,7 +197,7 @@ def build_auth(
         db.commit()
         response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax",
                             secure=cookie_secure, path="/")
-        return public_user(user, venue, csrf)
+        return public_user(user, venue, csrf, is_trial=is_demo_guest(user, venue))
 
     def require_venue_roles(*roles: str) -> Callable:
         """Vai trò trong ĐÚNG quán của URL. Quản trị nền tảng không vận hành quán nên không nằm trong các vai trò này."""
@@ -197,9 +216,14 @@ def build_auth(
 
     @auth_router.post("/guest", status_code=201)
     def join_guest(body: GuestJoinBody, response: Response, db: Annotated[Session, Depends(get_db)]):
-        venue = active_guest_venue(db)
-        if venue is None:
-            raise HTTPException(404, "Chế độ chơi thử đang tắt.")
+        if body.venue_slug and body.venue_slug.strip():
+            venue = db.scalar(select(Venue).where(Venue.slug == body.venue_slug.strip().lower()))
+            if not venue_allows_guest(db, venue):
+                raise HTTPException(404, "Chế độ chơi thử đang tắt.")
+        else:
+            venue = active_guest_venue(db)
+            if venue is None:
+                raise HTTPException(404, "Chế độ chơi thử đang tắt.")
         nickname = clean_nickname(body.nickname)
         now = clock()
         naive_now = utc_naive(now)
@@ -304,7 +328,7 @@ def build_auth(
 
     @auth_router.get("/me")
     def me(principal: Annotated[Principal, Depends(current_principal)]):
-        return public_user(principal.user, principal.venue, principal.session.csrf_token)
+        return public_user(principal.user, principal.venue, principal.session.csrf_token, is_trial=principal.is_trial)
 
     @auth_router.post("/logout")
     def logout(response: Response, principal: Annotated[Principal, Depends(current_principal)],

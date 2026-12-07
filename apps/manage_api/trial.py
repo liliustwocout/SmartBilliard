@@ -456,7 +456,7 @@ def build_trial_api(get_db: Callable, require_venue_roles: Callable, trial: Gues
     Db = Annotated[Session, Depends(get_db)]
 
     def guest_only(principal: Annotated[Principal, Depends(require_venue_roles("customer"))]) -> Principal:
-        if not is_guest(principal.user):
+        if not principal.is_trial:
             raise HTTPException(403, "Chức năng này chỉ có trong bản chơi thử.")
         return principal
 

@@ -247,7 +247,7 @@ def build_highlight_api(
     # ---------------- Yêu cầu & xem Highlight (Khách / Quầy) ----------------
     @router.get("/highlights/availability")
     def highlight_availability(venue_id: int, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return {"enabled": True}
         enabled = db.scalar(
             select(VenueEdgeAgent.id).where(
@@ -260,7 +260,7 @@ def build_highlight_api(
 
     @router.post("/highlights/request", status_code=202)
     def request_highlight(venue_id: int, body: RequestHighlightBody, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.request_clip(db, principal.user, venue_id, body.table_id, body.match_id,
                                       body.pre_seconds, body.post_seconds)
         now = now_fn()
@@ -354,7 +354,7 @@ def build_highlight_api(
 
     @router.get("/my/highlights")
     def list_my_highlights(venue_id: int, principal: VenueMember, db: Db, limit: int = 40):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.clips(db, principal.user)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
@@ -379,7 +379,7 @@ def build_highlight_api(
 
     @router.get("/matches/{match_id}/highlights")
     def list_match_highlights(venue_id: int, match_id: str, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.clips(db, principal.user, match_id)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
@@ -401,7 +401,7 @@ def build_highlight_api(
 
     @router.get("/highlights/{clip_id}/video")
     def get_clip_video(venue_id: int, clip_id: str, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.clip_video(db, principal.user, clip_id)
         now = now_fn()
         cleanup_venue_clips(db, venue_id, now)
@@ -419,7 +419,7 @@ def build_highlight_api(
 
     @router.post("/highlights/{clip_id}/share")
     def toggle_clip_share(venue_id: int, clip_id: str, body: ShareHighlightBody, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.share_clip(db, principal.user, clip_id, body.enabled)
         clip = db.get(VenueHighlightClip, clip_id)
         if clip is None or clip.venue_id != venue_id:
@@ -434,7 +434,7 @@ def build_highlight_api(
 
     @router.delete("/highlights/{clip_id}")
     def delete_clip(venue_id: int, clip_id: str, principal: VenueMember, db: Db):
-        if is_guest(principal.user):
+        if principal.is_trial:
             return trial.delete_clip(db, principal.user, clip_id)
         clip = db.get(VenueHighlightClip, clip_id)
         if clip is None or clip.venue_id != venue_id:

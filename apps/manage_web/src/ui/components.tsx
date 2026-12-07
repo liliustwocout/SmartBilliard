@@ -47,11 +47,12 @@ export function SelectField({ label, error, id, children, ...rest }: { label: st
   );
 }
 
-export function Switch({ checked, onChange, label, id }: {
+export function Switch({ checked, onChange, label, id, disabled }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
   id?: string;
+  disabled?: boolean;
 }) {
   const auto = useId();
   const inputId = id ?? auto;
@@ -64,6 +65,7 @@ export function Switch({ checked, onChange, label, id }: {
           type="checkbox"
           role="switch"
           checked={checked}
+          disabled={disabled}
           onChange={e => onChange(e.target.checked)}
         />
         <span className="switch-track" aria-hidden="true">
