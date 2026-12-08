@@ -80,6 +80,7 @@ export function SpinPage() {
         >
           {revealed.voucher && <p>Mã voucher: <strong className="num voucher-code">{revealed.voucher.code}</strong><br /><span className="muted">Dùng trước {dateTime(revealed.voucher.expires_at)}</span></p>}
           {revealed.prize.kind === 'points' && <p className="muted">Tổng điểm của bạn: {revealed.points}.</p>}
+          {revealed.prize.kind === 'gift' && <p className="muted">Đưa màn hình này cho nhân viên quầy để nhận quà.</p>}
           {revealed.prize.kind === 'nothing' && (
             <p className="muted">
               {isGuest

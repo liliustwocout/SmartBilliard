@@ -308,7 +308,7 @@ class PointLedger(Base):
 class WheelPrize(Base):
     __tablename__ = "wheel_prizes"
     __table_args__ = (
-        CheckConstraint("kind IN ('points', 'discount_vnd', 'free_minutes', 'nothing')"),
+        CheckConstraint("kind IN ('points', 'discount_vnd', 'free_minutes', 'gift', 'nothing')"),
         CheckConstraint("weight_bp >= 0 AND weight_bp <= 10000"),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE')"),
         CheckConstraint("value >= 0"),

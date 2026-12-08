@@ -120,6 +120,7 @@ function PrizeIcon({ kind, color }: { kind: WheelPrizePublic['kind']; color: str
   if (kind === 'points') return <path d="M0 -9 L2.6 -2.8 L9.2 -2.6 L4 1.6 L5.8 8.2 L0 4.4 L-5.8 8.2 L-4 1.6 L-9.2 -2.6 L-2.6 -2.8 Z" fill={color} stroke="none" />;
   if (kind === 'discount_vnd') return <><path d="M-8 -3 L-3 -8 L8 -8 L8 3 L3 8 Z" /><circle cx="3.5" cy="-3.5" r="1.6" fill={color} stroke="none" /></>;
   if (kind === 'free_minutes') return <><circle r="8.2" /><path d="M0 -4.5 V0 L3.4 2.2" /></>;
+  if (kind === 'gift') return <><rect x="-8" y="-3" width="16" height="11" /><path d="M-9 -3 H9 M0 -3 V8 M0 -3 C-2 -9 -8 -8 -5 -4 M0 -3 C2 -9 8 -8 5 -4" /></>;
   return <><circle cx="-3.6" cy="-3.6" r="3.4" fill={color} stroke="none" /><circle cx="3.6" cy="-3.6" r="3.4" fill={color} stroke="none" />
     <circle cx="-3.6" cy="3.6" r="3.4" fill={color} stroke="none" /><circle cx="3.6" cy="3.6" r="3.4" fill={color} stroke="none" /><path d="M0 0 L3 9" /></>;
 }

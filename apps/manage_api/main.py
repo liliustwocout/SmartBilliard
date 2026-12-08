@@ -31,6 +31,7 @@ from apps.manage_api.venue_api import build_venue_api
 from apps.manage_api.auth import GUEST_PREFIX, Principal, build_auth
 from apps.manage_api.textutil import fold
 from apps.manage_api.models import AuditLog, Base, User, Venue
+from apps.manage_api.schema_upgrade import upgrade_schema
 
 
 def create_app(settings: ManageSettings | None = None,
@@ -59,6 +60,7 @@ def create_app(settings: ManageSettings | None = None,
     @asynccontextmanager
     async def lifespan(_app):
         Base.metadata.create_all(engine)
+        upgrade_schema(engine)
         yield
         alert_service.shutdown()
         engine.dispose()

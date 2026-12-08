@@ -675,3 +675,54 @@ def test_wheel_ready_needs_two_prizes_and_a_blank():
     assert not game_api.wheel_ready([P(kind="nothing")])
     assert not game_api.wheel_ready([P(kind="points"), P(kind="points")])
     assert game_api.wheel_ready([P(kind="points"), P(kind="nothing")])
+
+
+# ---------- quà hiện vật ----------
+
+def test_gift_prize_uses_stock_and_gives_no_points_or_voucher(p, monkeypatch):
+    wheel = set_wheel(p, [{"name": "Kitkat", "kind": "gift", "value": 999, "weight_bp": 10000, "stock": 1},
+                          {"name": "Chúc may mắn", "kind": "nothing", "weight_bp": 0}])
+    assert wheel["prizes"][0]["kind"] == "gift" and wheel["prizes"][0]["value"] == 0 and wheel["prizes"][0]["stock"] == 1
+    monkeypatch.setattr(game_api.secrets, "randbelow", lambda n: 0)
+    result = spin(p["cust"], p, checked_in_ticket(p["cust"], p)).json()
+    assert result["prize"] == {"id": wheel["prizes"][0]["id"], "name": "Kitkat", "kind": "gift", "value": 0}
+    assert result["voucher"] is None and result["points"] == 10  # chỉ điểm check-in
+    with Session(p["app"].state.engine) as db:
+        assert db.scalar(select(WheelPrize.stock_remaining).where(WheelPrize.name == "Kitkat")) == 0
+        assert db.scalar(select(func.count()).select_from(Voucher)) == 0
+        assert db.scalar(select(func.count()).select_from(PointLedger).where(PointLedger.reason == "wheel")) == 0
+
+
+def test_old_database_wheel_table_is_upgraded_for_gift(tmp_path):
+    """DB tạo từ bản cũ có CHECK không gồm 'gift': khởi động phải dựng lại bảng, giữ nguyên dữ liệu."""
+    import sqlite3
+    path = tmp_path / "old.db"
+    app = create_app(ManageSettings(database_url=f"sqlite:///{path}"), Clock())
+    with TestClient(app, base_url="http://127.0.0.1"):
+        with Session(app.state.engine) as db:
+            venue = Venue(name="Quán cũ", slug="quan-cu", created_at=START.replace(tzinfo=None))
+            db.add(venue)
+            db.flush()
+            db.add(WheelPrize(venue_id=venue.id, name="+5 điểm", kind="points", value=5, weight_bp=10000, position=0, voucher_valid_days=30))
+            db.commit()
+    con = sqlite3.connect(path)
+    sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'wheel_prizes'").fetchone()[0]
+    con.execute("PRAGMA writable_schema=ON")  # giả lập lược đồ của bản cũ
+    con.execute("UPDATE sqlite_master SET sql = ? WHERE name = 'wheel_prizes'", (sql.replace("'gift', ", ""),))
+    con.commit()
+    con.close()
+    con = sqlite3.connect(path)
+    assert "'gift'" not in con.execute("SELECT sql FROM sqlite_master WHERE name = 'wheel_prizes'").fetchone()[0]
+    con.close()
+
+    app = create_app(ManageSettings(database_url=f"sqlite:///{path}"), Clock())
+    with TestClient(app, base_url="http://127.0.0.1"):
+        with Session(app.state.engine) as db:
+            row = db.scalar(select(WheelPrize))
+            assert (row.name, row.kind, row.value) == ("+5 điểm", "points", 5)
+            db.add(WheelPrize(venue_id=row.venue_id, name="Kitkat", kind="gift", value=0, weight_bp=0, position=1, voucher_valid_days=30))
+            db.commit()
+    con = sqlite3.connect(path)
+    assert con.execute("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'wheel_prizes'").fetchone()[0] >= 1
+    assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    con.close()

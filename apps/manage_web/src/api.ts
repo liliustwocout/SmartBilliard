@@ -95,7 +95,7 @@ export interface Availability {
 export interface MySession { id: string; table_name: string | null; started_at: string; ended_at: string | null; billable_minutes: number | null; total: number | null; deposit_applied: number }
 export interface PublicVenue { name: string; slug: string }
 
-export type PrizeKind = 'points' | 'discount_vnd' | 'free_minutes' | 'nothing';
+export type PrizeKind = 'points' | 'discount_vnd' | 'free_minutes' | 'gift' | 'nothing';
 export interface WheelPrizePublic { id: number; name: string; kind: PrizeKind; value: number }
 export interface VoucherView { id: number; code: string; label: string; kind: 'discount_vnd' | 'free_minutes'; value: number; expires_at: string }
 export interface GameState {

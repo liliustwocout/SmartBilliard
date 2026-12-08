@@ -63,7 +63,7 @@ class NetworksBody(BaseModel):
 class PrizeItem(BaseModel):
     id: int | None = None
     name: str = Field(min_length=1, max_length=80)
-    kind: Literal["points", "discount_vnd", "free_minutes", "nothing"]
+    kind: Literal["points", "discount_vnd", "free_minutes", "gift", "nothing"]
     value: int = Field(default=0, ge=0, le=1_000_000)
     weight_bp: int = Field(ge=0, le=10000)
     stock: int | None = Field(default=None, ge=0, le=100000)
@@ -514,6 +514,8 @@ def build_game_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
                 raise HTTPException(400, f"Ô \"{i.name}\": giảm từ 1.000 đến 1.000.000 ₫.")
             if i.kind == "free_minutes" and not 5 <= i.value <= 600:
                 raise HTTPException(400, f"Ô \"{i.name}\": số phút miễn phí từ 5 đến 600.")
+            if i.kind in ("gift", "nothing"):
+                i.value = 0  # quà hiện vật nhận tại quầy: tên ô là món quà, không có giá trị số
         settings = settings_for(db, venue_id)
         if settings.min_daily_prizes > 0 and not any(i.kind != "nothing" and i.stock != 0 for i in items):
             raise HTTPException(400, "Cần ít nhất một phần thưởng thật còn hàng để đảm bảo thưởng mỗi ngày.")

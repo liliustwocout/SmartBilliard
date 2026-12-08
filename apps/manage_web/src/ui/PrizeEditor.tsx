@@ -1,7 +1,9 @@
 import type { OwnerPrize, PrizeKind } from '../api';
 import { Button, Field, SelectField } from './components';
 
-const KIND_LABEL: Record<PrizeKind, string> = { points: 'Điểm', discount_vnd: 'Giảm giá (₫)', free_minutes: 'Miễn phí (phút)', nothing: 'Chúc may mắn' };
+const KIND_LABEL: Record<PrizeKind, string> = { points: 'Điểm', discount_vnd: 'Giảm giá (₫)', free_minutes: 'Miễn phí (phút)', gift: 'Quà tặng', nothing: 'Chúc may mắn' };
+/** Quà tặng là món hiện vật (tên ô là món quà); không có giá trị số. */
+const noValue = (kind: PrizeKind) => kind === 'nothing' || kind === 'gift';
 
 export interface PrizeDraft { id?: number; name: string; kind: PrizeKind; value: string; percent: string; stock: string; days: string }
 
@@ -23,7 +25,7 @@ export const newPrize = (): PrizeDraft => ({ name: '', kind: 'points', value: '1
 
 /** Đổi bản nháp sang dữ liệu gửi máy chủ; `problem` khác rỗng thì không được gửi. */
 export function toPayload(rows: PrizeDraft[]) {
-  const prizes = rows.map(r => ({ id: r.id ?? null, name: r.name, kind: r.kind, value: r.kind === 'nothing' ? 0 : Number(r.value), weight_bp: toBp(r.percent),
+  const prizes = rows.map(r => ({ id: r.id ?? null, name: r.name, kind: r.kind, value: noValue(r.kind) ? 0 : Number(r.value), weight_bp: toBp(r.percent),
     stock: r.kind === 'nothing' || r.stock.trim() === '' ? null : Number(r.stock), voucher_valid_days: Number(r.days) || 30 }));
   let problem = '';
   if (prizes.some(p => !p.name.trim() || !Number.isFinite(p.value) || !Number.isFinite(p.weight_bp) || p.weight_bp < 0)) problem = 'Kiểm tra lại tên, giá trị và tỷ lệ của các ô.';
@@ -41,7 +43,7 @@ export function PrizeRows({ rows, onChange }: { rows: PrizeDraft[]; onChange: (r
           <SelectField label="Loại" value={r.kind} onChange={e => update(i, { kind: e.target.value as PrizeKind })}>
             {(Object.keys(KIND_LABEL) as PrizeKind[]).map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
           </SelectField>
-          <Field label="Giá trị" inputMode="numeric" disabled={r.kind === 'nothing'} value={r.kind === 'nothing' ? '' : r.value} onChange={e => update(i, { value: e.target.value })} />
+          <Field label="Giá trị" inputMode="numeric" disabled={noValue(r.kind)} value={noValue(r.kind) ? '' : r.value} onChange={e => update(i, { value: e.target.value })} />
           <Field label="Tỷ lệ (%)" inputMode="decimal" value={r.percent} onChange={e => update(i, { percent: e.target.value })} />
           <Field label="Còn lại" inputMode="numeric" disabled={r.kind === 'nothing'} value={r.stock} onChange={e => update(i, { stock: e.target.value })} placeholder="Không giới hạn" />
           <Button variant="ghost" aria-label={`Xoá ô ${r.name}`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>✕</Button>
