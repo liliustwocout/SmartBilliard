@@ -1,0 +1,67 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-vietnamese-600-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-vietnamese-700-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-vietnamese-400-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-vietnamese-600-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0a4f52; font-family: "Be Vietnam Pro", sans-serif; }
+    #bill-cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    #bill-shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+    #bill-row { position: absolute; left: 690px; top: 446px; width: 540px; height: 50px; border-radius: 10px; background: rgba(242,194,48,.28); border: 3px solid #f2c230; transform-origin: 0 50%; }
+    #bill-slot { position: absolute; left: 1250px; top: 120px; width: 560px; height: 30px; border-radius: 15px; background: #10282a; box-shadow: 0 10px 24px rgba(6,30,32,.4); }
+    #bill-paper-mask { position: absolute; left: 1276px; top: 135px; width: 508px; height: 820px; overflow: hidden; }
+    #bill-paper { position: absolute; left: 0; top: 0; width: 508px; padding: 44px 40px 40px; background: #fffdf7; color: #10282a; box-shadow: 0 18px 36px rgba(6,30,32,.35);
+      -webkit-mask: linear-gradient(#000 0 0) top/100% calc(100% - 14px) no-repeat, radial-gradient(circle at 10px 0, transparent 9px, #000 10px) bottom/20px 14px repeat-x; }
+    #bill-paper h4 { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 46px; line-height: 1; }
+    #bill-paper .meta { margin-top: 6px; font-size: 28px; color: #5f7a7c; padding-bottom: 18px; border-bottom: 2px dashed #a9bebb; }
+    .bill-line { display: flex; justify-content: space-between; align-items: baseline; padding: 18px 0; border-bottom: 2px dashed #cddad8; font-size: 30px; }
+    .bill-line small { display: block; font-size: 28px; color: #5f7a7c; }
+    .bill-line b { white-space: nowrap; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 44px; }
+    #bill-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; padding: 16px 18px; background: #10282a; color: #fff; border-radius: 12px; font-size: 28px; font-weight: 600; white-space: nowrap; }
+    #bill-total b { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 58px; color: #f2c230; }
+    #bill-data { position: absolute; left: 24px; bottom: 24px; padding: 6px 14px; border-radius: 8px; background: rgba(16,40,42,.78); color: #e8f2f0; font-size: 28px; }
+  </style>
+  <div id="root" data-composition-id="bill" data-width="1920" data-height="1080">
+    <div id="bill-cam">
+      <img id="bill-shot" src="assets/screens/owner-checkout.png" alt="Bảng chi tiết Bàn 01: tiền giờ, dịch vụ, tổng hoá đơn" />
+      <div id="bill-row"></div>
+    </div>
+    <div id="bill-slot"></div>
+    <div id="bill-paper-mask">
+      <div id="bill-paper">
+        <h4>HOÁ ĐƠN · BÀN 01</h4>
+        <div class="meta">CLB Bi-a Sao Mai · 88 phút</div>
+        <div class="bill-line" id="bill-l1"><div>Tiền giờ<small>88 phút × 60.000 đ/giờ</small></div><b>88.000 đ</b></div>
+        <div class="bill-line" id="bill-l2"><div>Tiền món<small>Red Bull × 2</small></div><b>36.000 đ</b></div>
+        <div id="bill-total"><span>Tổng hoá đơn</span><b>124.000 đ</b></div>
+      </div>
+    </div>
+    <div id="bill-data">Dữ liệu minh hoạ</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#bill-cam", { transformOrigin: "0 0" });
+    // Mở: từ Bàn 01 đã phóng to, bảng chi tiết hiện ra và camera đặt bảng sang trái
+    const s = 1.22;
+    tl.fromTo("#bill-cam", { x: 960 - 960 * 1.7, y: 540 - 540 * 1.7, scale: 1.7, opacity: 0 }, { x: 600 - 960 * s, y: 560 - 540 * s, scale: s, opacity: 1, duration: .6, ease: "power2.out" }, 0);
+    // "món được cộng thẳng vào bàn": dòng Red Bull × 2 sáng lên
+    tl.fromTo("#bill-row", { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: .4, ease: "power3.out" }, 1.45);
+    // "Bấm tính tiền": khe máy in hiện ra, hoá đơn chạy xuống
+    tl.fromTo("#bill-slot", { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: .3, ease: "power3.out" }, 3.3);
+    tl.fromTo("#bill-paper", { clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 66% 0)", duration: .9, ease: "power1.out" }, 3.6);
+    // "tiền giờ", "tiền món", "tổng hoá đơn": mỗi lần in thêm một đoạn
+    tl.to("#bill-paper", { clipPath: "inset(0 0 46% 0)", duration: .4, ease: "power1.out" }, 4.65);
+    tl.fromTo("#bill-l1", { backgroundColor: "rgba(242,194,48,0)" }, { backgroundColor: "rgba(242,194,48,.25)", duration: .2, yoyo: true, repeat: 1 }, 4.75);
+    tl.to("#bill-paper", { clipPath: "inset(0 0 25% 0)", duration: .4, ease: "power1.out" }, 5.45);
+    tl.fromTo("#bill-l2", { backgroundColor: "rgba(242,194,48,0)" }, { backgroundColor: "rgba(242,194,48,.25)", duration: .2, yoyo: true, repeat: 1 }, 5.55);
+    tl.to("#bill-paper", { clipPath: "inset(0 0 0% 0)", duration: .45, ease: "power1.out" }, 6.3);
+    tl.fromTo("#bill-total", { scale: .9 }, { scale: 1, duration: .45, ease: "back.out(2)" }, 6.55);
+    // Ra: hoá đơn và màn hình lui, để thẻ camera vào
+    tl.to(["#bill-cam", "#bill-paper-mask", "#bill-slot", "#bill-data"], { opacity: 0, duration: .35, ease: "power2.in" }, 8.75);
+    window.__timelines["bill"] = tl;
+  </script>
+</template>
