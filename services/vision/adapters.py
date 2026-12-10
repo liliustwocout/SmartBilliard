@@ -9,6 +9,7 @@ Supports:
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import threading
@@ -76,6 +77,8 @@ class FileVideoSource:
         self._fps: float = 30.0
         self._width: int = 0
         self._height: int = 0
+        self._frame_count: int = 0
+        self._pos_frame: float = 0.0
         self._last_frame_time: float = 0.0
 
         self._open()
@@ -94,9 +97,13 @@ class FileVideoSource:
             logger.error("Failed to open video file: %s", self.file_path)
             return
 
-        self._fps = float(self._cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        raw_fps = float(self._cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        self._fps = raw_fps if math.isfinite(raw_fps) and raw_fps > 0 else 30.0
         self._width = int(self._cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
         self._height = int(self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        raw_count = float(self._cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0.0)
+        self._frame_count = max(0, int(round(raw_count))) if math.isfinite(raw_count) and raw_count > 0 else 0
+        self._pos_frame = 0.0
         self._status = "CONNECTED"
 
     @property
@@ -110,6 +117,50 @@ class FileVideoSource:
     @property
     def resolution(self) -> tuple[int, int]:
         return (self._width, self._height)
+
+    @property
+    def duration_seconds(self) -> float:
+        with self._lock:
+            if self._status in ("CLOSED", "ERROR") or self._cap is None:
+                return 0.0
+            if self._frame_count <= 0 or self._fps <= 0:
+                return 0.0
+            return self._frame_count / self._fps
+
+    @property
+    def position_seconds(self) -> float:
+        with self._lock:
+            if self._status in ("CLOSED", "ERROR") or self._cap is None:
+                return 0.0
+            if self._fps <= 0:
+                return 0.0
+            pos = self._pos_frame / self._fps
+            if self._frame_count > 0:
+                return min(max(pos, 0.0), self._frame_count / self._fps)
+            return max(pos, 0.0)
+
+    def seek(self, seconds: float) -> bool:
+        """Seek to a timestamp in seconds, clamped to [0, duration - 1 frame]."""
+        if not math.isfinite(seconds):
+            return False
+        with self._lock:
+            if self._status in ("CLOSED", "ERROR"):
+                return False
+            if self._cap is None or not self._cap.isOpened():
+                return False
+            if self._frame_count <= 0 or self._fps <= 0:
+                return False
+            max_frame = max(0, self._frame_count - 1)
+            max_seconds = max_frame / self._fps
+            clamped = min(max(float(seconds), 0.0), max_seconds)
+            target_frame = min(max(int(round(clamped * self._fps)), 0), max_frame)
+            if not self._cap.set(cv2.CAP_PROP_POS_FRAMES, float(target_frame)):
+                return False
+            self._pos_frame = float(target_frame)
+            self._last_frame_time = 0.0
+            if self._status == "EOF":
+                self._status = "CONNECTED"
+            return True
 
     def read(self) -> tuple[bool, np.ndarray | None]:
         with self._lock:
@@ -135,10 +186,15 @@ class FileVideoSource:
                     if not ret or frame is None:
                         self._status = "EOF"
                         return False, None
+                    pos = float(self._cap.get(cv2.CAP_PROP_POS_FRAMES) or 0.0)
+                    self._pos_frame = pos if math.isfinite(pos) and pos > 0 else 1.0
+                    return True, frame
                 else:
                     self._status = "EOF"
                     return False, None
 
+            pos = float(self._cap.get(cv2.CAP_PROP_POS_FRAMES) or 0.0)
+            self._pos_frame = pos if math.isfinite(pos) and pos > 0 else self._pos_frame + 1.0
             return True, frame
 
     def close(self) -> None:

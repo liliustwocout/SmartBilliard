@@ -98,6 +98,11 @@ class TableZoneMapper:
     def update_config(self, config: CalibrationConfig) -> None:
         self.config = config
 
+    def reset(self) -> None:
+        """Reset temporal posture/motion history stored in the analyzer."""
+        if hasattr(self.analyzer, "reset"):
+            self.analyzer.reset()
+
     def _resolve_by_play_surface_affinity(self, det: Any, standing_matched: list[int]) -> int | None:
         """Assign ambiguous/occluded player by upper-body & hand reach onto a single table's play_polygon."""
         del standing_matched

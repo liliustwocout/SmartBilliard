@@ -39,6 +39,14 @@ class VisionPipeline:
         self.felt_detector = felt_detector or FeltMotionDetector()
         self.inference_skipped = False
 
+    def reset_temporal_state(self) -> None:
+        """Clear temporal tracker, felt-motion, and pose/motion history state."""
+        self.tracker.reset()
+        if self.felt_detector is not None:
+            self.felt_detector.reset()
+        if self.mapper is not None and hasattr(self.mapper, "reset"):
+            self.mapper.reset()
+
 
     def process_next_frame(
         self, timestamp: float | None = None

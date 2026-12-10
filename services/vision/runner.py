@@ -9,6 +9,7 @@ Features:
 from __future__ import annotations
 
 import logging
+import math
 from collections import deque
 import threading
 import time
@@ -141,6 +142,9 @@ class CameraRunner:
         self._jpeg_lock = threading.Lock()
         self._jpeg_cache: dict[bool, tuple[tuple[int, int], bytes]] = {}
         self._frame_sequence = 0
+        self._seek_lock = threading.Lock()
+        self._seek_request: tuple[float, threading.Event] | None = None
+        self._seek_result: bool = False
 
         self.source_type = _infer_source_type(source)
 
@@ -287,6 +291,41 @@ class CameraRunner:
         with self._lock:
             return dict(self._latest_summaries)
 
+    def playback(self) -> dict[str, float] | None:
+        """Return current position and duration for a running video file, else None."""
+        with self._lock:
+            if not self.is_running or self._pipeline is None:
+                return None
+            source = self._pipeline.source
+            if not isinstance(source, FileVideoSource):
+                return None
+        duration = source.duration_seconds
+        if duration <= 0:
+            return None
+        position = source.position_seconds
+        return {"position": round(float(position), 3), "duration": round(float(duration), 3)}
+
+    def seek(self, seconds: float) -> bool:
+        """Seek active video file playback and reset temporal AI state on the worker thread."""
+        if not math.isfinite(seconds):
+            return False
+        with self._seek_lock:
+            done = threading.Event()
+            with self._lock:
+                if not self.is_running or self._pipeline is None:
+                    return False
+                if not isinstance(self._pipeline.source, FileVideoSource):
+                    return False
+                self._seek_request = (float(seconds), done)
+                self._seek_result = False
+            if not done.wait(timeout=5.0):
+                with self._lock:
+                    if self._seek_request is not None and self._seek_request[1] is done:
+                        self._seek_request = None
+                return False
+            with self._lock:
+                return self._seek_result
+
     def start(self) -> bool:
         """Initialize components and start the background capture thread."""
         with self._lock:
@@ -335,6 +374,8 @@ class CameraRunner:
                 return False
 
             self._stop_event.clear()
+            self._seek_request = None
+            self._seek_result = False
             self._latest_frame = None
             self._latest_detections = []
             self._latest_summaries = {}
@@ -352,6 +393,9 @@ class CameraRunner:
             self._thread = None
 
         with self._lock:
+            pending_req = self._seek_request
+            self._seek_request = None
+            self._seek_result = False
             if self._pipeline:
                 try:
                     self._pipeline.source.close()
@@ -361,6 +405,8 @@ class CameraRunner:
             self._status = "STOPPED"
             self._fps_measured = self._inference_fps_measured = 0.0
             logger.info("CameraRunner stopped")
+        if pending_req is not None:
+            pending_req[1].set()
 
     def configure_source(self, new_source: str | int) -> bool:
         """Change the source; restart only if the runner is currently running."""
@@ -394,68 +440,121 @@ class CameraRunner:
         last_emit = float("-inf")
         pending_summaries: dict[int, TableObservationSummary] = {}
 
-        while not self._stop_event.is_set():
-            loop_start = time.perf_counter()
-            now_ts = time.time()
+        try:
+            while not self._stop_event.is_set():
+                loop_start = time.perf_counter()
+                now_ts = time.time()
+                seek_done: threading.Event | None = None
 
-            try:
-                if self._pipeline is not None:
-                    paused = self.paused_tables
-                    for tid in list(pending_summaries):
-                        if tid in paused:
-                            pending_summaries.pop(tid, None)
-                    ok, frame, detections, summaries = self._pipeline.process_frame_for_tables(
-                        timestamp=now_ts, paused_table_ids=paused)
-                    summaries = {tid: item for tid, item in summaries.items() if tid not in paused}
-                    if ok:
-                        for tid, item in summaries.items():
-                            pending_summaries[tid] = _merge_pending_summary(pending_summaries.get(tid), item)
-                    with self._lock:
-                        if ok and frame is not None:
-                            self._frame_sequence += 1
-                            self._latest_frame = frame
-                            self._latest_detections = detections
-                            self._latest_summaries = summaries
-                            self._last_processed_time = now_ts
-                    if ok and frame is not None and self.on_frame is not None:
-                        try:
-                            self.on_frame(frame, now_ts)
-                        except Exception as frame_cb_err:
-                            logger.error("Error in on_frame callback: %s", frame_cb_err)
+                try:
+                    if self._pipeline is not None:
+                        with self._lock:
+                            seek_req = self._seek_request
+                            self._seek_request = None
+                        if seek_req is not None:
+                            target_seconds, seek_done = seek_req
+                            source = self._pipeline.source
+                            seek_ok = isinstance(source, FileVideoSource) and source.seek(target_seconds)
+                            if seek_ok:
+                                self._pipeline.reset_temporal_state()
+                                pending_summaries.clear()
+                                last_emit = loop_start
+                                with self._lock:
+                                    self._latest_detections = []
+                                    self._latest_summaries = {}
+                                with self._jpeg_lock:
+                                    self._jpeg_cache.clear()
+                            with self._lock:
+                                self._seek_result = seek_ok
+                            if not seek_ok:
+                                seek_done.set()
+                                seek_done = None
 
-                    if not ok or frame is None:
-                        self._fps_measured = self._inference_fps_measured = 0.0
-                    else:
-                        now_mono = time.perf_counter()
-                        frame_times.append(now_mono)
-                        if len(frame_times) >= 2:
-                            self._fps_measured = (len(frame_times) - 1) / max(1e-6, frame_times[-1] - frame_times[0])
-                        if not self._pipeline.inference_skipped and self._pipeline.detector.is_ready:
-                            inference_times.append(now_mono)
-                            if len(inference_times) >= 2:
-                                self._inference_fps_measured = (len(inference_times) - 1) / max(1e-6, inference_times[-1] - inference_times[0])
-                        else:
-                            inference_times.clear()
-                            self._inference_fps_measured = 0.0
+                        paused = self.paused_tables
+                        for tid in list(pending_summaries):
+                            if tid in paused:
+                                pending_summaries.pop(tid, None)
+                        ok, frame, detections, summaries = self._pipeline.process_frame_for_tables(
+                            timestamp=now_ts, paused_table_ids=paused)
+                        summaries = {tid: item for tid, item in summaries.items() if tid not in paused}
 
-                    # Emit aggregated 1-second window observations to callback
-                    if ok and self.on_observation and pending_summaries and loop_start - last_emit >= 1 / self.performance.observation_fps:
-                        last_emit = loop_start
-                        to_emit = list(pending_summaries.items())
-                        pending_summaries.clear()
-                        for table_id, summary in to_emit:
+                        with self._lock:
+                            has_newer_seek = self._seek_request is not None
+                        if has_newer_seek:
+                            if seek_done is not None:
+                                seek_done.set()
+                                seek_done = None
+                            continue
+
+                        if ok:
+                            for tid, item in summaries.items():
+                                pending_summaries[tid] = _merge_pending_summary(pending_summaries.get(tid), item)
+                        with self._lock:
+                            if ok and frame is not None:
+                                self._frame_sequence += 1
+                                self._latest_frame = frame
+                                self._latest_detections = detections
+                                self._latest_summaries = summaries
+                                self._last_processed_time = now_ts
+                        if seek_done is not None:
+                            seek_done.set()
+                            seek_done = None
+
+                        if ok and frame is not None and self.on_frame is not None:
                             try:
-                                self.on_observation(table_id, summary, self.source_type)
-                            except Exception as cb_err:
-                                logger.error("Error in on_observation callback: %s", cb_err)
+                                self.on_frame(frame, now_ts)
+                            except Exception as frame_cb_err:
+                                logger.error("Error in on_frame callback: %s", frame_cb_err)
 
-            except Exception as err:
-                self._fps_measured = self._inference_fps_measured = 0.0
-                logger.error("Error in CameraRunner processing loop: %s", err)
+                        if not ok or frame is None:
+                            self._fps_measured = self._inference_fps_measured = 0.0
+                        else:
+                            now_mono = time.perf_counter()
+                            frame_times.append(now_mono)
+                            if len(frame_times) >= 2:
+                                self._fps_measured = (len(frame_times) - 1) / max(1e-6, frame_times[-1] - frame_times[0])
+                            if not self._pipeline.inference_skipped and self._pipeline.detector.is_ready:
+                                inference_times.append(now_mono)
+                                if len(inference_times) >= 2:
+                                    self._inference_fps_measured = (len(inference_times) - 1) / max(1e-6, inference_times[-1] - inference_times[0])
+                            else:
+                                inference_times.clear()
+                                self._inference_fps_measured = 0.0
 
-            elapsed = time.perf_counter() - loop_start
-            sleep_time = interval - elapsed
-            if sleep_time > 0:
-                # Python 3.11 sleep uses a high-resolution Windows waitable timer;
-                # Event.wait can round these short waits to a ~16 ms system tick.
-                time.sleep(sleep_time)
+                        # Emit aggregated 1-second window observations to callback
+                        if ok and self.on_observation and pending_summaries and loop_start - last_emit >= 1 / self.performance.observation_fps:
+                            last_emit = loop_start
+                            to_emit = list(pending_summaries.items())
+                            pending_summaries.clear()
+                            for table_id, summary in to_emit:
+                                try:
+                                    self.on_observation(table_id, summary, self.source_type)
+                                except Exception as cb_err:
+                                    logger.error("Error in on_observation callback: %s", cb_err)
+
+                except Exception as err:
+                    self._fps_measured = self._inference_fps_measured = 0.0
+                    logger.error("Error in CameraRunner processing loop: %s", err)
+                    if seek_done is not None:
+                        with self._lock:
+                            self._seek_result = False
+                        seek_done.set()
+                        seek_done = None
+
+                with self._lock:
+                    skip_sleep = self._seek_request is not None or self._stop_event.is_set()
+                if not skip_sleep:
+                    elapsed = time.perf_counter() - loop_start
+                    sleep_time = interval - elapsed
+                    if sleep_time > 0:
+                        # Python 3.11 sleep uses a high-resolution Windows waitable timer;
+                        # Event.wait can round these short waits to a ~16 ms system tick.
+                        time.sleep(sleep_time)
+        finally:
+            with self._lock:
+                pending_req = self._seek_request
+                self._seek_request = None
+                if pending_req is not None:
+                    self._seek_result = False
+            if pending_req is not None:
+                pending_req[1].set()

@@ -770,3 +770,235 @@ def test_settings_accept_smart_stance_and_posture_pause_grace(tmp_path):
         reset = client.post("/api/settings/reset")
         assert reset.status_code == 200, reset.text
         assert reset.json()["decision"] == res.json()["decision_defaults"]
+
+
+def test_video_seek_validation_409_and_memory_reset_preserves_active_and_cooldown(tmp_path, monkeypatch):
+    clock = Clock()
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'seek.db'}",
+        zones_config=str(tmp_path / "zones.json"),
+        decision=DecisionConfig(presence_seconds=3, cooldown_seconds=30),
+    )
+    with TestClient(create_app(settings, clock), base_url="http://127.0.0.1") as client:
+        # Stopped runner: playback is null and seek returns 409
+        dash0 = client.get("/api/dashboard").json()
+        assert dash0["playback"] is None
+        stopped_res = client.post("/api/videos/seek", json={"seconds": 5})
+        assert stopped_res.status_code == 409
+        assert stopped_res.json()["detail"] == "Chỉ tua được khi đang phát video."
+
+        # Negative seconds or extra fields -> 422
+        assert client.post("/api/videos/seek", json={"seconds": -1}).status_code == 422
+        assert client.post("/api/videos/seek", json={"seconds": -0.01}).status_code == 422
+        assert client.post("/api/videos/seek", json={"seconds": 5, "extra": True}).status_code == 422
+
+        # Prepare tables:
+        # - Table 1: ACTIVE session
+        # - Table 2: NEEDS_CONFIRMATION with playing_since set
+        # - Table 3: in cooldown after checkout
+        active_sess = open_table(client, 1)
+        for _ in range(4):
+            observe(client, table_id=2, activity_state="PLAYING")
+            clock.tick()
+        t3_sess = open_table(client, 3)
+        assert client.post(f"/api/sessions/{t3_sess['id']}/checkout").status_code == 200
+
+        pre_tables = {t["id"]: t for t in client.get("/api/dashboard").json()["tables"]}
+        assert pre_tables[1]["status"] == "ACTIVE"
+        assert pre_tables[2]["status"] == "NEEDS_CONFIRMATION"
+        assert pre_tables[2]["playing_since"] is not None
+        assert pre_tables[3]["cooldown_remaining"] > 0
+
+        runner = client.app.state.runner
+        with monkeypatch.context() as patch:
+            # Running non-video (webcam): playback is None -> 409
+            patch.setattr(type(runner), "is_running", property(lambda _: True))
+            patch.setattr(runner, "playback", lambda: None)
+            webcam_res = client.post("/api/videos/seek", json={"seconds": 10})
+            assert webcam_res.status_code == 409
+            assert webcam_res.json()["detail"] == "Chỉ tua được khi đang phát video."
+
+            # Running video file: seek succeeds, resets non-ACTIVE table memory (keeping cooldown)
+            state = {"position": 15.0, "duration": 120.0}
+
+            def fake_playback():
+                return {"position": state["position"], "duration": state["duration"]}
+
+            def fake_seek(seconds: float) -> bool:
+                state["position"] = min(max(float(seconds), 0.0), state["duration"] - 0.1)
+                return True
+
+            patch.setattr(runner, "playback", fake_playback)
+            patch.setattr(runner, "seek", fake_seek)
+
+            assert client.get("/api/dashboard").json()["playback"] == {"position": 15.0, "duration": 120.0}
+
+            ok_res = client.post("/api/videos/seek", json={"seconds": 42.5})
+            assert ok_res.status_code == 200, ok_res.text
+            assert ok_res.json() == {
+                "success": True,
+                "playback": {"position": 42.5, "duration": 120.0},
+            }
+
+            post_dash = client.get("/api/dashboard").json()
+            assert post_dash["playback"] == {"position": 42.5, "duration": 120.0}
+            post_tables = {t["id"]: t for t in post_dash["tables"]}
+
+            # Table 1 ACTIVE session untouched
+            assert post_tables[1]["status"] == "ACTIVE"
+            assert post_tables[1]["session"]["id"] == active_sess["id"]
+
+            # Table 2 playing state cleared
+            assert post_tables[2]["status"] == "EMPTY"
+            assert post_tables[2]["playing_since"] is None
+            assert post_tables[2]["unbilled_alert"] is False
+            assert post_tables[2]["ai_activity"] == "NOT_PLAYING"
+
+            # Table 3 cooldown preserved
+            assert post_tables[3]["cooldown_remaining"] > 0
+            obs_t3, _ = observe(client, table_id=3)
+            assert obs_t3["reason"] == "COOLDOWN"
+
+
+def test_source_switch_and_stop_reset_playing_memory_preserving_active_and_cooldown(tmp_path, monkeypatch):
+    clock = Clock()
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'source_reset.db'}",
+        zones_config=str(tmp_path / "zones.json"),
+        decision=DecisionConfig(presence_seconds=3, cooldown_seconds=300),
+    )
+    recordings_dir = tmp_path / "recordings"
+    recordings_dir.mkdir(parents=True, exist_ok=True)
+    clip_a = recordings_dir / "clip_a.mp4"
+    clip_a.write_bytes(b"fake-video-a")
+    clip_b = recordings_dir / "clip_b.mp4"
+    clip_b.write_bytes(b"fake-video-b")
+
+    with TestClient(create_app(settings, clock), base_url="http://127.0.0.1") as client:
+        # Table 2 has an ACTIVE session; Table 3 is in cooldown after checkout.
+        active_sess = open_table(client, 2)
+        t3_sess = open_table(client, 3)
+        assert client.post(f"/api/sessions/{t3_sess['id']}/checkout").status_code == 200
+
+        def seed_table1_playing():
+            for _ in range(4):
+                observe(client, table_id=1, activity_state="PLAYING")
+                clock.tick()
+            tables = {t["id"]: t for t in client.get("/api/dashboard").json()["tables"]}
+            assert tables[1]["status"] == "NEEDS_CONFIRMATION"
+            assert tables[1]["playing_since"] is not None
+            return tables[1]["playing_since"]
+
+        def assert_table1_cleared_and_others_preserved():
+            tables = {t["id"]: t for t in client.get("/api/dashboard").json()["tables"]}
+            assert tables[1]["status"] == "EMPTY"
+            assert tables[1]["playing_since"] is None
+            assert tables[1]["unbilled_alert"] is False
+            assert tables[1]["ai_activity"] == "NOT_PLAYING"
+            with Session(client.app.state.engine) as db:
+                assert db.get(Table, 1).memory["playing_since"] is None
+            assert tables[2]["status"] == "ACTIVE"
+            assert tables[2]["session"]["id"] == active_sess["id"]
+            assert tables[3]["cooldown_remaining"] > 0
+
+        runner = client.app.state.runner
+        state = {"running": True}
+        memory_cleared_before_switch: list[bool] = []
+        reset_alert_calls: list[tuple[int | None, str]] = []
+        orig_reset_cooldown = client.app.state.alert_dispatcher.reset_cooldown
+
+        def fake_start() -> bool:
+            state["running"] = True
+            return True
+
+        def fake_stop() -> None:
+            state["running"] = False
+
+        def fake_switch(new_source) -> bool:
+            # Old runner must already be stopped and memory reset before new source starts.
+            assert state["running"] is False
+            with Session(client.app.state.engine) as db:
+                memory_cleared_before_switch.append(db.get(Table, 1).memory["playing_since"] is None)
+            runner.source_spec = str(new_source)
+            state["running"] = True
+            return True
+
+        def fake_configure(new_source) -> bool:
+            runner.source_spec = str(new_source)
+            return True
+
+        def spy_reset_cooldown(table_id, event_type):
+            reset_alert_calls.append((table_id, event_type))
+            orig_reset_cooldown(table_id, event_type)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(type(runner), "is_running", property(lambda _: state["running"]))
+            patch.setattr(type(runner), "status", property(lambda _: "CONNECTED" if state["running"] else "STOPPED"))
+            patch.setattr(runner, "start", fake_start)
+            patch.setattr(runner, "stop", fake_stop)
+            patch.setattr(runner, "switch_source", fake_switch)
+            patch.setattr(runner, "configure_source", fake_configure)
+            patch.setattr(client.app.state.alert_dispatcher, "reset_cooldown", spy_reset_cooldown)
+
+            # 1. Calling /api/camera/start while already running must NOT reset memory.
+            playing_since = seed_table1_playing()
+            start_running = client.post("/api/camera/start")
+            assert start_running.status_code == 200
+            tables = {t["id"]: t for t in client.get("/api/dashboard").json()["tables"]}
+            assert tables[1]["playing_since"] == playing_since
+
+            # 2. /api/videos/activate resets Table 1 before switching, keeps ACTIVE & cooldown.
+            reset_alert_calls.clear()
+            res_act = client.post("/api/videos/activate", json={"filename": "clip_a.mp4"})
+            assert res_act.status_code == 200 and res_act.json()["success"] is True
+            assert_table1_cleared_and_others_preserved()
+            assert memory_cleared_before_switch[-1] is True
+            assert (1, "UNBILLED_PLAY_ALERT") in reset_alert_calls
+            assert (2, "UNBILLED_PLAY_ALERT") not in reset_alert_calls
+
+            # 3. /api/camera/webcam resets Table 1 before switching, keeps ACTIVE & cooldown.
+            seed_table1_playing()
+            res_cam = client.post("/api/camera/webcam")
+            assert res_cam.status_code == 200 and res_cam.json()["success"] is True
+            assert_table1_cleared_and_others_preserved()
+            assert memory_cleared_before_switch[-1] is True
+
+            # 4. /api/camera/stop resets Table 1 after stopping, keeps ACTIVE & cooldown.
+            seed_table1_playing()
+            res_stop = client.post("/api/camera/stop")
+            assert res_stop.status_code == 200 and res_stop.json()["status"] == "STOPPED"
+            assert_table1_cleared_and_others_preserved()
+
+            # 5. /api/camera/start when stopped resets stale memory before starting.
+            seed_table1_playing()
+            res_start = client.post("/api/camera/start")
+            assert res_start.status_code == 200 and res_start.json()["success"] is True
+            assert_table1_cleared_and_others_preserved()
+
+            # 6. /api/settings changing camera_source resets Table 1; decision-only change does not.
+            playing_since_before_decision = seed_table1_playing()
+            assert client.post("/api/settings", json={"decision": {"absence_grace_seconds": 4}}).status_code == 200
+            tables = {t["id"]: t for t in client.get("/api/dashboard").json()["tables"]}
+            assert tables[1]["playing_since"] == playing_since_before_decision
+
+            assert client.post("/api/settings", json={"camera_source": "rtsp://127.0.0.1/new"}).status_code == 200
+            assert_table1_cleared_and_others_preserved()
+            assert memory_cleared_before_switch[-1] is True
+
+            # 7. /api/settings/reset restoring camera_source resets Table 1.
+            seed_table1_playing()
+            assert client.post("/api/settings/reset").status_code == 200
+            assert_table1_cleared_and_others_preserved()
+            assert memory_cleared_before_switch[-1] is True
+
+            # 8. /api/videos/delete on the active video resets Table 1; deleting another does not.
+            assert client.post("/api/videos/activate", json={"filename": "clip_a.mp4"}).status_code == 200
+            playing_since_del = seed_table1_playing()
+            res_del_other = client.post("/api/videos/delete", json={"filename": "clip_b.mp4"})
+            assert res_del_other.status_code == 200 and res_del_other.json()["stopped_live"] is False
+            tables = {t["id"]: t for t in client.get("/api/dashboard").json()["tables"]}
+            assert tables[1]["playing_since"] == playing_since_del
+
+            res_del_active = client.post("/api/videos/delete", json={"filename": "clip_a.mp4"})
+            assert res_del_active.status_code == 200 and res_del_active.json()["stopped_live"] is True
+            assert_table1_cleared_and_others_preserved()

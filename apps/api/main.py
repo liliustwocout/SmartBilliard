@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 import re
+import threading
 import time
 from typing import Callable
 from uuid import uuid4
@@ -13,6 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import JSONResponse
 from sqlalchemy import create_engine, event, func, select
@@ -34,6 +36,7 @@ from apps.api.models import (
     LATEST_DETECTION_EVENTS_INDEX,
 )
 from apps.api.schemas import (
+    AlertBilledTablesRequest,
     AlertTestRequest,
     AlertToggleRequest,
     ExtractDatasetRequest,
@@ -43,6 +46,7 @@ from apps.api.schemas import (
     IngestionObservation,
     SimulatedObservation,
     VideoActionRequest,
+    VideoSeekRequest,
 )
 from scripts.evaluate_video import evaluate_video, generate_synthetic_demo_video
 from scripts.extract_frames import VIDEO_EXTS, extract_dataset
@@ -114,9 +118,14 @@ def create_app(settings: Settings | None = None,
             pass
 
     lock = asyncio.Lock()
+    billed_tables_lock = threading.Lock()
+    external_billed_tables: set[int] = set()
     clients: set[asyncio.Queue] = set()
     main_loop: asyncio.AbstractEventLoop | None = None
     last_camera_idle_emit: dict[int, float] = {}
+
+    def _dispatcher():
+        return app.state.alert_dispatcher
 
     def process_observation(db, table_id: int, event_id: str, present: bool,
                             confidence: float, ambiguous: bool, source: str,
@@ -142,6 +151,20 @@ def create_app(settings: Settings | None = None,
             return {**previous.result, "duplicate": True}
 
         current = active_session(db, table.id)
+        with billed_tables_lock:
+            externally_billed = table.id in external_billed_tables
+        if externally_billed and current is None:
+            _dispatcher().reset_cooldown(table.id, "UNBILLED_PLAY_ALERT")
+            return {
+                "state": table.memory.get("state", "EMPTY"),
+                "reason": "AI_PAUSED",
+                "session_id": None,
+                "source": source,
+                "activity_state": "NOT_PLAYING",
+                "unbilled_alert": False,
+                "duplicate": False,
+            }
+
         cue_ready = bool(runner.cue_detector_ready) if runner else False
         decision = advance(Memory(**table.memory), Observation(
             present=present, confidence=confidence,
@@ -156,8 +179,9 @@ def create_app(settings: Settings | None = None,
         if decision.should_open and current is None:
             current = new_session(db, table, now, source, source)
 
-        if decision.memory.state in ("EMPTY", "ACTIVE") or current is not None:
-            alert_dispatcher.reset_cooldown(table.id, "UNBILLED_PLAY_ALERT")
+        dispatcher = _dispatcher()
+        if decision.memory.state in ("EMPTY", "ACTIVE") or current is not None or externally_billed:
+            dispatcher.reset_cooldown(table.id, "UNBILLED_PLAY_ALERT")
         elif decision.memory.unbilled_alert and current is None:
             playing_since = decision.memory.playing_since
             elapsed_min = (
@@ -167,15 +191,15 @@ def create_app(settings: Settings | None = None,
             )
             local_time = now.astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m")
             photo = None
-            if alert_dispatcher.config.enabled and alert_dispatcher.config.include_snapshot and source in ("CAMERA", "VIDEO") and runner:
+            if dispatcher.config.enabled and dispatcher.config.include_snapshot and source in ("CAMERA", "VIDEO") and runner:
                 frame, dets = runner.get_latest_frame_and_detections()
                 photo = prepare_alert_snapshot(
                     frame,
                     dets,
                     _zone_for_table(table.id),
-                    blur_faces=alert_dispatcher.config.blur_faces,
+                    blur_faces=dispatcher.config.blur_faces,
                 )
-            alert_dispatcher.emit_async(
+            dispatcher.emit_async(
                 AlertEvent(
                     event_type="UNBILLED_PLAY_ALERT",
                     table_id=table.id,
@@ -205,13 +229,23 @@ def create_app(settings: Settings | None = None,
         return {**result, "duplicate": False}
 
     def sync_paused_tables(db) -> None:
-        """Tables with an ACTIVE session need no AI; resume the models once they are free again."""
+        """Tables with an ACTIVE session or billed externally need no AI; resume once free again."""
         if runner is None:
             return
-        runner.set_paused_tables({s.table_id for s in db.scalars(
-            select(PlaySession).where(PlaySession.status == "ACTIVE"))})
+        active_ids = {s.table_id for s in db.scalars(
+            select(PlaySession).where(PlaySession.status == "ACTIVE"))}
+        with billed_tables_lock:
+            paused_ids = active_ids | set(external_billed_tables)
+        runner.set_paused_tables(paused_ids)
+
+    def _sync_paused_tables_from_db() -> None:
+        with Session(engine) as db:
+            sync_paused_tables(db)
 
     def on_camera_observation(table_id: int, summary: TableObservationSummary, source_type: str):
+        with billed_tables_lock:
+            if table_id in external_billed_tables:
+                return
         eid = str(uuid4())
         try:
             with Session(engine) as db:
@@ -245,6 +279,10 @@ def create_app(settings: Settings | None = None,
                     sides_visited=summary.sides_visited,
                     activity_reason=summary.activity_reason,
                 )
+                with billed_tables_lock:
+                    if table_id in external_billed_tables and result["session_id"] is None:
+                        db.rollback()
+                        return
                 db.commit()
                 if result["state"] == "ACTIVE":
                     sync_paused_tables(db)
@@ -344,7 +382,7 @@ def create_app(settings: Settings | None = None,
             if status in ("CONNECTED", "RUNNING"):
                 if offline_notified:
                     local_time = utc(clock()).astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m")
-                    alert_dispatcher.emit_async(
+                    _dispatcher().emit_async(
                         AlertEvent(
                             event_type="CAMERA_RECOVERED",
                             source=runner.source_type,
@@ -358,22 +396,23 @@ def create_app(settings: Settings | None = None,
                 offline_notified = False
             elif seen_online and status in ("DISCONNECTED", "ERROR", "CONNECTING"):
                 now_mono = time.monotonic()
+                dispatcher = _dispatcher()
                 if offline_since is None:
                     offline_since = now_mono
                 elif (
                     not offline_notified
-                    and (now_mono - offline_since) >= alert_dispatcher.config.camera_offline_grace_seconds
+                    and (now_mono - offline_since) >= dispatcher.config.camera_offline_grace_seconds
                 ):
                     offline_notified = True
                     local_time = utc(clock()).astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m")
-                    alert_dispatcher.emit_async(
+                    dispatcher.emit_async(
                         AlertEvent(
                             event_type="CAMERA_OFFLINE",
                             source=runner.source_type,
                             title=f"Mất tín hiệu Camera {settings.camera_id}",
                             body=(
                                 f"Camera ở trạng thái {status} quá "
-                                f"{alert_dispatcher.config.camera_offline_grace_seconds}s (lúc {local_time})."
+                                f"{dispatcher.config.camera_offline_grace_seconds}s (lúc {local_time})."
                             ),
                             dedupe_key=f"camera:{settings.camera_id}:offline",
                         )
@@ -406,15 +445,16 @@ def create_app(settings: Settings | None = None,
         engine.dispose()
 
     app = FastAPI(title="SmartBilliard · Phase 2", version="0.1.0", lifespan=lifespan)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.state.engine = engine
     app.state.settings = settings
     app.state.runner = runner
     app.state.highlight_manager = highlight_manager
     app.state.alert_dispatcher = alert_dispatcher
 
+    web_origins = [o.strip().rstrip("/") for o in settings.web_origins if o.strip().rstrip("/")]
     allowed_origins = {"http://127.0.0.1:5173", "http://localhost:5173",
-                       "http://127.0.0.1:8000", "http://localhost:8000"}
+                       "http://127.0.0.1:8000", "http://localhost:8000",
+                       *web_origins}
 
     @app.middleware("http")
     async def local_origin(request, call_next):
@@ -423,6 +463,16 @@ def create_app(settings: Settings | None = None,
             if origin is not None and origin not in allowed_origins:
                 return JSONResponse({"detail": "Chỉ chấp nhận thao tác từ giao diện cục bộ"}, status_code=403)
         return await call_next(request)
+
+    if web_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=web_origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["content-type"],
+            allow_credentials=False,
+        )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     def changed():
         nonlocal main_loop
@@ -474,6 +524,44 @@ def create_app(settings: Settings | None = None,
         table.memory = asdict(Memory(state="ACTIVE"))
         return session
 
+    async def reset_vision_memory() -> None:
+        """Clear transient vision/playing state on non-ACTIVE tables when source changes or stops."""
+        async with lock:
+            with Session(engine) as db:
+                active_ids = {
+                    s.table_id
+                    for s in db.scalars(select(PlaySession).where(PlaySession.status == "ACTIVE"))
+                }
+                dispatcher = _dispatcher()
+                for table in db.scalars(select(Table).where(Table.id <= settings.table_count)):
+                    if table.id in active_ids:
+                        continue
+                    prev = Memory(**table.memory)
+                    table.memory = asdict(Memory(cooldown_until=prev.cooldown_until))
+                    last_camera_idle_emit.pop(table.id, None)
+                    dispatcher.reset_cooldown(table.id, "UNBILLED_PLAY_ALERT")
+                db.commit()
+                sync_paused_tables(db)
+
+    async def switch_runner_source(new_source: str | int) -> bool:
+        """Stop old runner before resetting memory so trailing observations cannot rewrite state."""
+        await asyncio.to_thread(runner.stop)
+        await reset_vision_memory()
+        ok = await asyncio.to_thread(runner.switch_source, new_source)
+        async with lock:
+            _sync_paused_tables_from_db()
+        return ok
+
+    async def configure_runner_source(new_source: str | int) -> bool:
+        """Change source without starting a stopped runner; reset memory without a race gap."""
+        if runner.is_running:
+            return await switch_runner_source(new_source)
+        await reset_vision_memory()
+        ok = await asyncio.to_thread(runner.configure_source, new_source)
+        async with lock:
+            _sync_paused_tables_from_db()
+        return ok
+
     def snapshot():
         now = utc(clock())
         now_ts = now.timestamp()
@@ -482,13 +570,18 @@ def create_app(settings: Settings | None = None,
             zones_by_id = {z.table_id: z for z in cal_cfg.tables}
         except Exception:
             zones_by_id = {}
+        with billed_tables_lock:
+            ext_billed = frozenset(external_billed_tables)
         with Session(engine) as db:
             active = {s.table_id: s for s in db.scalars(
                 select(PlaySession).where(PlaySession.status == "ACTIVE"))}
             tables = []
             for table in db.scalars(select(Table).where(Table.id <= settings.table_count).order_by(Table.id)):
                 memory = Memory(**table.memory)
-                state = "ACTIVE" if table.id in active else memory.state
+                is_active = table.id in active
+                is_externally_billed = table.id in ext_billed
+                ai_paused = is_active or is_externally_billed
+                state = "ACTIVE" if is_active else memory.state
                 stale = memory.last_positive is not None and now_ts - memory.last_positive > settings.decision.absence_grace_seconds
                 play_held = (
                     memory.playing_since is not None
@@ -500,7 +593,7 @@ def create_app(settings: Settings | None = None,
                 if state == "NEEDS_CONFIRMATION" and stale and not play_held:
                     state = "EMPTY"
 
-                if table.id not in active and memory.playing_since is not None and play_held:
+                if not ai_paused and memory.playing_since is not None and play_held:
                     unbilled_seconds = max(0, int(now_ts - memory.playing_since))
                     unbilled_alert = bool(
                         memory.unbilled_alert or unbilled_seconds >= settings.decision.unbilled_alert_seconds
@@ -511,7 +604,7 @@ def create_app(settings: Settings | None = None,
                     unbilled_alert = False
                     playing_since_iso = None
 
-                if stale and table.id not in active and not play_held:
+                if is_externally_billed or (stale and not is_active and not play_held):
                     ai_activity = "NOT_PLAYING"
                 else:
                     ai_activity = memory.activity_state or "NOT_PLAYING"
@@ -519,12 +612,12 @@ def create_app(settings: Settings | None = None,
                 tables.append({
                     "id": table.id, "name": table.name, "status": state,
                     "hourly_rate": table.hourly_rate,
-                    "session": serialize_session(active[table.id], now) if table.id in active else None,
+                    "session": serialize_session(active[table.id], now) if is_active else None,
                     "candidate_seconds": max(0, int((memory.last_positive or 0) - (memory.candidate_since or memory.last_positive or 0))),
                     "cooldown_remaining": max(0, int(memory.cooldown_until - now_ts + .999)),
                     "evidence_stale": stale,
                     "ai_activity": ai_activity,
-                    "ai_paused": table.id in active,
+                    "ai_paused": ai_paused,
                     "roi_calibrated": table.id in zones_by_id,
                     "roi_enabled": bool(zones_by_id[table.id].enabled) if table.id in zones_by_id else False,
                     "unbilled_playing_seconds": unbilled_seconds,
@@ -565,6 +658,7 @@ def create_app(settings: Settings | None = None,
                 "camera_ready": cam_online,
                 "camera_status": runner.status if runner else "DISABLED",
                 "camera_source": sanitize_uri(str(runner.source_spec)) if runner else "",
+                "playback": runner.playback() if runner else None,
                 "model_status": runner.get_model_status(),
                 "cue_detector_ready": runner.cue_detector_ready if runner else False,
                 "decision_config": settings.decision.model_dump(), "tables": tables, "events": events,
@@ -625,7 +719,7 @@ def create_app(settings: Settings | None = None,
                                           evidence_source)
                     db.commit()
                 sync_paused_tables(db)
-                alert_dispatcher.reset_cooldown(table_id, "UNBILLED_PLAY_ALERT")
+                _dispatcher().reset_cooldown(table_id, "UNBILLED_PLAY_ALERT")
                 result = serialize_session(session, now)
             changed()
             return result
@@ -655,7 +749,7 @@ def create_app(settings: Settings | None = None,
                     table.memory = asdict(Memory(state="CLOSED", cooldown_until=now.timestamp() + settings.decision.cooldown_seconds))
                     db.commit()
                 sync_paused_tables(db)
-                alert_dispatcher.reset_cooldown(session.table_id, "UNBILLED_PLAY_ALERT")
+                _dispatcher().reset_cooldown(session.table_id, "UNBILLED_PLAY_ALERT")
                 result = serialize_session(session, now)
             changed()
             return result
@@ -749,7 +843,7 @@ def create_app(settings: Settings | None = None,
             overrides.update(updated)
             apply_settings(replace(settings, **changes))
         if source_changed:
-            await asyncio.to_thread(runner.configure_source, changes["camera_source"])
+            await configure_runner_source(changes["camera_source"])
         changed()
         return settings_view()
 
@@ -760,7 +854,7 @@ def create_app(settings: Settings | None = None,
             overrides.clear()
             apply_settings(base_settings)
         if str(runner.source_spec) != str(base_settings.camera_source):
-            await asyncio.to_thread(runner.configure_source, base_settings.camera_source)
+            await configure_runner_source(base_settings.camera_source)
         changed()
         return settings_view()
 
@@ -796,15 +890,28 @@ def create_app(settings: Settings | None = None,
 
     @app.post("/api/camera/start")
     async def camera_start():
+        if not runner.is_running:
+            await reset_vision_memory()
         ok = runner.start()
+        async with lock:
+            _sync_paused_tables_from_db()
         changed()
         return {"success": ok, "status": runner.status}
 
     @app.post("/api/camera/stop")
     async def camera_stop():
-        runner.stop()
+        await asyncio.to_thread(runner.stop)
+        await reset_vision_memory()
         changed()
         return {"success": True, "status": runner.status}
+
+    @app.post("/api/camera/webcam")
+    async def camera_webcam():
+        configured = str(settings.camera_source).strip()
+        src = configured if (configured.isdigit() or configured.lower().startswith("rtsp://")) else "0"
+        ok = await switch_runner_source(src)
+        changed()
+        return {"success": bool(ok), "status": runner.status}
 
     @app.get("/api/camera/stream")
     async def camera_stream(annotated: bool = True):
@@ -927,6 +1034,7 @@ def create_app(settings: Settings | None = None,
             try:
                 if Path(str(runner.source_spec)).resolve() == dest.resolve():
                     await asyncio.to_thread(runner.stop)
+                    await reset_vision_memory()
             except OSError:
                 pass
 
@@ -988,7 +1096,7 @@ def create_app(settings: Settings | None = None,
 
         live_started = False
         if auto_start:
-            live_started = await asyncio.to_thread(runner.switch_source, str(dest))
+            live_started = await switch_runner_source(str(dest))
             changed()
 
         evaluation = None
@@ -1006,9 +1114,21 @@ def create_app(settings: Settings | None = None,
     @app.post("/api/videos/activate")
     async def activate_video(payload: VideoActionRequest):
         target = _resolve_recording(payload.filename)
-        ok = await asyncio.to_thread(runner.switch_source, str(target))
+        ok = await switch_runner_source(str(target))
         changed()
         return {"success": ok, "status": runner.status, "filename": target.name}
+
+    @app.post("/api/videos/seek")
+    async def seek_video(payload: VideoSeekRequest):
+        if not runner or not runner.is_running or runner.playback() is None:
+            raise HTTPException(409, "Chỉ tua được khi đang phát video.")
+        ok = await asyncio.to_thread(runner.seek, payload.seconds)
+        if not ok:
+            raise HTTPException(409, "Chỉ tua được khi đang phát video.")
+        await reset_vision_memory()
+        pb = runner.playback()
+        changed()
+        return {"success": True, "playback": pb}
 
     @app.post("/api/videos/evaluate")
     async def evaluate_uploaded_video(payload: VideoActionRequest):
@@ -1022,7 +1142,7 @@ def create_app(settings: Settings | None = None,
         dest = (recordings_dir / "demo_auto.mp4").resolve()
         await _release_if_active_file(dest)
         await asyncio.to_thread(generate_synthetic_demo_video, dest, duration_seconds=duration_s, fps=6.0)
-        live_started = await asyncio.to_thread(runner.switch_source, str(dest))
+        live_started = await switch_runner_source(str(dest))
         changed()
         evaluation = await asyncio.to_thread(_run_video_eval, dest)
         return {
@@ -1056,6 +1176,7 @@ def create_app(settings: Settings | None = None,
         if points_to_target:
             was_running = bool(runner and runner.is_running)
             await _release_if_active_file(target)
+            await reset_vision_memory()
             fallback_source = settings.camera_source
             try:
                 if Path(str(fallback_source)).resolve() == target.resolve():
@@ -1063,8 +1184,10 @@ def create_app(settings: Settings | None = None,
             except OSError:
                 pass
             await asyncio.to_thread(runner.configure_source, fallback_source)
+            async with lock:
+                _sync_paused_tables_from_db()
         target.unlink()
-        if was_running:
+        if points_to_target:
             changed()
         return {"deleted": True, "filename": target.name, "stopped_live": was_running}
 
@@ -1192,19 +1315,56 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/alerts/status")
     async def alerts_status():
-        return alert_dispatcher.status_dict()
+        return _dispatcher().status_dict()
+
+    @app.post("/api/alerts/billed-tables")
+    async def alerts_billed_tables(payload: AlertBilledTablesRequest):
+        invalid = [tid for tid in payload.table_ids if tid < 1 or tid > settings.table_count]
+        if invalid:
+            raise HTTPException(422, f"table_id phải nằm trong 1..{settings.table_count}")
+        async with lock:
+            with billed_tables_lock:
+                new_set = set(payload.table_ids)
+                entered = new_set - external_billed_tables
+                left = external_billed_tables - new_set
+                toggled = entered | left
+                external_billed_tables.clear()
+                external_billed_tables.update(new_set)
+                sorted_ids = sorted(external_billed_tables)
+            with Session(engine) as db:
+                if toggled:
+                    active_ids = {
+                        s.table_id
+                        for s in db.scalars(select(PlaySession).where(PlaySession.status == "ACTIVE"))
+                    }
+                    dispatcher = _dispatcher()
+                    for tid in sorted(toggled):
+                        if tid not in active_ids:
+                            table = db.get(Table, tid)
+                            if table is not None:
+                                prev = Memory(**table.memory)
+                                table.memory = asdict(Memory(cooldown_until=prev.cooldown_until))
+                            last_camera_idle_emit.pop(tid, None)
+                        dispatcher.reset_cooldown(tid, "UNBILLED_PLAY_ALERT")
+                    db.commit()
+                sync_paused_tables(db)
+            if toggled:
+                changed()
+        return {"table_ids": sorted_ids}
 
     @app.post("/api/alerts/toggle")
     async def alerts_toggle(payload: AlertToggleRequest):
+        dispatcher = _dispatcher()
         if payload.enabled is not None:
-            alert_dispatcher.set_enabled(payload.enabled)
+            dispatcher.set_enabled(payload.enabled)
         if payload.include_snapshot is not None:
-            alert_dispatcher.set_include_snapshot(payload.include_snapshot)
-        return alert_dispatcher.status_dict()
+            dispatcher.set_include_snapshot(payload.include_snapshot)
+        return dispatcher.status_dict()
 
     @app.post("/api/alerts/test")
     async def alerts_test(payload: AlertTestRequest | None = None):
-        if not alert_dispatcher.has_configured_channel():
+        dispatcher = _dispatcher()
+        if not dispatcher.has_configured_channel():
             raise HTTPException(409, "Chưa cấu hình Telegram Bot Token / Chat ID hoặc Cloud Relay.")
         req = payload or AlertTestRequest()
         photo = None
@@ -1213,12 +1373,12 @@ def create_app(settings: Settings | None = None,
             photo = prepare_alert_snapshot(
                 frame,
                 dets,
-                blur_faces=alert_dispatcher.config.blur_faces,
+                blur_faces=dispatcher.config.blur_faces,
             )
         local_time = utc(clock()).astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M:%S %d/%m/%Y")
         body = (req.message or "").strip() or f"Kiểm tra kết nối Telegram từ máy quán lúc {local_time}."
         results = await asyncio.to_thread(
-            alert_dispatcher.send_sync,
+            dispatcher.send_sync,
             AlertEvent(
                 event_type="TEST_ALERT",
                 source="SYSTEM",

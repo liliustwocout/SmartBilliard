@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 
 class SimulatedObservation(BaseModel):
@@ -38,6 +38,11 @@ class VideoActionRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
 
 
+class VideoSeekRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seconds: float = Field(ge=0.0, allow_inf_nan=False)
+
+
 class GenerateDemoRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     duration_seconds: float = Field(default=35.0, ge=2.0, le=600.0)
@@ -71,3 +76,8 @@ class AlertTestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str | None = Field(default=None, max_length=300)
     include_snapshot: bool = False
+
+
+class AlertBilledTablesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    table_ids: list[StrictInt]
