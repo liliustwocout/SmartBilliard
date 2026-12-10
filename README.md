@@ -127,6 +127,10 @@ Chạy dev:
 cd apps\manage_web; npm run dev
 ```
 
+### Cài web quản lý lên màn hình chính điện thoại
+
+Web quản lý có `manifest.webmanifest` và icon nên thêm được vào màn hình chính (Android: menu ⋮ của Chrome; iPhone: nút Chia sẻ của Safari), mở toàn màn hình như ứng dụng. Hướng dẫn nằm ở **Thêm** (chủ quán, nhân viên trên điện thoại) và trang **Cá nhân** (khách). Chưa có service worker: không dùng được khi mất mạng, không có thông báo đẩy. Icon sinh bằng `scripts/pwa_icons.py` (cần Pillow, font Arial của Windows).
+
 ### Camera AI trong phòng quản lý (chạy tại chỗ trên laptop Windows)
 
 Trình duyệt trên máy tính (màn hình rộng `>= 900px`) ở trang **Tổng quan bàn** có nút **Camera AI** nối thẳng tới dịch vụ cục bộ `http://127.0.0.1:8000` (`apps/api`). Video và webcam xử lý tại chỗ, không rời máy. AI chỉ báo nhãn `AI: thấy đang chơi` trên thẻ bàn; không tự mở bàn, không tự đóng phiên và không tính tiền. Khi Chrome hỏi quyền truy cập mạng cục bộ, bấm **Cho phép**.
