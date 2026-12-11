@@ -1,0 +1,47 @@
+{
+  "voice_id": "hpp4J3VqNfWAUOO0d1Us",
+  "model_id": "eleven_v4",
+  "language_code": "vi",
+  "lines": [
+    {
+      "id": "v01-hook",
+      "text": "Tám giờ tối, quán bi-a Sao Mai kín bàn. Anh Tuấn vừa đứng quầy, vừa ghi giờ chơi bằng tay."
+    },
+    {
+      "id": "v02-pain",
+      "text": "Quên bấm giờ là tính nhầm tiền. Cuối ngày, sổ giấy không khớp với két. Muốn biết bàn nào trống, phải tự đi nhìn. Còn khách, chơi xong là về, chẳng có lý do để quay lại."
+    },
+    {
+      "id": "v03-reveal",
+      "text": "SmartBilliard gom tất cả những việc đó vào một chiếc điện thoại."
+    },
+    {
+      "id": "v04-open",
+      "text": "Bấm mở bàn, giá giờ được chốt ngay lúc đó. Đồng hồ do máy chủ giữ: bàn nào đang chơi, chơi bao lâu, nhìn là thấy."
+    },
+    {
+      "id": "v05-bill",
+      "text": "Khách gọi nước, món được cộng thẳng vào bàn. Bấm tính tiền: tiền giờ, tiền món, tổng hoá đơn, rõ từng dòng."
+    },
+    {
+      "id": "v06-camera",
+      "text": "Quán có camera thì hệ thống gợi ý bàn nào đang có người chơi. Chủ quán xác nhận, rồi mới mở bàn."
+    },
+    {
+      "id": "v07-report",
+      "text": "Cuối ngày, doanh thu theo ngày, theo từng bàn, tiền mặt hay chuyển khoản, đều có sẵn."
+    },
+    {
+      "id": "v08-guest",
+      "text": "Còn khách quen, mỗi quán có một trang riêng. Đặt bàn trước, check-in tích điểm, quay thưởng nhận voucher dùng ngay tại quầy."
+    },
+    {
+      "id": "v09-match",
+      "text": "Hai người quét mã QR trên bàn để lập trận. Kết quả tính điểm Elo, bảng xếp hạng cập nhật sau mỗi trận."
+    },
+    {
+      "id": "v10-claim",
+      "text": "SmartBilliard. Quán vận hành gọn gàng, khách có thêm lý do quay lại."
+    }
+  ]
+}

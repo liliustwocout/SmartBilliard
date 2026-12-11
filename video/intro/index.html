@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="vi" data-composition-variables='[{"id":"site","type":"string","label":"Địa chỉ web","default":"smartbilliard-manage.vercel.app"}]'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0a4f52; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="81" data-width="1920" data-height="1080">
+      <!-- Cảnh: mỗi cảnh bắt đầu 0,3 s trước câu lời đọc của nó -->
+      <div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="7.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="pain" data-composition-id="pain" data-composition-src="compositions/pain.html" data-start="7.3" data-duration="12.4" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="reveal" data-composition-id="reveal" data-composition-src="compositions/reveal.html" data-start="19.7" data-duration="4.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="open" data-composition-id="open" data-composition-src="compositions/open.html" data-start="24.2" data-duration="9.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="bill" data-composition-id="bill" data-composition-src="compositions/bill.html" data-start="33.5" data-duration="9.1" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="camera" data-composition-id="camera" data-composition-src="compositions/camera.html" data-start="42.6" data-duration="7.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="report" data-composition-id="report" data-composition-src="compositions/report.html" data-start="49.9" data-duration="6.8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="guest" data-composition-id="guest" data-composition-src="compositions/guest.html" data-start="56.7" data-duration="16.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="endcard" data-composition-id="endcard" data-composition-src="compositions/endcard.html" data-start="73" data-duration="8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+
+      <!-- Lời đọc: ElevenLabs (scripts/video/make_voiceover.py) -->
+      <audio id="vo01" class="clip" src="assets/voice/v01-hook.mp3" data-start="0.5" data-duration="6.30" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo02" class="clip" src="assets/voice/v02-pain.mp3" data-start="7.6" data-duration="11.50" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo03" class="clip" src="assets/voice/v03-reveal.mp3" data-start="20" data-duration="3.50" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo04" class="clip" src="assets/voice/v04-open.mp3" data-start="24.5" data-duration="8.46" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo05" class="clip" src="assets/voice/v05-bill.mp3" data-start="33.8" data-duration="8.30" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo06" class="clip" src="assets/voice/v06-camera.mp3" data-start="42.9" data-duration="6.54" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo07" class="clip" src="assets/voice/v07-report.mp3" data-start="50.2" data-duration="5.90" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo08" class="clip" src="assets/voice/v08-guest.mp3" data-start="57" data-duration="7.98" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo09" class="clip" src="assets/voice/v09-match.mp3" data-start="65.8" data-duration="6.62" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo10" class="clip" src="assets/voice/v10-claim.mp3" data-start="73.4" data-duration="4.54" data-track-index="10" data-volume="1"></audio>
+
+      <!-- Nhạc nền: ElevenLabs Music (scripts/video/make_audio.py) -->
+      <audio id="music" class="clip" src="assets/music/bed.mp3" data-start="0" data-duration="81" data-track-index="11" data-volume="0.16" data-fade-out="2.5"></audio>
+
+      <!-- Hiệu ứng âm thanh: mỗi tiếng có nguyên nhân trên hình -->
+      <audio id="sfx-break" class="clip" src="assets/sfx/break.mp3" data-start="0.05" data-duration="1.58" data-track-index="12" data-volume="0.5"></audio>
+      <audio id="sfx-pencil" class="clip" src="assets/sfx/pencil.mp3" data-start="4.25" data-duration="1.18" data-track-index="12" data-volume="0.55"></audio>
+      <audio id="sfx-card1" class="clip" src="assets/sfx/whoosh2.mp3" data-start="7.55" data-duration="0.58" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-card2" class="clip" src="assets/sfx/whoosh1.mp3" data-start="9.9" data-duration="0.58" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-card3" class="clip" src="assets/sfx/whoosh2.mp3" data-start="12.62" data-duration="0.58" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-card4" class="clip" src="assets/sfx/whoosh1.mp3" data-start="15.32" data-duration="0.58" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-roll" class="clip" src="assets/sfx/roll.mp3" data-start="18.75" data-duration="1.58" data-track-index="12" data-volume="0.5"></audio>
+      <audio id="sfx-logo" class="clip" src="assets/sfx/clack.mp3" data-start="20.12" data-duration="0.58" data-track-index="13" data-volume="0.55"></audio>
+      <audio id="sfx-zoom" class="clip" src="assets/sfx/whoosh1.mp3" data-start="24.15" data-duration="0.58" data-track-index="12" data-volume="0.35"></audio>
+      <audio id="sfx-badges" class="clip" src="assets/sfx/pop.mp3" data-start="30.05" data-duration="0.46" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-item" class="clip" src="assets/sfx/pop.mp3" data-start="35.05" data-duration="0.46" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-tap1" class="clip" src="assets/sfx/tap.mp3" data-start="36.95" data-duration="0.46" data-track-index="12" data-volume="0.6"></audio>
+      <audio id="sfx-receipt" class="clip" src="assets/sfx/receipt.mp3" data-start="37.4" data-duration="1.34" data-track-index="13" data-volume="0.45"></audio>
+      <audio id="sfx-tab1" class="clip" src="assets/sfx/tap.mp3" data-start="44.85" data-duration="0.46" data-track-index="12" data-volume="0.5"></audio>
+      <audio id="sfx-tab2" class="clip" src="assets/sfx/tap.mp3" data-start="47.72" data-duration="0.46" data-track-index="12" data-volume="0.5"></audio>
+      <audio id="sfx-chart" class="clip" src="assets/sfx/whoosh2.mp3" data-start="51.0" data-duration="0.58" data-track-index="12" data-volume="0.3"></audio>
+      <audio id="sfx-phone" class="clip" src="assets/sfx/whoosh1.mp3" data-start="56.75" data-duration="0.58" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-tap2" class="clip" src="assets/sfx/tap.mp3" data-start="60.15" data-duration="0.46" data-track-index="12" data-volume="0.6"></audio>
+      <audio id="sfx-chime" class="clip" src="assets/sfx/chime.mp3" data-start="61.7" data-duration="0.66" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-wheel" class="clip" src="assets/sfx/wheel.mp3" data-start="62.5" data-duration="1.98" data-track-index="12" data-volume="0.35"></audio>
+      <audio id="sfx-tap3" class="clip" src="assets/sfx/tap.mp3" data-start="66.4" data-duration="0.46" data-track-index="12" data-volume="0.6"></audio>
+      <audio id="sfx-elo" class="clip" src="assets/sfx/pop.mp3" data-start="69.75" data-duration="0.46" data-track-index="12" data-volume="0.4"></audio>
+      <audio id="sfx-endroll" class="clip" src="assets/sfx/roll.mp3" data-start="73.05" data-duration="1.58" data-track-index="12" data-volume="0.45"></audio>
+      <audio id="sfx-endclack" class="clip" src="assets/sfx/clack.mp3" data-start="73.95" data-duration="0.58" data-track-index="13" data-volume="0.55"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

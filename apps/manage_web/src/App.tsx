@@ -2,6 +2,9 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AuthProvider, useAuth } from './auth';
 import type { AuthUser } from './api';
+import { CameraAiProvider } from './cameraAiContext';
+import { useMediaQuery } from './useMediaQuery';
+import { AiAlertStack } from './ui/AiAlertStack';
 import { AppShell, parseRoute } from './pages/AppShell';
 import type { Route } from './pages/AppShell';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
@@ -84,6 +87,7 @@ function customerPage(route: Route): CustomerPage {
 
 function Router() {
   const { state } = useAuth();
+  const isDesktop = useMediaQuery('(min-width: 900px)');
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   useEffect(() => {
     // Đổi trang có chuyển cảnh mượt (View Transitions) khi trình duyệt hỗ trợ và người dùng không chọn giảm chuyển động.
@@ -147,10 +151,20 @@ function Router() {
       </CustomerShell>
     );
   }
-  if (route.name === 'table-qr') {
-    return <AppShell route={route}><TableMatchEntryPage code={route.code} /></AppShell>;
+  const shell = (
+    <AppShell route={route}>
+      {route.name === 'table-qr' ? <TableMatchEntryPage code={route.code} /> : <Page route={route} user={state.user} />}
+    </AppShell>
+  );
+  if (isDesktop && (state.user.role === 'owner' || state.user.role === 'staff') && state.user.venue) {
+    return (
+      <CameraAiProvider key={state.user.venue.id} venueId={state.user.venue.id} isOwner={state.user.role === 'owner'}>
+        {shell}
+        <AiAlertStack />
+      </CameraAiProvider>
+    );
   }
-  return <AppShell route={route}><Page route={route} user={state.user} /></AppShell>;
+  return shell;
 }
 
 export default function App() {

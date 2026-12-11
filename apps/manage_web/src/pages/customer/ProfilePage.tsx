@@ -7,6 +7,7 @@ import { eloTierTone } from '../../labels';
 import { useMascotMuted } from '../../mascotPrefs';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ConfirmDialog, Field, Switch, useToast } from '../../ui/components';
+import { InstallGuide } from '../../ui/InstallGuide';
 import { ThemeToggle } from '../../ui/ThemeToggle';
 import { initials } from './CustomerShell';
 
@@ -132,6 +133,7 @@ export function ProfilePage() {
             <ThemeToggle />
           </div>
           <Switch label="Hiện Billy" checked={!muted} onChange={checked => setMuted(!checked)} />
+          <InstallGuide />
         </div>
       </Card>
       <Button variant="danger" size="lg" block onClick={() => { if (isGuest) setConfirmLogout(true); else void leave(); }}>Đăng xuất</Button>

@@ -257,3 +257,145 @@ def test_loss_recovery_invariant_with_fsm():
     memory = decision.memory
     assert memory.state == "CANDIDATE"
     assert decision.should_open is False  # Must wait for full presence_seconds
+
+
+def _create_gradient_video(path: Path, frame_count: int = 30, fps: float = 10.0, width: int = 64, height: int = 48) -> None:
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    out = cv2.VideoWriter(str(path), fourcc, fps, (width, height))
+    for i in range(frame_count):
+        val = min(255, i * 8)
+        frame = np.full((height, width, 3), fill_value=val, dtype=np.uint8)
+        out.write(frame)
+    out.release()
+
+
+def test_file_video_source_seek_clamps_bounds_and_recovers_from_eof(tmp_path: Path):
+    video_path = tmp_path / "seek_test.mp4"
+    _create_gradient_video(video_path, frame_count=30, fps=10.0, width=64, height=48)
+
+    source = FileVideoSource(video_path, camera_id="seek-cam", loop=False)
+    try:
+        assert source.duration_seconds == pytest.approx(3.0, abs=0.05)
+        assert source.position_seconds == pytest.approx(0.0)
+
+        ok, frame = source.read()
+        assert ok is True and frame is not None
+        assert source.position_seconds > 0.0
+
+        assert source.seek(1.5) is True
+        assert source.position_seconds == pytest.approx(1.5, abs=0.05)
+        ok, frame = source.read()
+        assert ok is True and frame is not None
+        assert abs(float(frame.mean()) - 120.0) < 25.0
+
+        # Clamping upper bound to [0, duration - 1 frame]
+        max_allowed = source.duration_seconds - (1.0 / source.fps)
+        assert source.seek(999.0) is True
+        assert source.position_seconds == pytest.approx(max_allowed, abs=0.05)
+        ok, last_frame = source.read()
+        assert ok is True and last_frame is not None
+
+        # Next read reaches EOF; seeking recovers status back to CONNECTED
+        ok, eof_frame = source.read()
+        assert ok is False and eof_frame is None
+        assert source.status == "EOF"
+
+        assert source.seek(0.5) is True
+        assert source.status == "CONNECTED"
+        assert source.position_seconds == pytest.approx(0.5, abs=0.05)
+        ok, recovered_frame = source.read()
+        assert ok is True and recovered_frame is not None
+
+        # Clamping lower bound to 0
+        assert source.seek(-10.0) is True
+        assert source.position_seconds == pytest.approx(0.0)
+    finally:
+        source.close()
+
+    assert source.seek(1.0) is False
+    assert source.duration_seconds == 0.0
+    assert source.position_seconds == 0.0
+
+
+def test_camera_runner_seek_resets_temporal_state_and_updates_frame(tmp_path: Path):
+    import time
+    from collections import deque
+    from services.vision.calibration import CalibrationConfig, TableZone, save_calibration_config
+    from services.vision.detector import PersonDetection
+    from services.vision.runner import CameraRunner
+
+    video_path = tmp_path / "two_halves.mp4"
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    out = cv2.VideoWriter(str(video_path), fourcc, 10.0, (64, 48))
+    for i in range(30):
+        val = 20 if i < 15 else 220
+        out.write(np.full((48, 64, 3), fill_value=val, dtype=np.uint8))
+    out.release()
+
+    zones_path = tmp_path / "zones.json"
+    cfg = CalibrationConfig(
+        camera_id="seek-runner",
+        calibration_status="CALIBRATED",
+        tables=[
+            TableZone(
+                table_id=1,
+                enabled=True,
+                play_polygon=[(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9)],
+                standing_polygon=[(0.05, 0.05), (0.95, 0.05), (0.95, 0.95), (0.05, 0.95)],
+            )
+        ],
+    )
+    save_calibration_config(cfg, zones_path)
+
+    runner = CameraRunner(
+        source=str(video_path),
+        camera_id="seek-runner",
+        zones_config_path=zones_path,
+        fallback_zones_path=zones_path,
+        model_path=tmp_path / "missing_pose.onnx",
+        fallback_model_path=tmp_path / "missing_person.onnx",
+        cue_model_path=tmp_path / "missing_cue.onnx",
+        target_fps=10.0,
+    )
+    assert runner.playback() is None
+    assert runner.seek(1.0) is False
+
+    assert runner.start() is True
+    try:
+        deadline = time.monotonic() + 2.0
+        while runner.get_latest_frame() is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert runner.get_latest_frame() is not None
+
+        pb = runner.playback()
+        assert pb is not None
+        assert pb["duration"] == pytest.approx(3.0, abs=0.1)
+        assert 0.0 <= pb["position"] <= pb["duration"]
+
+        assert runner._pipeline is not None
+        runner._pipeline.tracker.update([
+            PersonDetection(bbox=(0.2, 0.2, 0.4, 0.6), confidence=0.9, foot_anchor=(0.3, 0.6))
+        ])
+        assert runner._pipeline.mapper is not None
+        runner._pipeline.mapper.analyzer._history[99] = deque(
+            [(time.time(), (0.5, 0.5), (0.5, 0.5), (0.5, 0.5), "HEAD")]
+        )
+        seq_before = runner._frame_sequence
+
+        assert runner.seek(2.0) is True
+        assert runner._frame_sequence > seq_before
+
+        frame = runner.get_latest_frame()
+        assert frame is not None
+        assert float(frame.mean()) > 150.0
+        assert runner._pipeline.tracker.tracked_stracks == []
+        assert runner._pipeline.tracker.lost_stracks == []
+        assert runner._pipeline.mapper.analyzer._history == {}
+        summaries = runner.get_latest_summaries()
+        assert 1 in summaries
+        assert summaries[1].felt_motion is False
+    finally:
+        runner.stop()
+
+    assert runner.playback() is None
+    assert runner.seek(1.0) is False

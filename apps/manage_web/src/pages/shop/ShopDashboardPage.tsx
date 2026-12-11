@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
 import type { CustomerRow, ItemLine, Page, PaymentMethod, ProductRow, Revenue, SessionView, TableRow, TablesResponse } from '../../api';
 import { useAuth } from '../../auth';
+import { aiTableStates } from '../../cameraAi';
+import type { AiTableState } from '../../cameraAi';
+import { useCameraAiContext } from '../../cameraAiContext';
 import { duration, money } from '../../format';
 import { useLoad } from '../../useLoad';
 import { useNow } from '../../useNow';
+import { CameraAiPanel } from '../../ui/CameraAiPanel';
 import { Button, Card, EmptyState, ErrorState, Field, Modal, SelectField, Skeleton, TableCard, useToast } from '../../ui/components';
 import { Combobox } from '../../ui/Combobox';
 import { InvoiceDialog } from '../../ui/InvoiceDialog';
 import { MascotHints } from '../../ui/MascotHints';
 
 const POLL_MS = 5000;
+const EMPTY_AI_STATES = new Map<number, AiTableState>();
 
 function localHm(iso: string): string {
   const d = new Date(iso);
@@ -242,7 +247,25 @@ export function ShopDashboardPage() {
   const [invoiceFor, setInvoiceFor] = useState<string | null>(null);
   const [opening, setOpening] = useState<number | null>(null);
   const now = useNow(1000);
+  const cameraAi = useCameraAiContext();
   const fetchedAt = useMemo(() => Date.now(), [tables.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = useMemo(() => (tables.data?.tables ?? []).filter(t => t.status === 'ACTIVE'), [tables.data]);
+  const visibleIds = useMemo(() => visible.map(t => t.id), [visible]);
+  const aiStates = useMemo(() => {
+    if (!cameraAi) return EMPTY_AI_STATES;
+    if (cameraAi.tablesLoaded) return cameraAi.aiStates;
+    return aiTableStates(cameraAi.snapshot, visibleIds);
+  }, [cameraAi, visibleIds]);
+
+  const lastCameraVersion = useRef(cameraAi?.tablesVersion ?? 0);
+  useEffect(() => {
+    const nextVersion = cameraAi?.tablesVersion ?? 0;
+    if (nextVersion !== lastCameraVersion.current) {
+      lastCameraVersion.current = nextVersion;
+      tables.reload();
+      revenue.reload();
+    }
+  }, [cameraAi?.tablesVersion, tables.reload, revenue.reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const timer = setInterval(() => { if (!document.hidden) { tables.reload(); revenue.reload(); } }, POLL_MS);
@@ -256,11 +279,35 @@ export function ShopDashboardPage() {
       toast('success', `Đã mở ${table.name}.`);
     } catch (failure) {
       toast('error', (failure as Error).message); // 409 = bàn vừa được mở ở nơi khác: tải lại để thấy phiên đó
-    } finally { setOpening(null); tables.reload(); }
+    } finally { setOpening(null); tables.reload(); cameraAi?.reloadTables(); }
   }
 
   if (tables.error && !tables.data) return <Card><ErrorState message={tables.error} onRetry={tables.reload} /></Card>;
-  const visible = (tables.data?.tables ?? []).filter(t => t.status === 'ACTIVE');
+
+  const renderTables = (aiStates: Map<number, AiTableState>) => (
+    !tables.data ? <div className="grid-cards"><Skeleton height={230} /><Skeleton height={230} /><Skeleton height={230} /></div>
+      : visible.length === 0 ? (
+        <Card><EmptyState title="Quán chưa có bàn nào"
+          description={isOwner ? 'Thêm bàn và đặt giá giờ để bắt đầu mở bàn, tính giờ.' : 'Nhờ chủ quán thêm bàn trước khi mở phiên.'}
+          action={isOwner ? <a className="btn btn-primary" href="#/tables">Thêm bàn</a> : undefined} /></Card>
+      ) : (
+        <div className="grid-cards">
+          {visible.map(table => {
+            const session = table.session;
+            const elapsed = session ? session.elapsed_seconds + Math.max(0, (now - fetchedAt) / 1000) : 0;
+            return (
+              <TableCard key={table.id} name={table.name} state={session ? 'playing' : 'free'} rate={`${money(table.hourly_rate)}/giờ`}
+                clock={session ? duration(elapsed) : undefined} amount={session ? money(session.amount_vnd) : undefined}
+                ai={session ? undefined : aiStates.get(table.id)}
+                onOpen={session ? () => setCheckout(table) : undefined}
+                actions={session
+                  ? <Button variant="primary" size="sm" onClick={() => setCheckout(table)}>Tính tiền</Button>
+                  : <Button variant="primary" size="sm" loading={opening === table.id} onClick={() => void openTable(table)}>Mở bàn</Button>} />
+            );
+          })}
+        </div>
+      )
+  );
 
   return (
     <>
@@ -274,29 +321,11 @@ export function ShopDashboardPage() {
         </Card>
       </div>
 
-      {!tables.data ? <div className="grid-cards"><Skeleton height={230} /><Skeleton height={230} /><Skeleton height={230} /></div>
-        : visible.length === 0 ? (
-          <Card><EmptyState title="Quán chưa có bàn nào"
-            description={isOwner ? 'Thêm bàn và đặt giá giờ để bắt đầu mở bàn, tính giờ.' : 'Nhờ chủ quán thêm bàn trước khi mở phiên.'}
-            action={isOwner ? <a className="btn btn-primary" href="#/tables">Thêm bàn</a> : undefined} /></Card>
-        ) : (
-          <div className="grid-cards">
-            {visible.map(table => {
-              const session = table.session;
-              const elapsed = session ? session.elapsed_seconds + Math.max(0, (now - fetchedAt) / 1000) : 0;
-              return (
-                <TableCard key={table.id} name={table.name} state={session ? 'playing' : 'free'} rate={`${money(table.hourly_rate)}/giờ`}
-                  clock={session ? duration(elapsed) : undefined} amount={session ? money(session.amount_vnd) : undefined}
-                  onOpen={session ? () => setCheckout(table) : undefined}
-                  actions={session
-                    ? <Button variant="primary" size="sm" onClick={() => setCheckout(table)}>Tính tiền</Button>
-                    : <Button variant="primary" size="sm" loading={opening === table.id} onClick={() => void openTable(table)}>Mở bàn</Button>} />
-              );
-            })}
-          </div>
-        )}
-      <CheckoutDialog venueId={venueId} table={checkout} isOwner={isOwner} onClose={() => setCheckout(null)} onChanged={tables.reload}
-        onDone={paidId => { setCheckout(null); tables.reload(); revenue.reload(); if (paidId) setInvoiceFor(paidId); }} />
+      {cameraAi && <CameraAiPanel />}
+      {renderTables(aiStates)}
+      <CheckoutDialog venueId={venueId} table={checkout} isOwner={isOwner} onClose={() => setCheckout(null)}
+        onChanged={() => { tables.reload(); cameraAi?.reloadTables(); }}
+        onDone={paidId => { setCheckout(null); tables.reload(); revenue.reload(); cameraAi?.reloadTables(); if (paidId) setInvoiceFor(paidId); }} />
       <InvoiceDialog venueId={venueId} sessionId={invoiceFor} onClose={() => setInvoiceFor(null)} />
     </>
   );

@@ -20,6 +20,19 @@ def env_bool(name: str, default: bool) -> bool:
     return raw == "true"
 
 
+def parse_web_origins(raw: str) -> tuple[str, ...]:
+    origins: list[str] = []
+    for item in raw.split(","):
+        origin = item.strip().rstrip("/")
+        if not origin:
+            continue
+        if origin == "*":
+            raise ValueError("CAMERA_AI_WEB_ORIGINS must not contain '*'")
+        if origin not in origins:
+            origins.append(origin)
+    return tuple(origins)
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = "sqlite:///./data/smartbilliard.db"
@@ -37,6 +50,7 @@ class Settings:
     vision: VisionPerformanceConfig = VisionPerformanceConfig()
     highlight: HighlightConfig = HighlightConfig()
     alerts: AlertConfig = AlertConfig()
+    web_origins: tuple[str, ...] = ()
 
     def __post_init__(self):
         if not 1 <= self.table_count <= 8:
@@ -47,6 +61,9 @@ class Settings:
             raise ValueError("Phase 2 supports SQLite only")
         if 1 / self.vision.observation_fps > self.decision.max_observation_gap_seconds:
             raise ValueError("vision observation interval exceeds decision max_observation_gap_seconds")
+        for origin in self.web_origins:
+            if origin.strip().rstrip("/") == "*":
+                raise ValueError("CAMERA_AI_WEB_ORIGINS must not contain '*'")
         ZoneInfo(self.timezone)
 
     @classmethod
@@ -86,4 +103,5 @@ class Settings:
             camera_source=os.environ.get("CAMERA_SOURCE", cls.camera_source),
             zones_config=os.environ.get("ZONES_CONFIG", str(ROOT / "configs/zones.json")),
             camera_enabled=env_bool("CAMERA_ENABLED", False),
+            web_origins=parse_web_origins(os.environ.get("CAMERA_AI_WEB_ORIGINS", "")),
         )

@@ -224,6 +224,10 @@ class PoseCueAnalyzer:
         self._history: dict[int, deque[tuple[float, Point | None, Point | None, Point | None, str | None]]] = {}
         self._history_window = history_window
 
+    def reset(self) -> None:
+        """Clear per-track posture and motion history."""
+        self._history.clear()
+
     def _prune_history(self, now: float) -> None:
         stale = [
             tid

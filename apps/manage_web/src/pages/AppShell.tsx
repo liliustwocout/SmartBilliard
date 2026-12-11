@@ -6,6 +6,7 @@ import { useMascotMuted } from '../mascotPrefs';
 import { useMediaQuery } from '../useMediaQuery';
 import { Button } from '../ui/components';
 import { BrandBall } from '../ui/FeltTable';
+import { InstallGuide } from '../ui/InstallGuide';
 import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
@@ -315,6 +316,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                     ))}
                   </nav>
                 )}
+                <InstallGuide />
                 <div className="sheet-settings">
                   <ThemeToggle />
                   <Button variant="ghost" aria-pressed={muted} onClick={() => setMuted(!muted)}>

@@ -1,0 +1,101 @@
+<template>
+  <style>
+    @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-vietnamese-600-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-vietnamese-700-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: block; src: url("assets/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-vietnamese-400-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-vietnamese-600-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+    @font-face { font-family: "Be Vietnam Pro"; font-weight: 600; font-style: normal; font-display: block; src: url("assets/fonts/be-vietnam-pro-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "Be Vietnam Pro", sans-serif; }
+    #hook-felt { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #12807f 0%, #0e6b6b 48%, #0a4f52 100%); }
+    #hook-fibre { position: absolute; inset: 0; opacity: .05; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"); }
+    #hook-rail { position: absolute; inset: 0; border: 22px solid #6b3f23; box-shadow: inset 0 0 0 4px #8d5a35, inset 0 18px 40px rgba(0,0,0,.25); }
+    #hook-time-wrap { position: absolute; left: 150px; top: 170px; }
+    #hook-time { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 300px; line-height: .9; color: #fff; letter-spacing: .01em; display: flex; }
+    #hook-time .d { display: inline-block; position: relative; width: .5em; height: .9em; overflow: hidden; text-align: center; }
+    #hook-time .d span { position: absolute; left: 0; right: 0; }
+    #hook-time .colon { width: .25em; text-align: center; }
+    #hook-place { margin-top: 26px; font-size: 44px; font-weight: 600; color: #e8f2f0; }
+    #hook-place b { color: #f2c230; font-weight: 600; }
+    #hook-tables { position: absolute; right: 150px; top: 170px; width: 860px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px 22px; }
+    .hook-t { position: relative; height: 150px; }
+    .hook-t .bed { position: absolute; inset: 22px 0 0 0; border-radius: 16px; background: #0a4f52; border: 12px solid #4a2c18; box-shadow: 0 14px 30px rgba(6,30,32,.35); }
+    .hook-t .lit { position: absolute; inset: 22px 0 0 0; border-radius: 16px; background: #14908d; border: 12px solid #6b3f23; opacity: 0; }
+    .hook-t .name { position: absolute; left: 0; top: -12px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 32px; color: #cfe3e0; }
+    .hook-t .badge { position: absolute; right: 8px; top: 34px; padding: 4px 12px; border-radius: 999px; background: #f2c230; color: #10282a; font-weight: 600; font-size: 28px; }
+    #hook-note { position: absolute; left: 150px; bottom: 120px; width: 760px; height: 260px; background: #fbfaf5; border-radius: 6px; box-shadow: 0 18px 40px rgba(6,30,32,.35);
+      background-image: repeating-linear-gradient(#fbfaf5 0 52px, #c9d8e8 52px 54px); padding: 18px 40px 0 92px; }
+    #hook-note::before { content: ""; position: absolute; left: 66px; top: 0; bottom: 0; width: 2px; background: #e5a3a0; }
+    .hook-line { height: 54px; font-size: 34px; line-height: 54px; color: #5a5f66; font-style: italic; white-space: nowrap; overflow: hidden; }
+    .hook-line span { display: inline-block; }
+    #hook-pencil { position: absolute; width: 230px; height: 22px; border-radius: 4px; background: linear-gradient(90deg, #f2c230 0 78%, #f0d9b5 78% 92%, #3a3a3a 92%); box-shadow: 0 8px 16px rgba(0,0,0,.25); }
+    #hook-cue { position: absolute; left: 0; top: 0; width: 76px; height: 76px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 30%, #e8e4d8 70%, #c9c3b3 100%); box-shadow: 0 10px 18px rgba(0,0,0,.35); }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div id="hook-felt"></div>
+    <div id="hook-fibre"></div>
+    <div id="hook-rail"></div>
+
+    <div id="hook-time-wrap" data-layout-allow-overflow>
+      <div id="hook-time">
+        <span class="d"><span id="hook-h1a">1</span><span id="hook-h1b">2</span></span><span class="d"><span id="hook-h2a">9</span><span id="hook-h2b">0</span></span><span class="colon">:</span><span class="d"><span id="hook-m1a">5</span><span id="hook-m1b">0</span></span><span class="d"><span id="hook-m2a">9</span><span id="hook-m2b">0</span></span>
+      </div>
+      <div id="hook-place">Tối thứ Ba · <b>CLB Bi-a Sao Mai</b></div>
+    </div>
+
+    <div id="hook-tables">
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l1"></div><div class="name">Bàn 01</div><div class="badge" id="hook-b1">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l2"></div><div class="name">Bàn 02</div><div class="badge" id="hook-b2">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l3"></div><div class="name">Bàn 03</div><div class="badge" id="hook-b3">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l4"></div><div class="name">Bàn 04</div><div class="badge" id="hook-b4">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l5"></div><div class="name">Bàn 05</div><div class="badge" id="hook-b5">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l6"></div><div class="name">Bàn 06</div><div class="badge" id="hook-b6">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l7"></div><div class="name">Bàn 07</div><div class="badge" id="hook-b7">Đang chơi</div></div>
+      <div class="hook-t"><div class="bed"></div><div class="lit" id="hook-l8"></div><div class="name">Bàn 08</div><div class="badge" id="hook-b8">Đang chơi</div></div>
+    </div>
+
+    <div id="hook-note">
+      <div class="hook-line"><span id="hook-w1">Bàn 3 · vào 19:42</span></div>
+      <div class="hook-line"><span id="hook-w2">Bàn 5 · vào 19:5…? + 2 Sting</span></div>
+      <div class="hook-line"><span id="hook-w3">Bàn 8 · quên ghi giờ</span></div>
+      <div class="hook-line"><span id="hook-w4"></span></div>
+    </div>
+    <div id="hook-pencil"></div>
+    <div id="hook-cue"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Bi cái lăn ngang mép dưới nỉ (tiếng break ở 0,05 s)
+    tl.fromTo("#hook-cue", { x: -120, y: 960, rotation: 0 }, { x: 2040, y: 930, rotation: 720, duration: 1.3, ease: "power2.out" }, 0);
+    // 19:59 -> 20:00: các chữ số lật lên
+    const flip = (a, b, at) => {
+      tl.fromTo(a, { yPercent: 0 }, { yPercent: -110, duration: .35, ease: "power3.in" }, at);
+      tl.fromTo(b, { yPercent: 110 }, { yPercent: 0, duration: .45, ease: "back.out(1.6)" }, at + .15);
+    };
+    flip("#hook-h1a", "#hook-h1b", .5); flip("#hook-h2a", "#hook-h2b", .56); flip("#hook-m1a", "#hook-m1b", .62); flip("#hook-m2a", "#hook-m2b", .68);
+    tl.fromTo("#hook-place", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: .5, ease: "power3.out" }, .9);
+    // "kín bàn": 8 bàn sáng lần lượt
+    for (let i = 1; i <= 8; i++) {
+      const at = 2.55 + (i - 1) * 0.09;
+      tl.fromTo(`#hook-l${i}`, { opacity: 0 }, { opacity: 1, duration: .25, ease: "power2.out" }, at);
+      tl.fromTo(`#hook-b${i}`, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(1.8)" }, at + .05);
+    }
+    // Sổ giấy trượt lên trước, rồi "ghi giờ chơi bằng tay": chữ hiện dần theo đầu bút chì
+    tl.fromTo("#hook-note", { y: 520, rotation: -3 }, { y: 0, rotation: -1.5, duration: .6, ease: "power3.out" }, 3.4);
+    tl.fromTo("#hook-pencil", { x: 260, y: 1250, rotation: -28 }, { x: 260, y: 780, rotation: -28, duration: .5, ease: "power3.out" }, 3.65);
+    const write = (el, at, dur, y) => {
+      tl.fromTo(el, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: dur, ease: "none" }, at);
+      tl.fromTo("#hook-pencil", { x: 250, y }, { x: 250 + 520, y, duration: dur, ease: "none", immediateRender: false }, at);
+    };
+    write("#hook-w1", 4.2, .6, 760);
+    write("#hook-w2", 4.85, .7, 814);
+    write("#hook-w3", 5.6, .55, 868);
+    // Hết cảnh: sổ và bàn dạt sang trái nhường chỗ cho thẻ tranh
+    tl.to(["#hook-note", "#hook-pencil"], { x: "-=900", opacity: 0, duration: .35, ease: "power2.in" }, 6.9);
+    tl.to("#hook-tables", { x: 700, opacity: 0, duration: .35, ease: "power2.in" }, 6.9);
+    tl.to("#hook-time-wrap", { opacity: 0, duration: .3, ease: "power2.in" }, 6.95);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

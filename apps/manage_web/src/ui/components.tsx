@@ -215,12 +215,13 @@ const STATE_LABEL: Record<FeltState, { text: string; tone: 'ok' | 'warn' | 'info
 };
 
 /** Thẻ bàn: giá trị đồng hồ/tiền do backend cung cấp, thẻ chỉ hiển thị. */
-export function TableCard({ name, state, clock, amount, rate, actions, onOpen }:
-  { name: string; state: FeltState; clock?: string; amount?: string; rate: string; actions?: ReactNode; onOpen?: () => void }) {
+export function TableCard({ name, state, clock, amount, rate, actions, onOpen, ai }:
+  { name: string; state: FeltState; clock?: string; amount?: string; rate: string; actions?: ReactNode; onOpen?: () => void; ai?: 'playing' | 'unbilled' }) {
   const label = STATE_LABEL[state];
+  const aiState = state === 'free' ? ai : undefined;
   const inButton = (target: EventTarget) => (target as HTMLElement).closest?.('button, a, input, select');
   return (
-    <article className="table-card" data-state={state} aria-label={`${name}: ${label.text}`}
+    <article className="table-card" data-state={state} data-ai={aiState} aria-label={`${name}: ${label.text}`}
       {...(onOpen ? {
         role: 'group', tabIndex: 0, style: { cursor: 'pointer' }, title: 'Xem chi tiết bàn',
         onClick: (e: React.MouseEvent) => { if (!inButton(e.target)) onOpen(); },
@@ -238,6 +239,11 @@ export function TableCard({ name, state, clock, amount, rate, actions, onOpen }:
           <span className="num clock" style={{ color: 'var(--ink-faint)' }}>--:--:--</span>
         </div>
       )}
+      {aiState === 'unbilled' ? (
+        <p className="table-card-ai table-card-ai-unbilled">AI: đang chơi mà chưa mở bàn</p>
+      ) : aiState === 'playing' ? (
+        <p className="table-card-ai">AI: thấy đang chơi</p>
+      ) : null}
       <div className="meta table-card-rate"><span>Giá giờ</span><span className="num">{rate}</span></div>
       {actions && <div className="row table-card-actions">{actions}</div>}
     </article>

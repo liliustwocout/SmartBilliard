@@ -127,6 +127,30 @@ Chạy dev:
 cd apps\manage_web; npm run dev
 ```
 
+### Cài web quản lý lên màn hình chính điện thoại
+
+Web quản lý có `manifest.webmanifest` và icon nên thêm được vào màn hình chính (Android: menu ⋮ của Chrome; iPhone: nút Chia sẻ của Safari), mở toàn màn hình như ứng dụng. Hướng dẫn nằm ở **Thêm** (chủ quán, nhân viên trên điện thoại) và trang **Cá nhân** (khách). Chưa có service worker: không dùng được khi mất mạng, không có thông báo đẩy. Icon sinh bằng `scripts/pwa_icons.py` (cần Pillow, font Arial của Windows).
+
+### Camera AI trong phòng quản lý (chạy tại chỗ trên laptop Windows)
+
+Trình duyệt trên máy tính (màn hình rộng `>= 900px`) ở trang **Tổng quan bàn** có nút **Camera AI** nối thẳng tới dịch vụ cục bộ `http://127.0.0.1:8000` (`apps/api`). Video và webcam xử lý tại chỗ, không rời máy. AI chỉ báo nhãn `AI: thấy đang chơi` trên thẻ bàn; không tự mở bàn, không tự đóng phiên và không tính tiền. Khi Chrome hỏi quyền truy cập mạng cục bộ, bấm **Cho phép**.
+
+Cài hoặc gỡ tự chạy ẩn cùng Windows (dùng `pythonw.exe`, DB riêng `data/camera_ai.db`, log tại `data/camera_ai.log`, luôn đặt `AUTO_OPEN_ENABLED=false` và `CAMERA_ENABLED=false` lúc chờ):
+
+```powershell
+.\.venv\Scripts\python.exe scripts/camera_ai_autostart.py install
+.\.venv\Scripts\python.exe scripts/camera_ai_autostart.py remove
+```
+
+Hoặc chạy tay trực tiếp (mặc định cho phép origin web quản lý qua `CAMERA_AI_WEB_ORIGINS`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts/camera_ai_service.py
+```
+
+Cảnh báo Telegram: thêm `ALERT_TELEGRAM_BOT_TOKEN` và `ALERT_TELEGRAM_CHAT_ID` vào `.env` (dịch vụ chỉ đọc các khóa `ALERT_*`, tự đặt `ALERT_ENABLED=true` nếu chưa khai báo), rồi khởi động lại máy hoặc chạy lại `scripts/camera_ai_service.py`.
+Chủ quán có thể xem trạng thái, bấm **Gửi thử Telegram** và đổi chế độ **Cần xác nhận** / **Tự động mở bàn** ngay trong khối Camera AI (AI không tự đóng phiên và không thu tiền).
+
 ## Giới hạn và an toàn dữ liệu
 
 Chưa có login, phân quyền, audit nhân viên hoặc gateway thanh toán. Chỉ bind loopback trên laptop demo, không triển khai mạng công cộng. POST và WebSocket kiểm tra browser Origin; Host chỉ chấp nhận localhost/127.0.0.1. Không có secrets mặc định. Lịch sử là hóa đơn **demo**, không xác nhận tiền đã chuyển ngoài đời. Video do người dùng tải lên trong nhánh thử nghiệm được lưu cục bộ dưới thư mục `recordings` cạnh database; không được dùng làm bằng chứng model đã đạt yêu cầu nếu thiếu nhãn và phép đo.
