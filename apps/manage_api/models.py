@@ -94,6 +94,7 @@ class PlaySession(Base):
         CheckConstraint("status IN ('ACTIVE', 'PAID', 'VOID')"),
         CheckConstraint("rate_snapshot >= 0"),
         CheckConstraint("total_amount IS NULL OR total_amount >= 0"),
+        CheckConstraint("prepaid_amount >= 0"),
         Index("ix_sessions_venue_started", "venue_id", "started_at"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -115,6 +116,9 @@ class PlaySession(Base):
     deposit_applied: Mapped[int | None] = mapped_column(Integer, nullable=True)
     voucher_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     voucher_discount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Tiền khách trả trước tại quầy lúc mở bàn (hoặc nộp thêm khi đang chơi). Không đổi tổng hoá đơn;
+    # lúc tính tiền quầy chỉ thu thêm phần còn thiếu hoặc trả lại phần thừa.
+    prepaid_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Payment(Base):

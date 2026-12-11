@@ -8,7 +8,7 @@ SQLite không sửa được CHECK tại chỗ nên dựng lại bảng theo quy
 from sqlalchemy import Engine, Table
 from sqlalchemy.schema import CreateIndex, CreateTable
 
-from apps.manage_api.models import WheelPrize
+from apps.manage_api.models import PlaySession, WheelPrize
 
 
 def _table_sql(conn, name: str) -> str | None:
@@ -28,11 +28,24 @@ def _rebuild(conn, table: Table) -> None:
         conn.exec_driver_sql(str(CreateIndex(index).compile(dialect=conn.dialect)))
 
 
+# Cột thêm sau khi bảng đã có dữ liệu: chỉ ADD COLUMN, không đụng dữ liệu cũ.
+ADDED_COLUMNS = [(PlaySession.__tablename__, "prepaid_amount", "INTEGER NOT NULL DEFAULT 0 CHECK (prepaid_amount >= 0)")]
+
+
+def _add_missing_columns(conn) -> None:
+    for table, column, ddl in ADDED_COLUMNS:
+        cols = {row[1] for row in conn.exec_driver_sql(f'PRAGMA table_info("{table}")')}
+        if cols and column not in cols:
+            conn.exec_driver_sql(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl}')
+    conn.commit()
+
+
 def upgrade_schema(engine: Engine) -> None:
     """Chạy được nhiều lần: bảng đã đúng thì không làm gì."""
     if engine.dialect.name != "sqlite":
         return
     with engine.connect() as conn:
+        _add_missing_columns(conn)
         sql = _table_sql(conn, WheelPrize.__tablename__)
         conn.commit()
         if sql is None or "'gift'" in sql:

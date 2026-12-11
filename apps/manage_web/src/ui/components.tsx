@@ -154,7 +154,15 @@ export function Modal({ open, title, onClose, children, actions }:
   }, [open]);
   return (
     <dialog ref={ref} className="modal" aria-label={title} onClose={onClose} onCancel={onClose}>
-      <div className="modal-body"><h2>{title}</h2>{children}</div>
+      <div className="modal-body">
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button type="button" className="modal-x" aria-label="Đóng hộp thoại" onClick={onClose}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        {children}
+      </div>
       {actions && <div className="modal-actions">{actions}</div>}
     </dialog>
   );

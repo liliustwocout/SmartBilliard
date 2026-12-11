@@ -34,8 +34,16 @@ class TableUpdate(BaseModel):
     status: Literal["ACTIVE", "INACTIVE"] | None = None
 
 
+MAX_PREPAID = 100_000_000
+
+
 class OpenBody(BaseModel):
     customer_id: int | None = None
+    prepaid: int = Field(0, ge=0, le=MAX_PREPAID)  # tiền khách trả trước tại quầy lúc mở bàn
+
+
+class PrepaidBody(BaseModel):
+    amount: int = Field(ge=0, le=MAX_PREPAID)  # tổng tiền trả trước mới của phiên
 
 
 class CheckoutBody(BaseModel):
@@ -151,11 +159,18 @@ def build_venue_api(
         gross = view["amount_vnd"]
         view["deposit_applied"] = session.deposit_applied if session.deposit_applied is not None else min(deposit, gross)
         view["amount_due"] = gross - view["deposit_applied"]
+        prepaid = session.prepaid_amount or 0
+        view["prepaid"] = prepaid
+        view["collect_now"] = max(0, view["amount_due"] - prepaid)  # quầy thu thêm lúc tính tiền
+        view["change_due"] = max(0, prepaid - view["amount_due"])   # quầy trả lại khách
         return view
 
-    def table_view(table: BilliardTable, session: PlaySession | None, now: datetime, items_amount: int = 0) -> dict:
+    def table_view(table: BilliardTable, session: PlaySession | None, now: datetime, items_amount: int = 0, prepaid: int = 0) -> dict:
+        view = session_view(session, table.name, now, items_amount, deposit=prepaid) if session else None
+        if view is not None:
+            view["deposit_paid"] = prepaid  # tiền cọc lịch đặt đã trả (0 nếu không có), để sơ đồ bàn tô màu
         return {"id": table.id, "name": table.name, "table_type": table.table_type, "hourly_rate": table.hourly_rate,
-                "status": table.status, "session": session_view(session, table.name, now, items_amount) if session else None}
+                "status": table.status, "session": view}
 
     @router.get("/tables")
     def list_tables(venue_id: int, _: Operator, db: Db):
@@ -163,8 +178,16 @@ def build_venue_api(
         tables = db.scalars(select(BilliardTable).where(BilliardTable.venue_id == venue_id).order_by(BilliardTable.id)).all()
         active = {s.table_id: s for s in db.scalars(select(PlaySession).where(PlaySession.venue_id == venue_id, PlaySession.status == "ACTIVE"))}
         sums = items_sum(db, [s.id for s in active.values()])
-        return {"server_time": iso(utc_naive(now)),
-                "tables": [table_view(t, active.get(t.id), now, sums.get(active[t.id].id, 0) if t.id in active else 0) for t in tables]}
+        booking_ids = [s.booking_id for s in active.values() if s.booking_id]
+        deposits = dict(db.execute(select(Deposit.booking_id, Deposit.amount)
+                                   .where(Deposit.booking_id.in_(booking_ids), Deposit.status == "PAID")).all()) if booking_ids else {}
+
+        def row(t: BilliardTable) -> dict:
+            s = active.get(t.id)
+            if s is None:
+                return table_view(t, None, now)
+            return table_view(t, s, now, sums.get(s.id, 0), deposits.get(s.booking_id, 0))
+        return {"server_time": iso(utc_naive(now)), "tables": [row(t) for t in tables]}
 
     @router.post("/tables", status_code=201)
     def create_table(venue_id: int, body: TableCreate, principal: OwnerOnly, db: Db):
@@ -221,9 +244,10 @@ def build_venue_api(
             if customer is None or customer.role != "customer" or customer.venue_id != venue_id:
                 raise HTTPException(400, "Khách không thuộc quán này.")
         now = now_fn()
+        prepaid = body.prepaid if body else 0
         session = PlaySession(id=str(uuid4()), venue_id=venue_id, table_id=table.id, customer_id=customer_id,
                               started_at=utc_naive(now), status="ACTIVE", rate_snapshot=table.hourly_rate,
-                              opened_by=principal.user.id)
+                              opened_by=principal.user.id, prepaid_amount=prepaid)
         db.add(session)
         try:
             db.flush()
@@ -231,9 +255,24 @@ def build_venue_api(
             db.rollback()
             raise HTTPException(409, "Bàn đang có phiên chơi.")
         audit(db, now, "session_opened", actor=principal.user, venue_id=venue_id, target=table.name,
-              detail={"session_id": session.id, "rate": table.hourly_rate})
+              detail={"session_id": session.id, "rate": table.hourly_rate, "prepaid": prepaid})
         db.commit()
         return session_view(session, table.name, now)
+
+    @router.patch("/sessions/{session_id}/prepaid")
+    def set_session_prepaid(venue_id: int, session_id: str, body: PrepaidBody, principal: Operator, db: Db):
+        """Quầy ghi lại tổng tiền khách đã trả trước (nộp thêm hoặc sửa nhầm) khi phiên còn đang chơi."""
+        session = session_or_404(db, venue_id, session_id)
+        if session.status != "ACTIVE":
+            raise HTTPException(409, "Chỉ sửa được tiền trả trước của phiên đang chơi.")
+        now = now_fn()
+        old = session.prepaid_amount or 0
+        session.prepaid_amount = body.amount
+        table_name = db.get(BilliardTable, session.table_id).name
+        audit(db, now, "session_prepaid_changed", actor=principal.user, venue_id=venue_id, target=table_name,
+              detail={"session_id": session.id, "from": old, "to": body.amount})
+        db.commit()
+        return session_view(session, table_name, now, items_sum(db, [session.id]).get(session.id, 0), deposit=paid_deposit(db, session))
 
     @router.patch("/sessions/{session_id}/start")
     def set_session_start(venue_id: int, session_id: str, body: StartTimeBody, principal: OwnerOnly, db: Db):
@@ -328,7 +367,8 @@ def build_venue_api(
         db.add(Payment(session_id=session.id, venue_id=venue_id, method=body.payment_method, amount=total - applied,
                        created_by=principal.user.id, created_at=end))
         audit(db, now, "session_paid", actor=principal.user, venue_id=venue_id, target=table_name,
-              detail={"session_id": session.id, "amount": total, "deposit_applied": applied, "voucher_discount": discount, "table_amount": result["amount_vnd"],
+              detail={"session_id": session.id, "amount": total, "deposit_applied": applied, "prepaid": session.prepaid_amount or 0,
+                      "voucher_discount": discount, "table_amount": result["amount_vnd"],
                       "items_amount": items_total, "method": body.payment_method})
         db.commit()
         db.refresh(session)

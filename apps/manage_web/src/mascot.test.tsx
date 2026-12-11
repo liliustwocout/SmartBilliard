@@ -417,6 +417,22 @@ describe('MascotHints', () => {
   });
 });
 
+describe('MascotHints collapsed', () => {
+  it('groups several warnings into one row that opens to the full list', async () => {
+    setMuted(9, true);
+    const warn = (id: string, message: string): Hint => ({ id, kind: 'booking_noshow_ready', severity: 'warn', mood: 'warn', message, action: { label: 'Xử lý', href: '#/bookings' } });
+    const hints = [warn('a', 'Bàn 01: khách A đã quá giờ hẹn.'), warn('b', 'Bàn 04: khách B đã quá giờ hẹn.'), warn('c', 'Bàn 01: khách C đã quá giờ hẹn.')];
+    mockHints(() => json({ server_time: '2026-11-30T12:00:00Z', hints } satisfies HintsResponse));
+    render(<AuthProvider><MascotHints /></AuthProvider>);
+
+    const group = (await screen.findByText(/^3 việc cần xử lý/)).closest('details')!;
+    expect(group.open).toBe(false);
+    expect(document.querySelectorAll('.tronvo-alert')).toHaveLength(0);
+    expect(group.querySelectorAll('li')).toHaveLength(3);
+    expect(group.querySelectorAll('a[href="#/bookings"]')).toHaveLength(3);
+  });
+});
+
 describe('Billy app integration', () => {
   beforeEach(() => {
     window.localStorage.clear();

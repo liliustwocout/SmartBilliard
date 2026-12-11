@@ -133,7 +133,7 @@ describe('Camera AI in ShopDashboardPage', () => {
     stubMatchMedia(true);
     const calls = mockFetch();
     render(<App />);
-    expect(await screen.findByText('Bàn 1')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^(Mở|Tính tiền) Bàn 1\b/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Camera AI' })).toBeTruthy();
     expect(calls.some(c => c.url.startsWith(AI_BASE))).toBe(false);
   });
@@ -143,7 +143,7 @@ describe('Camera AI in ShopDashboardPage', () => {
     window.localStorage.setItem('sb.cameraAi.on', '1');
     const calls = mockFetch();
     render(<App />);
-    expect(await screen.findByText('Bàn 1')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^(Mở|Tính tiền) Bàn 1\b/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Camera AI' })).toBeNull();
     expect(calls.some(c => c.url.startsWith(AI_BASE))).toBe(false);
   });
@@ -180,11 +180,11 @@ describe('Camera AI in ShopDashboardPage', () => {
     expect(img.src).toContain(`${AI_BASE}/api/camera/stream?v=`);
     expect(calls.some(c => c.key === `POST ${AI_BASE}/api/camera/webcam`)).toBe(true);
 
-    const card1 = await screen.findByLabelText('Bàn 1: Trống');
-    const card2 = screen.getByLabelText('Bàn 2: Trống');
-    await waitFor(() => expect(within(card1).getByText('AI: thấy đang chơi')).toBeTruthy());
+    const card1 = await screen.findByRole('button', { name: /^Mở Bàn 1\b/ });
+    const card2 = screen.getByRole('button', { name: /^Mở Bàn 2\b/ });
+    await waitFor(() => expect(within(card1).getByText('AI: có người')).toBeTruthy());
     expect(card1.getAttribute('data-ai')).toBe('playing');
-    expect(within(card2).queryByText('AI: thấy đang chơi')).toBeNull();
+    expect(within(card2).queryByText('AI: có người')).toBeNull();
     expect(card2.getAttribute('data-ai')).toBeNull();
 
     expect(calls.some(c => c.method === 'POST' && c.url.includes('/tables/') && c.url.endsWith('/open'))).toBe(false);
@@ -200,9 +200,9 @@ describe('Camera AI in ShopDashboardPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
 
     expect(await screen.findByText(/Không nối được Camera AI trên máy này/)).toBeTruthy();
-    expect(await screen.findByText('Bàn 1')).toBeTruthy();
-    expect(screen.getByText('Bàn 2')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Mở bàn' })).toHaveLength(2);
+    expect(await screen.findByRole('button', { name: /^(Mở|Tính tiền) Bàn 1\b/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^(Mở|Tính tiền) Bàn 2\b/ })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Mở Bàn \d/ })).toHaveLength(2);
   });
 
   it('falls back to webcam when saved video returns 404', async () => {
@@ -280,9 +280,9 @@ describe('Camera AI in ShopDashboardPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
     await screen.findByAltText('Hình trực tiếp từ Camera AI');
 
-    const card1 = await screen.findByLabelText('Bàn 1: Trống');
-    expect(within(card1).queryByText('AI: thấy đang chơi')).toBeNull();
-    expect(within(card1).queryByText('AI: đang chơi mà chưa mở bàn')).toBeNull();
+    const card1 = await screen.findByRole('button', { name: /^Mở Bàn 1\b/ });
+    expect(within(card1).queryByText('AI: có người')).toBeNull();
+    expect(within(card1).queryByText('AI: chưa mở')).toBeNull();
     expect(card1.getAttribute('data-ai')).toBeNull();
   });
 
@@ -317,18 +317,18 @@ describe('Camera AI in ShopDashboardPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
     await screen.findByAltText('Hình trực tiếp từ Camera AI');
 
-    const card1 = await screen.findByLabelText('Bàn 1: Trống');
-    const card2 = screen.getByLabelText('Bàn 2: Đang chơi');
-    const card3 = screen.getByLabelText('Bàn 3: Đang chơi');
-    await waitFor(() => expect(within(card1).getByText('AI: đang chơi mà chưa mở bàn')).toBeTruthy());
+    const card1 = await screen.findByRole('button', { name: /^Mở Bàn 1\b/ });
+    const card2 = screen.getByRole('button', { name: /^Tính tiền Bàn 2\b/ });
+    const card3 = screen.getByRole('button', { name: /^Tính tiền Bàn 3\b/ });
+    await waitFor(() => expect(within(card1).getByText('AI: chưa mở')).toBeTruthy());
     expect(card1.getAttribute('data-ai')).toBe('unbilled');
 
-    expect(within(card2).queryByText('AI: thấy đang chơi')).toBeNull();
-    expect(within(card2).queryByText('AI: đang chơi mà chưa mở bàn')).toBeNull();
+    expect(within(card2).queryByText('AI: có người')).toBeNull();
+    expect(within(card2).queryByText('AI: chưa mở')).toBeNull();
     expect(card2.getAttribute('data-ai')).toBeNull();
 
-    expect(within(card3).queryByText('AI: thấy đang chơi')).toBeNull();
-    expect(within(card3).queryByText('AI: đang chơi mà chưa mở bàn')).toBeNull();
+    expect(within(card3).queryByText('AI: có người')).toBeNull();
+    expect(within(card3).queryByText('AI: chưa mở')).toBeNull();
     expect(card3.getAttribute('data-ai')).toBeNull();
   });
 

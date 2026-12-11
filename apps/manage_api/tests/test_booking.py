@@ -268,6 +268,18 @@ def test_staff_cancellation_always_refunds_and_no_show_forfeits_after_grace(p):
     assert p["staff"].post(v(p, f"/bookings/{target['id']}/no-show")).status_code == 409
 
 
+def test_overdue_confirmed_booking_stays_in_the_staff_list_until_handled(p):
+    # Thông báo "quá giờ hẹn" trỏ về danh sách đặt bàn: lịch đã cọc mà chưa xử lý phải còn đó, kể cả đã qua nhiều giờ.
+    late = booked_and_paid(p, minutes=60)
+    p["clock"].advance(hours=10)  # quá xa mốc "3 giờ gần đây" cũ
+    response = p["staff"].get(v(p, "/bookings"))
+    assert response.status_code == 200, response.text
+    listed = [b["id"] for b in response.json()]
+    assert late["id"] in listed
+    assert p["staff"].post(v(p, f"/bookings/{late['id']}/no-show")).json()["status"] == "NO_SHOW"
+    assert late["id"] not in [b["id"] for b in p["staff"].get(v(p, "/bookings")).json()]
+
+
 # ---------- nhận bàn & trừ cọc ----------
 
 def test_check_in_rules(p):
@@ -295,6 +307,10 @@ def test_deposit_is_deducted_at_checkout_and_the_excess_refunded(p):
     p["clock"].advance(minutes=120)  # 120 phút = 120.000
     quote = p["staff"].get(v(p, f"/sessions/{session_id}/quote")).json()
     assert quote["amount_vnd"] == 120000 and quote["deposit_applied"] == 50000 and quote["amount_due"] == 70000
+    row = next(t for t in p["staff"].get(v(p, "/tables")).json()["tables"] if t["id"] == p["table"]["id"])
+    assert row["session"]["deposit_paid"] == 50000 and row["session"]["amount_due"] == 70000  # sơ đồ bàn biết khách đã trả trước
+    other = next(t for t in p["staff"].get(v(p, "/tables")).json()["tables"] if t["id"] == p["table2"]["id"])
+    assert other["session"] is None
     paid = p["staff"].post(v(p, f"/sessions/{session_id}/checkout"), json={"payment_method": "cash"}).json()
     assert paid["amount_vnd"] == 120000 and paid["deposit_applied"] == 50000 and paid["amount_due"] == 70000
     with Session(p["app"].state.engine) as db:

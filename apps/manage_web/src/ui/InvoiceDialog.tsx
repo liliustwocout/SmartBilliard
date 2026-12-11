@@ -37,6 +37,12 @@ function InvoiceBody({ venueId, sessionId }: { venueId: number; sessionId: strin
             <tr><td>Đã cọc (mô phỏng)</td><td className="right num">− {money(data.deposit_applied)}</td></tr>
             <tr className="invoice-total"><td>Còn phải thu</td><td className="right num" data-testid="invoice-due">{money(data.amount_due)}</td></tr>
           </>}
+          {(data.prepaid ?? 0) > 0 && <>
+            <tr><td>Khách trả trước tại quầy</td><td className="right num" data-testid="invoice-prepaid">− {money(data.prepaid ?? 0)}</td></tr>
+            {(data.prepaid ?? 0) > data.amount_due
+              ? <tr className="invoice-total"><td>Đã trả lại khách</td><td className="right num">{money((data.prepaid ?? 0) - data.amount_due)}</td></tr>
+              : <tr className="invoice-total"><td>Thu thêm lúc tính tiền</td><td className="right num">{money(data.amount_due - (data.prepaid ?? 0))}</td></tr>}
+          </>}
         </tfoot>
       </table>
       <p className="invoice-foot">Thanh toán: {data.payment_method ? METHOD[data.payment_method] : '—'}{data.cashier ? ` · Thu ngân: ${data.cashier}` : ''}</p>

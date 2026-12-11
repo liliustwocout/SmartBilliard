@@ -170,7 +170,7 @@ describe('mobile layout and navigation', () => {
       ['GET /api/hints', () => json({ server_time: '2026-11-30T04:02:05Z', hints: [] })],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
 
