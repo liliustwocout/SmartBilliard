@@ -11,7 +11,8 @@ const COLORS = ['#f2c230', '#3b82c4', '#d6453d', '#6b3fa0', '#e8742a', '#2f9e6e'
 const FRICTION = 0.988;
 const NUDGE_MS = 7000;
 
-export function PoolBalls() {
+/** rack: vị trí cụm bi lúc đầu, tính theo tỉ lệ khung (0..1). Bỏ trống thì giữ chỗ cũ (gần đáy). */
+export function PoolBalls({ rack: at }: { rack?: [number, number] } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -24,7 +25,7 @@ export function PoolBalls() {
     let balls: Ball[] = [];
 
     const rack = () => {
-      const cx = w * (w < 960 ? 0.55 : 0.4), cy = h * 0.86;
+      const cx = at ? w * at[0] - r * 2.6 : w * (w < 960 ? 0.55 : 0.4), cy = at ? h * at[1] : h * 0.86;
       const out: Ball[] = [];
       let k = 0;
       for (let row = 0; row < 4; row++) {
@@ -163,7 +164,7 @@ export function PoolBalls() {
       host.removeEventListener('pointermove', push);
       host.removeEventListener('pointerdown', shoot);
     };
-  }, []);
+  }, [at?.[0], at?.[1]]);
 
   return <canvas ref={canvasRef} className="pool-balls" aria-hidden="true" />;
 }
