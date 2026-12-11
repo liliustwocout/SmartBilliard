@@ -6,6 +6,7 @@ import { useAuth } from '../../auth';
 import { dateTime, money } from '../../format';
 import { BOOKING_LABEL, DEPOSIT_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
+import { useNow } from '../../useNow';
 import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
 import { OpeningHoursEditor } from './OpeningHoursEditor';
 
@@ -61,6 +62,7 @@ export function BookingsPage() {
   const venueId = user?.venue?.id ?? 0;
   const bookings = useLoad(() => api<BookingView[]>(`/venues/${venueId}/bookings`), [venueId]);
   const [action, setAction] = useState<Action>(null);
+  const now = useNow(30000);
 
   async function run() {
     if (!action) return;
@@ -94,11 +96,13 @@ export function BookingsPage() {
                 { key: 'table', header: 'Bàn', render: b => <strong>{b.table_name}</strong> },
                 { key: 'cust', header: 'Khách', render: b => b.customer ? `${b.customer.name} · ${b.customer.phone}` : '—' },
                 { key: 'dep', header: 'Cọc', render: b => b.deposit ? `${money(b.deposit.amount)} · ${DEPOSIT_LABEL[b.deposit.status]}${b.deposit.is_mock ? ' (mô phỏng)' : ''}` : 'Không cọc' },
-                { key: 'status', header: 'Trạng thái', render: b => <Badge tone={BOOKING_LABEL[b.status].tone}>{BOOKING_LABEL[b.status].text}</Badge> },
+                { key: 'status', header: 'Trạng thái', render: b => (b.status === 'CONFIRMED' && new Date(b.start_at).getTime() < now
+                  ? <Badge tone="warn">Quá giờ hẹn</Badge>
+                  : <Badge tone={BOOKING_LABEL[b.status].tone}>{BOOKING_LABEL[b.status].text}</Badge>) },
                 { key: 'act', header: '', align: 'right', render: b => (
                   (b.status === 'CONFIRMED' || b.status === 'PENDING') ? (
                     <div className="booking-actions">
-                      {b.status === 'CONFIRMED' && <Button variant="primary" onClick={() => setAction({ kind: 'check-in', booking: b })}>Nhận bàn</Button>}
+                      {b.status === 'CONFIRMED' && new Date(b.end_at).getTime() > now && <Button variant="primary" onClick={() => setAction({ kind: 'check-in', booking: b })}>Nhận bàn</Button>}
                       <div className="booking-actions-secondary">
                         {b.status === 'CONFIRMED' && <Button variant="ghost" onClick={() => setAction({ kind: 'no-show', booking: b })}>Không đến</Button>}
                         <Button variant="ghost" onClick={() => setAction({ kind: 'cancel', booking: b })}>Huỷ</Button>

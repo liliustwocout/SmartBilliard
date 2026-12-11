@@ -44,6 +44,10 @@ class ItemAdd(BaseModel):
     quantity: int = Field(default=1, ge=1, le=99)
 
 
+class ItemQuantity(BaseModel):
+    quantity: int = Field(ge=0, le=99)  # 0 = bỏ hẳn dòng món
+
+
 class CustomerCreate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
     phone: str = Field(min_length=1, max_length=20)
@@ -241,6 +245,23 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         db.commit()
         return {"items": lines(db, session_id)}
 
+    @router.patch("/sessions/{session_id}/items/{item_id}")
+    def set_item_quantity(venue_id: int, session_id: str, item_id: int, body: ItemQuantity, principal: Operator, db: Db):
+        """Đổi số lượng một món đã gọi (nút −1/+1 ở quầy). Về 0 thì bỏ dòng món."""
+        lock_active_session(db, venue_id, session_id)
+        item = db.get(SessionItem, item_id)
+        if item is None or item.session_id != session_id:
+            db.rollback()
+            raise HTTPException(404, "Không tìm thấy dòng dịch vụ.")
+        audit(db, now_fn(), "item_quantity_changed", actor=principal.user, venue_id=venue_id, target=item.name_snapshot,
+              detail={"session_id": session_id, "from": item.quantity, "to": body.quantity, "unit_price": item.unit_price})
+        if body.quantity == 0:
+            db.delete(item)
+        else:
+            item.quantity = body.quantity
+        db.commit()
+        return {"items": lines(db, session_id)}
+
     @router.patch("/sessions/{session_id}/customer")
     def set_session_customer(venue_id: int, session_id: str, body: SessionCustomer, principal: Operator, db: Db):
         if body.customer_id is not None:
@@ -273,6 +294,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
             "table_amount": session.table_amount, "items": lines(db, session.id), "items_amount": session.items_amount,
             "total": session.total_amount, "voucher_discount": session.voucher_discount or 0, "deposit_applied": session.deposit_applied or 0,
             "amount_due": (session.total_amount or 0) - (session.deposit_applied or 0), "payment_method": payment.method if payment else None,
+            "prepaid": session.prepaid_amount or 0,
             "cashier": cashier.display_name if cashier else None, "customer": customer.display_name if customer else None,
         }
 

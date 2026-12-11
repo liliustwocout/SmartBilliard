@@ -54,40 +54,41 @@ describe('items and customer inside checkout', () => {
       ['GET /api/venues/1/products', () => json([{ id: 5, name: 'Nước suối', price: 10000, status: 'ACTIVE' }, { id: 6, name: 'Món cũ', price: 1, status: 'INACTIVE' }])],
       ['GET /api/venues/1/customers', () => json({ total: 0, items: [] })],
       ['POST /api/venues/1/sessions/sess-1/items', () => { items = [{ id: 11, product_id: 5, name: 'Nước suối', unit_price: 10000, quantity: 2, amount: 20000 }]; return json({ items }, 201); }],
+      ['PATCH /api/venues/1/sessions/sess-1/items/11', () => { items = [{ ...items![0], quantity: 1, amount: 10000 }]; return json({ items }); }],
       ['DELETE /api/venues/1/sessions/sess-1/items/11', () => { items = []; return json({ items }); }],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     expect((await within(dialog).findByTestId('quote-amount')).textContent).toBe(money(60000));
-    expect(within(dialog).queryByRole('option', { name: /Món cũ/ })).toBeNull(); // món ngừng bán không hiện
-    fireEvent.change(within(dialog).getByLabelText('Thêm món'), { target: { value: '5' } });
-    fireEvent.change(within(dialog).getByLabelText('Số lượng'), { target: { value: '2' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    expect(within(dialog).queryByRole('button', { name: /Món cũ/ })).toBeNull(); // món ngừng bán không hiện
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Thêm 1 Nước suối' }));
     await waitFor(() => expect(within(dialog).getByTestId('quote-amount').textContent).toBe(money(80000)));
-    expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/items')).toEqual({ product_id: 5, quantity: 2 });
-    expect(within(dialog).getByText('Nước suối × 2')).toBeTruthy();
+    expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/items')).toEqual({ product_id: 5, quantity: 1 });
+    expect(within(dialog).getByRole('group', { name: 'Số lượng Nước suối' }).textContent).toContain('2');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bớt 1 Nước suối' }));
+    await waitFor(() => expect(bodyOf(calls, 'PATCH /api/venues/1/sessions/sess-1/items/11')).toEqual({ quantity: 1 }));
+    await waitFor(() => expect(within(dialog).getByTestId('quote-amount').textContent).toBe(money(70000)));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ Nước suối' }));
     await waitFor(() => expect(within(dialog).getByTestId('quote-amount').textContent).toBe(money(60000)));
   });
 
-  it('validates the item form before calling the server', async () => {
-    const calls = mock(staff, [
-      ['GET /api/venues/1/sessions/sess-1/quote', () => json(baseSession)],
-      ['GET /api/venues/1/products', () => json([{ id: 5, name: 'Nước suối', price: 10000, status: 'ACTIVE' }])],
+  it('lists every active item in a scroll box, with search when the menu is long', async () => {
+    const menu = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: i === 11 ? 'Bim bim' : `Nước ${i + 1}`, price: 10000, status: 'ACTIVE' as const }));
+    const ordered = { ...baseSession, items: [{ id: 3, product_id: 2, name: 'Nước 2', unit_price: 10000, quantity: 3, amount: 30000 }] };
+    mock(staff, [
+      ['GET /api/venues/1/sessions/sess-1/quote', () => json(ordered)],
+      ['GET /api/venues/1/products', () => json(menu)],
       ['GET /api/venues/1/customers', () => json({ total: 0, items: [] })],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
-    await within(dialog).findByTestId('quote-amount');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
-    expect(await within(dialog).findByText('Chọn món cần thêm.')).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText('Thêm món'), { target: { value: '5' } });
-    fireEvent.change(within(dialog).getByLabelText('Số lượng'), { target: { value: '100' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }));
-    expect(await within(dialog).findByText('Số lượng từ 1 đến 99.')).toBeTruthy();
-    expect(calls.some(c => c.key.startsWith('POST'))).toBe(false);
+    const list = await within(dialog).findByRole('list', { name: 'Danh sách món' });
+    expect(within(list).getAllByRole('button')).toHaveLength(12); // hiện hết, không phải mở danh sách thả xuống
+    expect(within(list).getByRole('button', { name: 'Thêm 1 Nước 2' }).textContent).toContain('×3');
+    fireEvent.change(within(dialog).getByLabelText('Tìm món'), { target: { value: 'bim' } });
+    expect(within(list).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Thêm 1 Bim bim']);
   });
 
   it('attaches a customer to the running session', async () => {
@@ -100,7 +101,7 @@ describe('items and customer inside checkout', () => {
       ['PATCH /api/venues/1/sessions/sess-1/customer', () => json({ customer_id: 31 })],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
     const customerBox = within(dialog).getByRole('combobox', { name: 'Khách (không bắt buộc)' });
@@ -127,7 +128,7 @@ describe('items and customer inside checkout', () => {
       ['GET /api/venues/1/sessions/sess-1/invoice', () => json(invoice)],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
     fireEvent.click(within(dialog).getByRole('button', { name: `Đã thu ${money(60000)}` }));

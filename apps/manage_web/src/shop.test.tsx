@@ -65,27 +65,44 @@ describe('table dashboard', () => {
   it('shows free and playing tables with server amounts, hides inactive tables, and shows today revenue', async () => {
     mock(staff);
     render(<App />);
-    expect(await screen.findByText('Bàn 1')).toBeTruthy();
-    expect(screen.getByText('Bàn 2')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^(Mở|Tính tiền) Bàn 1\b/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^(Mở|Tính tiền) Bàn 2\b/ })).toBeTruthy();
     expect(screen.queryByText('Bàn hỏng')).toBeNull();
     expect(screen.getByText(money(63000))).toBeTruthy(); // tiền do máy chủ tính
-    expect(screen.getByLabelText('Thời gian đã chơi').textContent).toMatch(/^01:02:\d\d$/);
+    expect(screen.getByRole('button', { name: /^Tính tiền Bàn 2: Đang chơi từ \d{2}:\d{2}/ })).toBeTruthy(); // ô bàn: giờ bắt đầu + tạm tính
     await waitFor(() => expect(screen.getByTestId('revenue-today').textContent).toContain('180.000'));
   });
 
   it('opens a table with a POST and refreshes', async () => {
     const calls = mock(staff, [['POST /api/venues/1/tables/1/open', () => json(session, 201)]]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Mở bàn' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Mở Bàn 1\b/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu chơi' }));
     await waitFor(() => expect(calls.some(c => c.key === 'POST /api/venues/1/tables/1/open')).toBe(true));
     expect(await screen.findByText('Đã mở Bàn 1.')).toBeTruthy();
     expect((calls.find(c => c.key.startsWith('POST /api/venues/1/tables/1/open'))?.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok');
   });
 
+  it('sends the chosen prepaid amount when opening, and the sheet can be closed', async () => {
+    const calls = mock(staff, [['POST /api/venues/1/tables/1/open', () => json(session, 201)]]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Mở Bàn 1\b/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Mở Bàn 1' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Đóng hộp thoại' }));
+    await waitFor(() => expect(sheet.hasAttribute('open')).toBe(false));
+    expect(calls.some(c => c.key === 'POST /api/venues/1/tables/1/open')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Mở Bàn 1\b/ }));
+    fireEvent.click(within(sheet).getByLabelText(money(20000)));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Bắt đầu chơi' }));
+    await waitFor(() => expect(bodyOf(calls, 'POST /api/venues/1/tables/1/open')).toEqual({ prepaid: 20000 }));
+  });
+
   it('shows the server message when the table was already opened elsewhere', async () => {
     mock(staff, [['POST /api/venues/1/tables/1/open', () => json({ detail: 'Bàn đang có phiên chơi.' }, 409)]]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Mở bàn' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Mở Bàn 1\b/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu chơi' }));
     expect(await screen.findByText('Bàn đang có phiên chơi.')).toBeTruthy();
   });
 
@@ -96,7 +113,7 @@ describe('table dashboard', () => {
       ['POST /api/venues/1/sessions/sess-1/checkout', () => json(paid)],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     expect((await within(dialog).findByTestId('quote-amount')).textContent).toBe(money(63000));
     fireEvent.click(within(dialog).getByLabelText('Chuyển khoản'));
@@ -111,7 +128,7 @@ describe('table dashboard', () => {
       ['POST /api/venues/1/sessions/sess-1/void', () => json({ ...session, status: 'VOID' })],
     ]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Huỷ phiên mở nhầm…' }));
@@ -126,7 +143,7 @@ describe('table dashboard', () => {
   it('staff never see the void action', async () => {
     mock(staff, [['GET /api/venues/1/sessions/sess-1/quote', () => json(session)]]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
     expect(within(dialog).queryByRole('button', { name: 'Huỷ phiên mở nhầm…' })).toBeNull();

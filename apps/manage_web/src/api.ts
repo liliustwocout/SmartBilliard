@@ -57,6 +57,10 @@ export interface SessionView {
   started_at: string; ended_at: string | null; rate_snapshot: number; customer_id: number | null; void_reason: string | null;
   elapsed_seconds: number; billable_minutes: number; amount_vnd: number;
   table_amount: number; items_amount: number; items?: ItemLine[]; deposit_applied: number; amount_due: number; voucher_discount: number; available_vouchers?: QuoteVoucher[];
+  /** Tiền khách trả trước tại quầy; collect_now = còn phải thu thêm, change_due = trả lại khách. */
+  prepaid?: number; collect_now?: number; change_due?: number;
+  /** Chỉ có ở GET /tables: tiền cọc lịch đặt khách đã trả. */
+  deposit_paid?: number;
 }
 export interface ItemLine { id: number; product_id: number; name: string; unit_price: number; quantity: number; amount: number }
 export interface TableRow {
@@ -71,7 +75,7 @@ export interface ProductRow { id: number; name: string; price: number; status: '
 export interface Invoice {
   venue_name: string; invoice_no: string; table_name: string; started_at: string; ended_at: string; billable_minutes: number; rate: number;
   table_amount: number; items: ItemLine[]; items_amount: number; total: number; voucher_discount: number; deposit_applied: number; amount_due: number; payment_method: PaymentMethod | null;
-  cashier: string | null; customer: string | null;
+  cashier: string | null; customer: string | null; prepaid?: number;
 }
 
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'CANCELLED' | 'EXPIRED' | 'NO_SHOW';

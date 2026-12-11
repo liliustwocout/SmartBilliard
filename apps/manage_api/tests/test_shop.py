@@ -183,6 +183,26 @@ def test_remove_item_and_limits(p):
     assert add_item(p, session["id"], 99999, 1).status_code == 400
 
 
+def test_item_quantity_can_go_down_one_and_zero_removes_the_line(p):
+    session = open_session(p)
+    product = make_product(p, "Nước suối", 10000).json()
+    line = add_item(p, session["id"], product["id"], 3).json()["items"][0]
+    path = url(p, f"/sessions/{session['id']}/items/{line['id']}")
+    assert p["staff"].patch(path, json={"quantity": 2}).json()["items"][0]["quantity"] == 2
+    assert p["staff"].get(url(p, f"/sessions/{session['id']}/quote")).json()["items_amount"] == 20000
+    assert p["staff"].patch(path, json={"quantity": -1}).status_code == 422
+    assert p["staff"].patch(path, json={"quantity": 100}).status_code == 422
+    assert p["owner_b"].patch(url(p, f"/sessions/{session['id']}/items/{line['id']}", "b"), json={"quantity": 1}).status_code == 404
+    assert p["staff"].patch(path, json={"quantity": 0}).json()["items"] == []
+    assert p["staff"].patch(path, json={"quantity": 1}).status_code == 404
+    with Session(p["app"].state.engine) as db:
+        changes = list(db.scalars(select(AuditLog.detail).where(AuditLog.action == "item_quantity_changed")))
+    assert len(changes) == 2
+    again = add_item(p, session["id"], product["id"], 1).json()["items"][0]
+    checkout(p, session["id"])
+    assert p["staff"].patch(url(p, f"/sessions/{session['id']}/items/{again['id']}"), json={"quantity": 2}).status_code == 409
+
+
 def test_items_need_an_active_menu_product_of_the_same_venue_and_an_open_session(p):
     session = open_session(p)
     product = make_product(p).json()

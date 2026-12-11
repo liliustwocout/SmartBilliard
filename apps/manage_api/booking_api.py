@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -409,7 +409,10 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         expire_stale(db, venue_id, now)
         query = select(Booking).where(Booking.venue_id == venue_id)
         if scope == "upcoming":
-            query = query.where(Booking.status.in_(("PENDING", "CONFIRMED", "CHECKED_IN")), Booking.end_at > utc_naive(now) - timedelta(hours=3))
+            # Lịch đã xác nhận mà quầy chưa xử lý (nhận bàn / không đến / huỷ) luôn hiện, kể cả đã qua nhiều ngày:
+            # thông báo "quá giờ hẹn" trỏ về trang này nên quầy phải thấy được lịch để xử lý.
+            recent = Booking.end_at > utc_naive(now) - timedelta(hours=3)
+            query = query.where(or_(and_(Booking.status.in_(("PENDING", "CHECKED_IN")), recent), Booking.status == "CONFIRMED"))
         rows = db.scalars(query.order_by(Booking.start_at.asc() if scope == "upcoming" else Booking.start_at.desc()).limit(max(1, min(limit, 200)))).all()
         return [booking_view(db, b, with_customer=True) for b in rows]
 

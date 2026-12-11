@@ -50,7 +50,9 @@ Ký hiệu: **O** chủ quán, **S** nhân viên, **C** khách.
 | Đường dẫn | Vai trò | Ghi chú |
 |---|---|---|
 | `GET /` | mọi vai trò trong quán, admin | thông tin quán |
-| `GET /tables` | O S | kèm phiên đang chạy, tiền tạm tính do máy chủ tính |
+| `GET /tables` | O S | kèm phiên đang chạy, tiền tạm tính do máy chủ tính; phiên mở từ lịch đặt có `prepaid` (cọc đã trả), `deposit_applied`, `amount_due` |
+| `PATCH /sessions/{id}/prepaid` | O S | `{amount}` ≥ 0: tổng tiền khách trả trước tại quầy của phiên đang chơi; `POST /tables/{id}/open` nhận `prepaid`; phiên trả `prepaid`, `collect_now` (thu thêm), `change_due` (trả lại); hoá đơn và doanh thu không đổi |
+| `PATCH /sessions/{id}/items/{item_id}` | O S | `{quantity}` 0..99: đổi số lượng món đã gọi (0 = bỏ dòng), audit `item_quantity_changed` |
 | `POST /tables`, `PATCH /tables/{id}` | O | giá giờ 0–10.000.000; không ngừng dùng bàn đang chơi |
 | `POST /tables/{id}/open` | O S | chốt giá giờ (`rate_snapshot`); 409 nếu đã có phiên |
 | `GET /sessions/{id}/quote?voucher_id=` | O S | xem trước tiền, món, cọc, voucher khả dụng |
@@ -78,7 +80,7 @@ Cọc đi qua `PaymentProvider`; hiện chỉ có `mock` (**không thu tiền th
 | `POST /my/bookings/{id}/deposit/mock-pay` | C | giả lập trả cọc → `CONFIRMED`; giữ chỗ quá hạn → `EXPIRED` |
 | `POST /my/bookings/{id}/cancel` | C | trước hạn hoàn cọc: hoàn; muộn: mất cọc |
 | `GET /my/sessions` | C | lịch sử chơi của chính mình |
-| `GET /bookings`, `POST /bookings/{id}/check-in\|no-show\|cancel` | O S | nhận bàn ≥ 30 phút trước giờ hẹn mở phiên gắn lịch; quầy huỷ luôn hoàn cọc |
+| `GET /bookings`, `POST /bookings/{id}/check-in\|no-show\|cancel` | O S | `GET` mặc định (`scope=upcoming`): lịch chờ cọc/đã nhận trong 3 giờ gần đây và mọi lịch `CONFIRMED` chưa xử lý (kể cả quá giờ hẹn); nhận bàn ≥ 30 phút trước giờ hẹn mở phiên gắn lịch; quầy huỷ luôn hoàn cọc |
 
 ## Gamification
 

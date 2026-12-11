@@ -48,6 +48,7 @@ function glide(target: HTMLElement | number) {
 // Trang dùng định tuyến bằng "#", nên cuộn bằng code thay vì liên kết neo.
 export const jumpTo = (id: string) => { const el = document.getElementById(id); if (el) glide(el); };
 export const toTop = () => glide(0);
+export const glideTo = (y: number) => glide(y);
 
 const REVEAL_LISTS = ['.menu', '.plan', '.landing-steps', '.timeline', '.plans', '.landing-faq', '.landing-pipe', '.ledger-list', '.facts', '.landing-prize-list'];
 

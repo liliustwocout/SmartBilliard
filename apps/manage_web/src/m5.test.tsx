@@ -258,7 +258,7 @@ describe('checkout with a deposit', () => {
       ['GET /api/venues/1/sessions/sess-1/quote', () => json({ ...table.session, items: [] })],
       ['GET /api/venues/1/products', () => json([])], ['GET /api/venues/1/customers', () => json({ total: 0, items: [] })]]);
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tính tiền' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     expect((await within(dialog).findByTestId('quote-total')).textContent).toContain('120.000');
     expect(within(dialog).getByTestId('deposit-applied').textContent).toContain('50.000');
