@@ -5,6 +5,7 @@ from pathlib import Path
 from sqlalchemy import create_engine
 
 from apps.manage_api.models import Base
+from apps.manage_api.schema_upgrade import upgrade_schema
 from scripts.manage_schema_check import check_schema, main
 
 
@@ -170,3 +171,106 @@ def test_cli_uses_manage_database_url_by_default(tmp_path, monkeypatch):
     monkeypatch.setenv("MANAGE_DATABASE_URL", f"sqlite:///{db_path.as_posix()}")
 
     assert main([]) == 0
+
+
+def test_added_columns_from_schema_upgrade_pass_and_upgrade_cleanly(tmp_path, capsys):
+    db_path = tmp_path / "pre-pr40.db"
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE play_sessions (
+                id VARCHAR(36) PRIMARY KEY,
+                venue_id INTEGER NOT NULL,
+                table_id INTEGER NOT NULL,
+                customer_id INTEGER,
+                started_at DATETIME NOT NULL,
+                ended_at DATETIME,
+                status VARCHAR(10) NOT NULL,
+                rate_snapshot INTEGER NOT NULL,
+                total_amount INTEGER,
+                table_amount INTEGER,
+                items_amount INTEGER,
+                billable_minutes INTEGER,
+                opened_by INTEGER NOT NULL,
+                closed_by INTEGER,
+                void_reason VARCHAR(200),
+                booking_id VARCHAR(36),
+                deposit_applied INTEGER,
+                voucher_id INTEGER,
+                voucher_discount INTEGER
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO play_sessions (
+                id, venue_id, table_id, started_at, status, rate_snapshot, opened_by
+            ) VALUES ('s-legacy', 1, 1, '2026-12-10 10:00:00', 'PAID', 60000, 1)
+            """
+        )
+        conn.commit()
+
+    before_bytes = db_path.read_bytes()
+    before_stat = db_path.stat()
+
+    report = check_schema(db_path)
+    assert report.ok
+    assert report.missing_columns == ()
+    assert report.upgradable_columns == ("play_sessions.prepaid_amount",)
+
+    code = main(["--db", str(db_path)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "play_sessions.prepaid_amount" in out
+    assert db_path.read_bytes() == before_bytes
+    assert db_path.stat().st_mtime_ns == before_stat.st_mtime_ns
+
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        upgrade_schema(engine)
+    finally:
+        engine.dispose()
+
+    with closing(sqlite3.connect(db_path)) as conn:
+        row = conn.execute("SELECT id, prepaid_amount FROM play_sessions WHERE id = 's-legacy'").fetchone()
+        assert row == ("s-legacy", 0)
+
+    after_report = check_schema(db_path)
+    assert after_report.ok
+    assert after_report.upgradable_columns == ()
+
+
+def test_missing_unregistered_column_still_fails_alongside_upgradable(tmp_path):
+    db_path = tmp_path / "missing-unregistered.db"
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE play_sessions (
+                id VARCHAR(36) PRIMARY KEY,
+                venue_id INTEGER NOT NULL,
+                table_id INTEGER NOT NULL,
+                customer_id INTEGER,
+                started_at DATETIME NOT NULL,
+                ended_at DATETIME,
+                status VARCHAR(10) NOT NULL,
+                rate_snapshot INTEGER NOT NULL,
+                total_amount INTEGER,
+                table_amount INTEGER,
+                items_amount INTEGER,
+                billable_minutes INTEGER,
+                opened_by INTEGER NOT NULL,
+                closed_by INTEGER,
+                booking_id VARCHAR(36),
+                deposit_applied INTEGER,
+                voucher_id INTEGER,
+                voucher_discount INTEGER
+            )
+            """
+        )
+        conn.commit()
+
+    report = check_schema(db_path)
+    assert not report.ok
+    assert report.missing_columns == ("play_sessions.void_reason",)
+    assert report.upgradable_columns == ("play_sessions.prepaid_amount",)
+    assert main(["--db", str(db_path)]) == 1

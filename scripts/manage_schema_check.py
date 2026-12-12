@@ -20,6 +20,7 @@ from sqlalchemy.engine import make_url  # noqa: E402
 
 from apps.manage_api.config import ROOT, ManageSettings  # noqa: E402
 from apps.manage_api.models import Base  # noqa: E402
+from apps.manage_api.schema_upgrade import ADDED_COLUMNS  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -27,18 +28,24 @@ class SchemaReport:
     db_exists: bool = True
     missing_columns: tuple[str, ...] = ()
     extra_not_null_columns: tuple[str, ...] = ()
+    upgradable_columns: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
         return not self.missing_columns and not self.extra_not_null_columns
 
 
-def check_schema(db_path: Path, metadata: MetaData | None = None) -> SchemaReport:
+def check_schema(
+    db_path: Path,
+    metadata: MetaData | None = None,
+    auto_added_columns: set[tuple[str, str]] | None = None,
+) -> SchemaReport:
     """So sánh bảng/cột trong DB SQLite (chỉ đọc) với `metadata` (mặc định `Base.metadata`).
 
     Quy tắc:
     - Tệp DB chưa tồn tại -> hợp lệ (deploy lần đầu).
     - Bảng mới có trong model nhưng chưa có trong DB -> hợp lệ (`create_all` sẽ tạo).
+    - Cột thiếu đã khai báo trong `schema_upgrade.ADDED_COLUMNS` -> hợp lệ (`upgrade_schema` tự bổ sung khi khởi động) và ghi vào `upgradable_columns`.
     - Bảng đã có trong DB nhưng thiếu cột mà model cần -> lỗi.
     - Bảng đã có trong DB còn cột NOT NULL không có DEFAULT mà model không còn khai báo -> lỗi.
     """
@@ -48,9 +55,11 @@ def check_schema(db_path: Path, metadata: MetaData | None = None) -> SchemaRepor
         raise ValueError(f"Đường dẫn không phải tệp cơ sở dữ liệu: {db_path}")
 
     meta = Base.metadata if metadata is None else metadata
+    upgradable_set = {(table, col) for table, col, _ in ADDED_COLUMNS} if auto_added_columns is None else auto_added_columns
     uri = f"{db_path.resolve().as_uri()}?mode=ro"
     missing: list[str] = []
     extra_not_null: list[str] = []
+    upgradable: list[str] = []
 
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         existing_tables = {
@@ -69,7 +78,10 @@ def check_schema(db_path: Path, metadata: MetaData | None = None) -> SchemaRepor
             model_cols = {col.name for col in table.columns}
 
             for col_name in sorted(model_cols - db_cols.keys()):
-                missing.append(f"{table_name}.{col_name}")
+                if (table_name, col_name) in upgradable_set:
+                    upgradable.append(f"{table_name}.{col_name}")
+                else:
+                    missing.append(f"{table_name}.{col_name}")
 
             for col_name in sorted(db_cols.keys() - model_cols):
                 notnull, dflt_value = db_cols[col_name]
@@ -80,6 +92,7 @@ def check_schema(db_path: Path, metadata: MetaData | None = None) -> SchemaRepor
         db_exists=True,
         missing_columns=tuple(missing),
         extra_not_null_columns=tuple(extra_not_null),
+        upgradable_columns=tuple(upgradable),
     )
 
 
@@ -114,7 +127,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if report.ok:
-        print(f"Schema tương thích ({db_path}).")
+        if report.upgradable_columns:
+            print(
+                f"Schema tương thích ({db_path}); sẽ tự bổ sung cột khi khởi động: "
+                f"{', '.join(report.upgradable_columns)}."
+            )
+        else:
+            print(f"Schema tương thích ({db_path}).")
         return 0
 
     print(f"Lỗi: schema cơ sở dữ liệu ({db_path}) không tương thích với model hiện tại:", file=sys.stderr)
