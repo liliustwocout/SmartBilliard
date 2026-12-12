@@ -25,6 +25,7 @@ from apps.manage_api.match_api import build_match_api
 from apps.manage_api.report_api import build_report_api
 from apps.manage_api.payments import provider_for
 from apps.manage_api.shop_api import build_shop_api
+from apps.manage_api.staff_api import build_staff_api
 from apps.manage_api.telegram_client import TelegramClient
 from apps.manage_api.trial import GuestTrial, build_trial_api
 from apps.manage_api.venue_api import build_venue_api
@@ -83,7 +84,7 @@ def create_app(settings: ManageSettings | None = None,
         with Session(engine) as db:
             yield db
 
-    auth_router, current_principal, require_roles, venue_scope, require_venue_roles = build_auth(
+    auth_router, current_principal, require_roles, venue_scope, require_venue_roles, require_venue_permission = build_auth(
         get_db,
         clock,
         settings.cookie_secure,
@@ -98,13 +99,47 @@ def create_app(settings: ManageSettings | None = None,
     app.include_router(build_trial_api(get_db, require_venue_roles, trial))
     app.include_router(build_admin(get_db, require_roles, clock))
     app.include_router(
-        build_venue_api(get_db, require_venue_roles, clock, settings.timezone, on_alert=alert_service.emit_async)
+        build_venue_api(
+            get_db,
+            require_venue_roles,
+            clock,
+            settings.timezone,
+            on_alert=alert_service.emit_async,
+            require_venue_permission=require_venue_permission,
+        )
     )
-    app.include_router(build_shop_api(get_db, require_venue_roles, clock))
-    booking_router, public_router = build_booking_api(get_db, require_venue_roles, clock, settings.timezone, provider_for(settings.payment_provider), trial)
+    app.include_router(build_shop_api(get_db, require_venue_roles, clock, require_venue_permission=require_venue_permission))
+    app.include_router(
+        build_staff_api(
+            get_db,
+            require_venue_roles,
+            require_venue_permission,
+            clock,
+            settings.timezone,
+            trusted_proxies=settings.trusted_proxies,
+            on_alert=alert_service.emit_async,
+        )
+    )
+    booking_router, public_router = build_booking_api(
+        get_db,
+        require_venue_roles,
+        clock,
+        settings.timezone,
+        provider_for(settings.payment_provider),
+        trial,
+        require_venue_permission=require_venue_permission,
+    )
     app.include_router(booking_router)
     app.include_router(public_router)
-    app.include_router(build_report_api(get_db, require_venue_roles, clock, settings.timezone))
+    app.include_router(
+        build_report_api(
+            get_db,
+            require_venue_roles,
+            clock,
+            settings.timezone,
+            require_venue_permission=require_venue_permission,
+        )
+    )
     app.include_router(build_game_api(get_db, require_venue_roles, clock, settings.timezone, settings.trusted_proxies,
                                       require_roles, settings.guest_venue_slug))
     match_router, match_public = build_match_api(
@@ -115,6 +150,7 @@ def create_app(settings: ManageSettings | None = None,
         settings.guest_venue_slug,
         trial,
         on_alert=alert_service.emit_async,
+        require_venue_permission=require_venue_permission,
     )
     app.include_router(match_router)
     app.include_router(match_public)

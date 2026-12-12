@@ -34,6 +34,7 @@ const EVENT_LABELS: Record<string, string> = {
   SESSION_VOIDED: 'Huỷ phiên chơi',
   SESSION_START_BACKDATED: 'Lùi giờ mở bàn',
   MATCH_DISPUTED: 'Tranh chấp tỷ số QR',
+  SHIFT_CASH_VARIANCE: 'Chênh lệch két giao ca',
   TEST_ALERT: 'Tin kiểm tra',
 };
 

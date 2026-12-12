@@ -1,4 +1,4 @@
-"""API quản lý nhân sự, menu dịch vụ, khách và hoá đơn của một quán."""
+"""API menu dịch vụ, món trong phiên, khách và hoá đơn của một quán (quản lý nhân viên nằm ở staff_api.py)."""
 from datetime import datetime
 from typing import Annotated, Callable, Literal
 
@@ -8,7 +8,6 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.manage_api.admin import temp_password
 from apps.manage_api.auth import GUEST_PREFIX, Principal, audit, utc_naive
 from apps.manage_api.models import AuthSession, BilliardTable, Payment, PlaySession, Product, SessionItem, User, Venue
 from apps.manage_api.security import hash_password, password_problem
@@ -16,16 +15,6 @@ from apps.manage_api.textutil import PHONE_RE, fold, normalize_phone
 
 DEFAULT_CUSTOMER_PASSWORD = "1234567890"
 MAX_PRICE = 10_000_000
-
-
-class StaffCreate(BaseModel):
-    login: str = Field(min_length=3, max_length=120)
-    display_name: str = Field(min_length=1, max_length=120)
-
-
-class StaffUpdate(BaseModel):
-    display_name: str | None = Field(default=None, min_length=1, max_length=120)
-    status: Literal["ACTIVE", "DISABLED"] | None = None
 
 
 class ProductCreate(BaseModel):
@@ -62,11 +51,21 @@ class SessionCustomer(BaseModel):
     customer_id: int | None = None
 
 
-def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Callable[[], datetime]) -> APIRouter:
+def build_shop_api(
+    get_db: Callable,
+    require_venue_roles: Callable,
+    now_fn: Callable[[], datetime],
+    require_venue_permission: Callable | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["shop"])
     Db = Annotated[Session, Depends(get_db)]
     Operator = Annotated[Principal, Depends(require_venue_roles("owner", "staff"))]
     OwnerOnly = Annotated[Principal, Depends(require_venue_roles("owner"))]
+    perm = require_venue_permission or (lambda _name, **_kw: require_venue_roles("owner", "staff"))
+    OperateTables = Annotated[Principal, Depends(perm("operate_tables", require_clock_in=True))]
+    CheckoutPerm = Annotated[Principal, Depends(perm("checkout"))]
+    ManageMenu = Annotated[Principal, Depends(perm("manage_menu"))]
+    ManageCustomers = Annotated[Principal, Depends(perm("manage_customers"))]
 
     def revoke_sessions(db: Session, user_id: int) -> None:
         for session in db.scalars(select(AuthSession).where(AuthSession.user_id == user_id)):
@@ -74,71 +73,6 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
 
     def iso(value: datetime | None) -> str | None:
         return value.isoformat() + "Z" if value else None
-
-    # ---------------- nhân viên (chủ quán) ----------------
-    def staff_view(user: User) -> dict:
-        return {"id": user.id, "login": user.login, "display_name": user.display_name, "status": user.status,
-                "must_change_password": user.must_change_password, "created_at": iso(user.created_at)}
-
-    def staff_or_404(db: Session, venue_id: int, user_id: int) -> User:
-        user = db.get(User, user_id)
-        if user is None or user.venue_id != venue_id or user.role != "staff":
-            raise HTTPException(404, "Không tìm thấy nhân viên.")
-        return user
-
-    @router.get("/staff")
-    def list_staff(venue_id: int, _: OwnerOnly, db: Db):
-        rows = db.scalars(select(User).where(User.venue_id == venue_id, User.role == "staff").order_by(User.id)).all()
-        return [staff_view(u) for u in rows]
-
-    @router.post("/staff", status_code=201)
-    def create_staff(venue_id: int, body: StaffCreate, principal: OwnerOnly, db: Db):
-        login = body.login.strip().lower()
-        if len(login) < 3:
-            raise HTTPException(400, "Tên đăng nhập quá ngắn.")
-        if db.scalar(select(User.id).where(User.login == login, User.role != "customer")):
-            raise HTTPException(409, "Tên đăng nhập đã tồn tại.")
-        password = temp_password()
-        now = now_fn()
-        user = User(role="staff", login=login, display_name=body.display_name.strip(), password_hash=hash_password(password),
-                    venue_id=venue_id, must_change_password=True, created_at=utc_naive(now))
-        db.add(user)
-        try:
-            db.flush()
-        except IntegrityError:
-            db.rollback()
-            raise HTTPException(409, "Tên đăng nhập đã tồn tại.")
-        audit(db, now, "staff_created", actor=principal.user, venue_id=venue_id, target=login)
-        db.commit()
-        return {"staff": staff_view(user), "temp_password": password}
-
-    @router.patch("/staff/{user_id}")
-    def update_staff(venue_id: int, user_id: int, body: StaffUpdate, principal: OwnerOnly, db: Db):
-        user = staff_or_404(db, venue_id, user_id)
-        changes = {}
-        if body.display_name is not None and body.display_name.strip() != user.display_name:
-            changes["display_name"] = [user.display_name, body.display_name.strip()]
-            user.display_name = body.display_name.strip()
-        if body.status is not None and body.status != user.status:
-            changes["status"] = [user.status, body.status]
-            user.status = body.status
-            if body.status == "DISABLED":
-                revoke_sessions(db, user.id)
-        if changes:
-            audit(db, now_fn(), "staff_updated", actor=principal.user, venue_id=venue_id, target=user.login, detail=changes)
-            db.commit()
-        return staff_view(user)
-
-    @router.post("/staff/{user_id}/reset-password")
-    def reset_staff_password(venue_id: int, user_id: int, principal: OwnerOnly, db: Db):
-        user = staff_or_404(db, venue_id, user_id)
-        password = temp_password()
-        user.password_hash, user.must_change_password = hash_password(password), True
-        user.failed_attempts, user.locked_until = 0, None
-        revoke_sessions(db, user.id)
-        audit(db, now_fn(), "staff_password_reset", actor=principal.user, venue_id=venue_id, target=user.login)
-        db.commit()
-        return {"login": user.login, "temp_password": password}
 
     # ---------------- menu dịch vụ ----------------
     def product_view(p: Product) -> dict:
@@ -150,7 +84,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return [product_view(p) for p in rows]
 
     @router.post("/products", status_code=201)
-    def create_product(venue_id: int, body: ProductCreate, principal: OwnerOnly, db: Db):
+    def create_product(venue_id: int, body: ProductCreate, principal: ManageMenu, db: Db):
         name = body.name.strip()
         if not name:
             raise HTTPException(400, "Tên món không được để trống.")
@@ -167,7 +101,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return product_view(product)
 
     @router.patch("/products/{product_id}")
-    def update_product(venue_id: int, product_id: int, body: ProductUpdate, principal: OwnerOnly, db: Db):
+    def update_product(venue_id: int, product_id: int, body: ProductUpdate, principal: ManageMenu, db: Db):
         product = db.get(Product, product_id)
         if product is None or product.venue_id != venue_id:
             raise HTTPException(404, "Không tìm thấy món.")
@@ -210,7 +144,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
                  "quantity": i.quantity, "amount": i.unit_price * i.quantity} for i in rows]
 
     @router.post("/sessions/{session_id}/items", status_code=201)
-    def add_item(venue_id: int, session_id: str, body: ItemAdd, principal: Operator, db: Db):
+    def add_item(venue_id: int, session_id: str, body: ItemAdd, principal: OperateTables, db: Db):
         product = db.get(Product, body.product_id)
         if product is None or product.venue_id != venue_id or product.status != "ACTIVE":
             raise HTTPException(400, "Món không có trong menu của quán hoặc đã ngừng bán.")
@@ -233,7 +167,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return {"items": lines(db, session_id)}
 
     @router.delete("/sessions/{session_id}/items/{item_id}")
-    def remove_item(venue_id: int, session_id: str, item_id: int, principal: Operator, db: Db):
+    def remove_item(venue_id: int, session_id: str, item_id: int, principal: OperateTables, db: Db):
         lock_active_session(db, venue_id, session_id)
         item = db.get(SessionItem, item_id)
         if item is None or item.session_id != session_id:
@@ -246,7 +180,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return {"items": lines(db, session_id)}
 
     @router.patch("/sessions/{session_id}/items/{item_id}")
-    def set_item_quantity(venue_id: int, session_id: str, item_id: int, body: ItemQuantity, principal: Operator, db: Db):
+    def set_item_quantity(venue_id: int, session_id: str, item_id: int, body: ItemQuantity, principal: OperateTables, db: Db):
         """Đổi số lượng một món đã gọi (nút −1/+1 ở quầy). Về 0 thì bỏ dòng món."""
         lock_active_session(db, venue_id, session_id)
         item = db.get(SessionItem, item_id)
@@ -263,7 +197,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return {"items": lines(db, session_id)}
 
     @router.patch("/sessions/{session_id}/customer")
-    def set_session_customer(venue_id: int, session_id: str, body: SessionCustomer, principal: Operator, db: Db):
+    def set_session_customer(venue_id: int, session_id: str, body: SessionCustomer, principal: OperateTables, db: Db):
         if body.customer_id is not None:
             customer = db.get(User, body.customer_id)
             if customer is None or customer.role != "customer" or customer.venue_id != venue_id or customer.status != "ACTIVE":
@@ -277,7 +211,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
 
     # ---------------- hoá đơn ----------------
     @router.get("/sessions/{session_id}/invoice")
-    def invoice(venue_id: int, session_id: str, _: Operator, db: Db):
+    def invoice(venue_id: int, session_id: str, _: CheckoutPerm, db: Db):
         session = db.get(PlaySession, session_id)
         if session is None or session.venue_id != venue_id:
             raise HTTPException(404, "Không tìm thấy phiên.")
@@ -314,7 +248,7 @@ def build_shop_api(get_db: Callable, require_venue_roles: Callable, now_fn: Call
         return {"total": total, "items": [customer_view(u) for u in rows]}
 
     @router.post("/customers", status_code=201)
-    def create_customer(venue_id: int, body: CustomerCreate, principal: Operator, db: Db):
+    def create_customer(venue_id: int, body: CustomerCreate, principal: ManageCustomers, db: Db):
         phone = normalize_phone(body.phone)
         if not PHONE_RE.fullmatch(phone):
             raise HTTPException(400, "Số điện thoại cần đủ 10 chữ số, bắt đầu bằng 0.")

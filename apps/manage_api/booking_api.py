@@ -77,13 +77,15 @@ def iso(value: datetime | None) -> str | None:
 
 def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: Callable[[], datetime],
                       timezone_name: str, provider: PaymentProvider,
-                      trial: GuestTrial) -> tuple[APIRouter, APIRouter]:
+                      trial: GuestTrial,
+                      require_venue_permission: Callable | None = None) -> tuple[APIRouter, APIRouter]:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["booking"])
     public = APIRouter(prefix="/api/public", tags=["public"])
     zone = ZoneInfo(timezone_name)
     Db = Annotated[Session, Depends(get_db)]
     Customer = Annotated[Principal, Depends(require_venue_roles("customer"))]
-    Operator = Annotated[Principal, Depends(require_venue_roles("owner", "staff"))]
+    perm = require_venue_permission or (lambda _name, **_kw: require_venue_roles("owner", "staff"))
+    BookingStaff = Annotated[Principal, Depends(perm("manage_bookings"))]
     OwnerOnly = Annotated[Principal, Depends(require_venue_roles("owner"))]
     Anyone = Annotated[Principal, Depends(require_venue_roles("owner", "staff", "customer"))]
 
@@ -404,7 +406,7 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
 
     # ---------------- quầy: quản lý đặt bàn ----------------
     @router.get("/bookings")
-    def list_bookings(venue_id: int, _: Operator, db: Db, scope: Literal["upcoming", "all"] = "upcoming", limit: int = 100):
+    def list_bookings(venue_id: int, _: BookingStaff, db: Db, scope: Literal["upcoming", "all"] = "upcoming", limit: int = 100):
         now = now_fn()
         expire_stale(db, venue_id, now)
         query = select(Booking).where(Booking.venue_id == venue_id)
@@ -417,7 +419,7 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         return [booking_view(db, b, with_customer=True) for b in rows]
 
     @router.post("/bookings/{booking_id}/check-in")
-    def check_in(venue_id: int, booking_id: str, principal: Operator, db: Db):
+    def check_in(venue_id: int, booking_id: str, principal: BookingStaff, db: Db):
         now = now_fn()
         expire_stale(db, venue_id, now)
         booking = booking_or_404(db, venue_id, booking_id)
@@ -445,7 +447,7 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         return {"booking": booking_view(db, booking, with_customer=True), "session_id": session.id}
 
     @router.post("/bookings/{booking_id}/no-show")
-    def no_show(venue_id: int, booking_id: str, principal: Operator, db: Db):
+    def no_show(venue_id: int, booking_id: str, principal: BookingStaff, db: Db):
         now = now_fn()
         booking = booking_or_404(db, venue_id, booking_id)
         settings = settings_for(db, venue_id)
@@ -460,7 +462,7 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         return booking_view(db, booking, with_customer=True)
 
     @router.post("/bookings/{booking_id}/cancel")
-    def cancel_booking(venue_id: int, booking_id: str, principal: Operator, db: Db):
+    def cancel_booking(venue_id: int, booking_id: str, principal: BookingStaff, db: Db):
         now = now_fn()
         expire_stale(db, venue_id, now)
         booking = booking_or_404(db, venue_id, booking_id)

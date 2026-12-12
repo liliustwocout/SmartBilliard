@@ -51,21 +51,41 @@ Ký hiệu: **O** chủ quán, **S** nhân viên, **C** khách.
 |---|---|---|
 | `GET /` | mọi vai trò trong quán, admin | thông tin quán |
 | `GET /tables` | O S | kèm phiên đang chạy, tiền tạm tính do máy chủ tính; phiên mở từ lịch đặt có `prepaid` (cọc đã trả), `deposit_applied`, `amount_due` |
-| `PATCH /sessions/{id}/prepaid` | O S | `{amount}` ≥ 0: tổng tiền khách trả trước tại quầy của phiên đang chơi; `POST /tables/{id}/open` nhận `prepaid`; phiên trả `prepaid`, `collect_now` (thu thêm), `change_due` (trả lại); hoá đơn và doanh thu không đổi |
-| `PATCH /sessions/{id}/items/{item_id}` | O S | `{quantity}` 0..99: đổi số lượng món đã gọi (0 = bỏ dòng), audit `item_quantity_changed` |
+| `PATCH /sessions/{id}/prepaid` | O / S(`checkout`) | `{amount}` ≥ 0: tổng tiền khách trả trước tại quầy của phiên đang chơi; `POST /tables/{id}/open` nhận `prepaid`; phiên trả `prepaid`, `collect_now` (thu thêm), `change_due` (trả lại); hoá đơn và doanh thu không đổi |
+| `PATCH /sessions/{id}/items/{item_id}` | O / S(`operate_tables`) | `{quantity}` 0..99: đổi số lượng món đã gọi (0 = bỏ dòng), audit `item_quantity_changed` |
 | `POST /tables`, `PATCH /tables/{id}` | O | giá giờ 0–10.000.000; không ngừng dùng bàn đang chơi |
-| `POST /tables/{id}/open` | O S | chốt giá giờ (`rate_snapshot`); 409 nếu đã có phiên |
-| `GET /sessions/{id}/quote?voucher_id=` | O S | xem trước tiền, món, cọc, voucher khả dụng |
-| `POST /sessions/{id}/checkout` | O S | `{payment_method: cash\|transfer, voucher_id?}`; làm tròn lên theo phút; trừ voucher rồi cọc |
-| `POST /sessions/{id}/void` | O | chỉ phiên đang chơi, bắt buộc lý do |
-| `POST/DELETE /sessions/{id}/items`, `PATCH /sessions/{id}/customer` | O S | chỉ khi phiên còn `ACTIVE` |
-| `GET /sessions/{id}/invoice` | O S | chỉ phiên đã thanh toán |
-| `GET /sessions` | O S | **nhân viên chỉ thấy hôm nay**; chủ quán lọc `status`, `table_id`, `date_from`, `date_to` |
-| `GET /revenue/today` | O S | doanh thu hôm nay (giờ của quán) |
-| `GET/POST /staff`, `PATCH /staff/{id}`, `POST /staff/{id}/reset-password` | O | |
+| `POST /tables/{id}/open` | O / S(`operate_tables`) | chốt giá giờ (`rate_snapshot`); 409 nếu đã có phiên; truyền `prepaid > 0` yêu cầu thêm quyền `checkout`; kiểm tra đã vào ca nếu bật `require_clock_in_to_operate` |
+| `GET /sessions/{id}/quote?voucher_id=` | O / S(`operate_tables`) | xem trước tiền, món, cọc, voucher khả dụng |
+| `POST /sessions/{id}/checkout` | O / S(`checkout`) | `{payment_method: cash\|transfer, voucher_id?}`; làm tròn lên theo phút; trừ voucher rồi cọc |
+| `POST /sessions/{id}/void` | O / S(`void_session`) | chỉ phiên đang chơi, bắt buộc lý do; ghi audit và bắn Telegram nếu bật |
+| `PATCH /sessions/{id}/start` | O / S(`backdate_session`) | lùi giờ bắt đầu tối đa 24 giờ; ghi audit và bắn Telegram nếu bật |
+| `POST/DELETE /sessions/{id}/items`, `PATCH /sessions/{id}/customer` | O / S(`operate_tables`) | chỉ khi phiên còn `ACTIVE` |
+| `GET /sessions/{id}/invoice` | O / S(`checkout`) | chỉ phiên đã thanh toán |
+| `GET /sessions` | O / S(`view_today_revenue`\|`view_reports`) | nhân viên chỉ thấy hôm nay (trừ khi có `view_reports`); kèm `opened_by_name`, `closed_by_name`; hỗ trợ lọc `staff_id`, `status`, `table_id`, `date_from`, `date_to` |
+| `GET /revenue/today` | O / S(`view_today_revenue`) | doanh thu hôm nay (giờ của quán) |
 | `GET /products` | O S | |
-| `POST /products`, `PATCH /products/{id}` | O | |
-| `GET/POST /customers`, `PATCH /customers/{id}/status` | O S (khoá: O) | khách tạo tại quầy nhận mật khẩu tạm |
+| `POST /products`, `PATCH /products/{id}` | O / S(`manage_menu`) | |
+| `GET /customers`, `POST /customers`, `PATCH /customers/{id}/status`, `POST /customers/{id}/reset-password` | đọc: O S; tạo: O / S(`manage_customers`); khoá/reset: O | khách tạo tại quầy nhận mật khẩu tạm |
+
+## Quản lý nhân viên, phân quyền, ca làm, chấm công & giao ca (`/api/venues/{venue_id}`)
+
+- **Phân quyền chi tiết (tương thích ngược):** lưu ở bảng riêng `staff_profiles` (giữ nguyên schema `users`). Có 3 chức danh mẫu: `attendant` (Phục vụ: `operate_tables`, `manage_bookings`, `manage_matches`), `cashier` (Thu ngân — mặc định cho nhân viên cũ: thêm `checkout`, `manage_customers`, `view_today_revenue`), `shift_manager` (Quản lý ca: thêm `void_session`, `view_reports`), cộng `custom` khi chủ quán bật/tắt thêm quyền (`backdate_session`, `manage_menu`). `/api/auth/me` và `/api/auth/login` trả kèm `permissions` và `position` cho `owner`/`staff`.
+- **Tính công & lương tham chiếu:** 3 hình thức (`per_shift` mặc định theo ca cố định, `monthly` lương cứng tháng, `hourly` theo phút thực tế làm tròn tới 1.000 ₫), cho phép `wage_rate = 0` nếu chỉ chấm công. Mức lương được chốt snapshot lúc vào ca.
+
+| Đường dẫn | Vai trò / Quyền | Ghi chú |
+|---|---|---|
+| `GET /staff?q=&status=&position=` | O | tìm không dấu theo tên/login/SĐT; trả thêm hồ sơ, phân quyền, `is_locked_login`, `active_sessions_count`, `last_seen_at`, `on_shift` |
+| `POST /staff`, `PATCH /staff/{id}` | O | tạo/cập nhật hồ sơ, chức danh, mức lương, phân quyền, khoá/mở khoá (khoá thu hồi mọi phiên) |
+| `POST /staff/{id}/reset-password` | O | đặt mật khẩu tạm mới, thu hồi mọi phiên |
+| `POST /staff/{id}/unlock` | O | mở khoá đăng nhập sai (`locked_until`) mà không phải đổi mật khẩu |
+| `POST /staff/{id}/revoke-sessions` | O | ép đăng xuất nhân viên khỏi mọi thiết bị |
+| `GET/PUT /staff-settings` | O | `attendance_mode` (`any`\|`wifi`), dung sai đi trễ/về sớm, `require_clock_in_to_operate`, `handover_variance_alert_vnd` |
+| `GET/POST /shifts/templates`, `PATCH /shifts/templates/{tid}` | đọc: O S; ghi: O | khung ca mẫu hỗ trợ qua nửa đêm (`end_minute <= 1800`) |
+| `GET/POST /shifts/schedules`, `POST /shifts/schedules/copy-week`, `DELETE /shifts/schedules/{sid}` | đọc: O S; ghi: O | phân ca tuần, chống trùng giờ kể cả ca qua đêm, chép lịch từ tuần trước; chặn xoá ca đã chấm công |
+| `GET /my/attendance/status`, `POST /my/attendance/clock-in`, `POST /my/attendance/clock-out` | S (đọc: O S) | chấm công vào/tan ca; xác minh IP qua `VenueNetwork` khi `attendance_mode=wifi`; tối đa 1 ca `OPEN`/nhân viên (unique partial index + atomic `UPDATE`) |
+| `GET /attendance`, `POST /attendance/manual`, `PATCH /attendance/{aid}` | đọc: O S; ghi: O | chủ quán xem toàn bộ, chấm công hộ hoặc sửa giờ (bắt buộc `adjust_reason`, ghi audit) |
+| `GET /reports/timesheet`, `GET /reports/timesheet.csv` | O | tổng hợp bảng công & tạm tính lương; CSV UTF-8 BOM chống chèn công thức |
+| `GET /handovers/current`, `POST /handovers/open`, `POST /handovers/{hid}/close`, `GET /handovers`, `POST /handovers/{hid}/review` | mở/chốt/xem: O / S(`checkout`); duyệt: O | mô hình **1 két thu ngân chung theo quán** (unique partial index `status = 'OPEN'` theo `venue_id`); tự tổng hợp tiền mặt/chuyển khoản trong ca; phát cảnh báo Telegram `SHIFT_CASH_VARIANCE` nếu `|variance_vnd| > handover_variance_alert_vnd` |
 
 ## Đặt bàn và cọc giả lập
 
@@ -94,12 +114,12 @@ nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng t
 | `GET /checkin-code` | O S | mã đổi theo chu kỳ (kỳ trước vẫn dùng được thêm một kỳ) |
 | `GET /my/game`, `POST /my/checkin`, `POST /my/spins/{ticket_id}/spin` | C | kết quả quay do máy chủ quyết định bằng `secrets`. Khách mời có `needs_code: false` và check-in qua luôn (`method: "guest"`) với mọi `checkin_mode`, kể cả `off`. Khi hôm nay đã check-in, khách mời gửi `{"extra_day": true}` để giả lập thêm một ngày liền trước (cộng chuỗi, điểm, một lượt quay; tối đa 30 ngày, sau đó `409`). Khách thường bị bỏ qua trường này |
 
-## Báo cáo (chỉ chủ quán)
+## Báo cáo (chủ quán & nhân viên có quyền `view_reports`)
 
 | Đường dẫn | Ghi chú |
 |---|---|
-| `GET /reports/revenue?date_from&date_to&group=day\|week\|month` | tối đa 366 ngày; doanh thu = tổng hoá đơn (sau voucher, trước trừ cọc) theo ngày chốt phiên; kèm theo bàn, dịch vụ bán chạy, phiên theo giờ bắt đầu |
-| `GET /reports/export.csv?date_from&date_to` | UTF-8 có BOM; ô bắt đầu bằng `= + - @` được thêm dấu nháy để chống chèn công thức; ghi audit `report_exported` |
+| `GET /reports/revenue?date_from&date_to&group=day\|week\|month` | tối đa 366 ngày; doanh thu = tổng hoá đơn (sau voucher, trước trừ cọc) theo ngày chốt phiên; kèm `by_table`, `by_staff` (hiệu suất mở/chốt/huỷ/thu theo nhân viên), `top_items`, `sessions_by_start_hour` |
+| `GET /reports/export.csv?date_from&date_to` | **chỉ chủ quán (`owner`)**; UTF-8 có BOM; ô bắt đầu bằng `= + - @` được thêm dấu nháy để chống chèn công thức; ghi audit `report_exported` |
 
 ## Lời nhắc Billy (`GET /api/hints`)
 
@@ -126,6 +146,11 @@ nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng t
 | O | `setup_wheel` | `warn` / `warn` | vòng quay đang bật nhưng chưa đủ điều kiện hoạt động |
 | O | `setup_tables` | `info` / `guide` | quán chưa có bàn nào |
 | O | `setup_menu` | `info` / `guide` | quán đã có bàn nhưng chưa có món nào trong menu |
+| O | `staff_open_shift_long` | `warn` / `warn` | nhân viên có ca chấm công `OPEN` quá **14 giờ** nghi quên tan ca |
+| O | `handover_pending_review` | `remind` / `remind` | biên bản giao ca `SUBMITTED` bị lệch tiền két chờ chủ quán đối soát |
+| O | `staff_temp_password` | `info` / `guide` | nhân viên `ACTIVE` chưa đổi mật khẩu tạm |
+| S | `shift_clock_in_due` | `remind` / `remind` | có lịch phân ca sắp tới (trước 15 phút – sau 120 phút) chưa chấm công vào ca |
+| S | `shift_clock_out_due` | `remind` / `remind` | ca chấm công `OPEN` đã quá giờ kết thúc ca phân ≥ 15 phút (hoặc mở ≥ 12 giờ) |
 | O S | `all_clear` | `info` / `happy` | không có lời nhắc nào ở trên (`action: null`) |
 | Admin | `venue_owner_disabled` | `warn` / `warn` | quán `ACTIVE` có chủ quán (`owner` nhỏ nhất) đang bị khoá (`DISABLED`); gom nhóm `many` nếu ≥ 2 quán |
 | Admin | `venue_owner_temp_password` | `remind` / `remind` | quán `ACTIVE` có chủ quán `ACTIVE` chưa đổi mật khẩu tạm; gom nhóm `many` nếu ≥ 2 quán |

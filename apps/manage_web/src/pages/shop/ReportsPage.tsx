@@ -33,7 +33,9 @@ function Stat({ label, value, testId }: { label: string; value: string; testId?:
 
 export function ReportsPage() {
   const { state } = useAuth();
-  const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
+  const user = state.status === 'ready' ? state.user : null;
+  const venueId = user?.venue?.id ?? 0;
+  const isOwner = user?.role === 'owner';
   const [preset, setPreset] = useState<Preset>('30d');
   const [range, setRange] = useState(() => rangeFor('30d'));
   const [group, setGroup] = useState<Group>('day');
@@ -51,7 +53,7 @@ export function ReportsPage() {
     <>
       <div className="page-head">
         <h1>Báo cáo doanh thu</h1>
-        <a className="btn btn-secondary" href={`/api/venues/${venueId}/reports/export.csv?${query}`} download>Xuất CSV hoá đơn</a>
+        {isOwner && <a className="btn btn-secondary" href={`/api/venues/${venueId}/reports/export.csv?${query}`} download>Xuất CSV hoá đơn</a>}
       </div>
 
       <div className="stack">
@@ -129,6 +131,25 @@ export function ReportsPage() {
                 </div>
               </Card>
             </div>
+            {(data.by_staff ?? []).length > 0 && (
+              <div className="stack">
+                <h2>Hiệu suất theo nhân viên</h2>
+                <DataTable
+                  rows={data.by_staff ?? []}
+                  rowKey={r => String(r.user_id)}
+                  empty={<EmptyState title="Không có dữ liệu" description="" />}
+                  columns={[
+                    { key: 'name', header: 'Nhân sự', render: r => <><strong>{r.display_name}</strong>{r.role === 'owner' && <span className="muted"> · Chủ quán</span>}</> },
+                    { key: 'opened', header: 'Mở bàn', align: 'right', render: r => <span className="num">{r.sessions_opened}</span> },
+                    { key: 'closed', header: 'Chốt đơn', align: 'right', render: r => <span className="num">{r.sessions_closed}</span> },
+                    { key: 'voided', header: 'Huỷ', align: 'right', render: r => <span className="num">{r.sessions_voided}</span> },
+                    { key: 'cash', header: 'Tiền mặt', align: 'right', render: r => <span className="num">{money(r.collected_cash)}</span> },
+                    { key: 'transfer', header: 'Chuyển khoản', align: 'right', render: r => <span className="num">{money(r.collected_transfer)}</span> },
+                    { key: 'rev', header: 'Doanh thu chốt', align: 'right', render: r => <strong className="num">{money(r.revenue)}</strong> },
+                  ]}
+                />
+              </div>
+            )}
             <p className="muted">Doanh thu là tổng hoá đơn sau voucher ({money(data.totals.voucher_discount)} đã giảm), trước khi trừ tiền cọc đặt bàn ({money(data.totals.deposit_applied)}). Tiền thu tại quầy đã trừ cọc.</p>
           </>
         )}

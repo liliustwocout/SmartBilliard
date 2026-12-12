@@ -21,6 +21,7 @@ from apps.manage_api.game_api import (
     wheel_ready,
 )
 from apps.manage_api.models import (
+    AttendanceLog,
     BilliardTable,
     Booking,
     Checkin,
@@ -28,6 +29,8 @@ from apps.manage_api.models import (
     GameSettings,
     PlaySession,
     Product,
+    ShiftHandover,
+    ShiftSchedule,
     SpinTicket,
     User,
     Venue,
@@ -36,11 +39,16 @@ from apps.manage_api.models import (
     Voucher,
     WheelPrize,
 )
+from apps.manage_api.staff_ops import shift_utc_bounds
 
 CUSTOMER_BOOKING_SOON_MIN = 60
 STAFF_BOOKING_DUE_BEFORE_MIN = 15
 TABLE_BUSY_BEFORE_MIN = 30
 LONG_SESSION_MIN = 300
+LONG_OPEN_SHIFT_MIN = 840  # 14 giờ
+SHIFT_CLOCK_IN_BEFORE_MIN = 15
+SHIFT_CLOCK_IN_AFTER_MIN = 120
+SHIFT_CLOCK_OUT_GRACE_MIN = 15
 VOUCHER_EXPIRING_HOURS = 24
 PLEAD_FROM_HOUR = 18
 MAX_HINTS = 5
@@ -548,6 +556,158 @@ def operator_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                             action={"label": "Thêm món", "href": "#/menu"},
                         )
                     )
+
+            # 3. Gợi ý nhân sự, chấm công & giao ca (chỉ chủ quán)
+            long_shifts = db.scalars(
+                select(AttendanceLog)
+                .where(
+                    AttendanceLog.venue_id == venue_id,
+                    AttendanceLog.status == "OPEN",
+                    AttendanceLog.clock_in_at < naive_now - timedelta(minutes=LONG_OPEN_SHIFT_MIN),
+                )
+                .order_by(AttendanceLog.clock_in_at.asc())
+            ).all()
+            if long_shifts:
+                s_uids = {a.user_id for a in long_shifts}
+                s_names = dict(db.execute(select(User.id, User.display_name).where(User.id.in_(s_uids))).all())
+                for att in long_shifts:
+                    total_m = int((naive_now - att.clock_in_at).total_seconds() // 60)
+                    h_cnt, m_cnt = divmod(total_m, 60)
+                    sname = s_names.get(att.user_id, "nhân viên")
+                    hints.append(
+                        Hint(
+                            id=f"open-shift:{att.id}",
+                            kind="staff_open_shift_long",
+                            severity="warn",
+                            mood="warn",
+                            message=f"{sname} đã vào ca {h_cnt} giờ {m_cnt} phút chưa chấm tan ca. Hãy kiểm tra và chốt công.",
+                            action={"label": "Xem chấm công", "href": "#/staff"},
+                            sort_at=att.clock_in_at,
+                        )
+                    )
+
+            variance_handovers = db.scalars(
+                select(ShiftHandover)
+                .where(
+                    ShiftHandover.venue_id == venue_id,
+                    ShiftHandover.status == "SUBMITTED",
+                    ShiftHandover.variance_vnd.is_not(None),
+                    ShiftHandover.variance_vnd != 0,
+                )
+                .order_by(ShiftHandover.closed_at.asc())
+            ).all()
+            if variance_handovers:
+                count_vh = len(variance_handovers)
+                msg = (
+                    "Có 1 biên bản giao ca bị lệch tiền két chờ bạn đối soát."
+                    if count_vh == 1
+                    else f"Có {count_vh} biên bản giao ca bị lệch tiền két chờ bạn đối soát."
+                )
+                hints.append(
+                    Hint(
+                        id=f"handover-review:{variance_handovers[0].id}",
+                        kind="handover_pending_review",
+                        severity="remind",
+                        mood="remind",
+                        message=msg,
+                        action={"label": "Xem giao ca", "href": "#/staff"},
+                        sort_at=variance_handovers[0].closed_at,
+                    )
+                )
+
+            temp_staff_count = db.scalar(
+                select(func.count(User.id)).where(
+                    User.venue_id == venue_id,
+                    User.role == "staff",
+                    User.status == "ACTIVE",
+                    User.must_change_password.is_(True),
+                )
+            ) or 0
+            if temp_staff_count > 0:
+                hints.append(
+                    Hint(
+                        id="staff:temp-password",
+                        kind="staff_temp_password",
+                        severity="info",
+                        mood="guide",
+                        message=f"Có {temp_staff_count} nhân viên chưa đổi mật khẩu tạm.",
+                        action={"label": "Xem nhân viên", "href": "#/staff"},
+                    )
+                )
+
+        # 4. Nhắc chấm công cho nhân viên (chỉ staff)
+        if user.role == "staff":
+            open_att = db.scalar(
+                select(AttendanceLog).where(
+                    AttendanceLog.venue_id == venue_id,
+                    AttendanceLog.user_id == user.id,
+                    AttendanceLog.status == "OPEN",
+                )
+            )
+            if open_att is not None:
+                overdue = False
+                if open_att.schedule_id is not None:
+                    sched = db.get(ShiftSchedule, open_att.schedule_id)
+                    if sched is not None:
+                        _, s_end = shift_utc_bounds(sched.work_date, sched.start_minute, sched.end_minute, zone)
+                        if naive_now >= s_end + timedelta(minutes=SHIFT_CLOCK_OUT_GRACE_MIN):
+                            overdue = True
+                elif naive_now - open_att.clock_in_at >= timedelta(hours=12):
+                    overdue = True
+                if overdue:
+                    hints.append(
+                        Hint(
+                            id=f"clockout:{open_att.id}",
+                            kind="shift_clock_out_due",
+                            severity="remind",
+                            mood="remind",
+                            message="Ca làm việc của bạn đã quá giờ kết thúc. Nhớ chấm tan ca khi xong việc.",
+                            action={"label": "Tan ca", "href": "#/my-shifts"},
+                            sort_at=open_att.clock_in_at,
+                        )
+                    )
+            else:
+                day_prev = (local_now.date() - timedelta(days=1)).isoformat()
+                day_next = (local_now.date() + timedelta(days=1)).isoformat()
+                scheds = db.scalars(
+                    select(ShiftSchedule)
+                    .where(
+                        ShiftSchedule.venue_id == venue_id,
+                        ShiftSchedule.user_id == user.id,
+                        ShiftSchedule.work_date >= day_prev,
+                        ShiftSchedule.work_date <= day_next,
+                    )
+                    .order_by(ShiftSchedule.work_date, ShiftSchedule.start_minute)
+                ).all()
+                used_sids = set(
+                    db.scalars(
+                        select(AttendanceLog.schedule_id).where(
+                            AttendanceLog.venue_id == venue_id,
+                            AttendanceLog.user_id == user.id,
+                            AttendanceLog.schedule_id.in_([s.id for s in scheds]),
+                        )
+                    ).all()
+                ) if scheds else set()
+                for sched in scheds:
+                    if sched.id in used_sids:
+                        continue
+                    s_start, s_end = shift_utc_bounds(sched.work_date, sched.start_minute, sched.end_minute, zone)
+                    if s_start - timedelta(minutes=SHIFT_CLOCK_IN_BEFORE_MIN) <= naive_now <= min(
+                        s_end, s_start + timedelta(minutes=SHIFT_CLOCK_IN_AFTER_MIN)
+                    ):
+                        start_hm = _fmt_time(s_start, today, zone)
+                        hints.append(
+                            Hint(
+                                id=f"clockin:{sched.id}",
+                                kind="shift_clock_in_due",
+                                severity="remind",
+                                mood="remind",
+                                message=f"Bạn có {sched.shift_name} lúc {start_hm}. Nhớ chấm công vào ca.",
+                                action={"label": "Vào ca", "href": "#/my-shifts"},
+                                sort_at=s_start,
+                            )
+                        )
+                        break
 
     if not hints:
         hints.append(

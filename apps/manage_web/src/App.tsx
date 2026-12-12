@@ -37,11 +37,13 @@ import { ReportsPage } from './pages/shop/ReportsPage';
 import { BookingsPage } from './pages/shop/BookingsPage';
 import { CustomersPage } from './pages/shop/CustomersPage';
 import { MenuPage } from './pages/shop/MenuPage';
+import { MyShiftsPage } from './pages/shop/MyShiftsPage';
 import { ShopMatchesPage } from './pages/shop/ShopMatchesPage';
 import { StaffPage } from './pages/shop/StaffPage';
 import { HistoryPage } from './pages/shop/HistoryPage';
 import { ShopDashboardPage } from './pages/shop/ShopDashboardPage';
 import { TablesManagePage } from './pages/shop/TablesManagePage';
+import { hasPermission } from './staffMeta';
 import { DesignPage } from './pages/DesignPage';
 import { GuestJoinPage } from './pages/GuestJoinPage';
 import { WheelDemoPage } from './pages/WheelDemoPage';
@@ -62,17 +64,18 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
     return <AdminOverviewPage />;
   }
   if (route.name === 'audit' && user.role === 'owner' && user.venue) return <AdminAuditPage venueId={user.venue.id} />;
-  if (route.name === 'history') return <HistoryPage />;
-  if (route.name === 'bookings') return <BookingsPage />;
-  if (route.name === 'matches') return <ShopMatchesPage />;
+  if (route.name === 'my-shifts' && user.role === 'staff') return <MyShiftsPage />;
+  if (route.name === 'history' && (hasPermission(user, 'view_today_revenue') || hasPermission(user, 'view_reports'))) return <HistoryPage />;
+  if (route.name === 'bookings' && hasPermission(user, 'manage_bookings')) return <BookingsPage />;
+  if (route.name === 'matches' && hasPermission(user, 'manage_matches')) return <ShopMatchesPage />;
   if (route.name === 'checkin-code') return <CheckinCodePage />;
   if (route.name === 'game' && user.role === 'owner') return <GamePage />;
   if (route.name === 'highlights' && user.role === 'owner') return <HighlightSettingsPage />;
   if (route.name === 'alerts' && user.role === 'owner') return <AlertsPage />;
-  if (route.name === 'reports' && user.role === 'owner') return <ReportsPage />;
-  if (route.name === 'customers') return <CustomersPage />;
+  if (route.name === 'reports' && hasPermission(user, 'view_reports')) return <ReportsPage />;
+  if (route.name === 'customers' && hasPermission(user, 'manage_customers')) return <CustomersPage />;
   if (route.name === 'tables' && user.role === 'owner') return <TablesManagePage />;
-  if (route.name === 'menu' && user.role === 'owner') return <MenuPage />;
+  if (route.name === 'menu' && hasPermission(user, 'manage_menu')) return <MenuPage />;
   if (route.name === 'staff' && user.role === 'owner') return <StaffPage />;
   return <ShopDashboardPage />;
 }

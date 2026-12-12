@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -72,12 +72,20 @@ def build_venue_api(
     now_fn: Callable[[], datetime],
     timezone_name: str,
     on_alert: Callable[..., None] | None = None,
+    require_venue_permission: Callable | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["venue"])
     zone = ZoneInfo(timezone_name)
     Db = Annotated[Session, Depends(get_db)]
     Operator = Annotated[Principal, Depends(require_venue_roles("owner", "staff"))]
     OwnerOnly = Annotated[Principal, Depends(require_venue_roles("owner"))]
+    perm = require_venue_permission or (lambda _name, **_kw: require_venue_roles("owner", "staff"))
+    OperateTables = Annotated[Principal, Depends(perm("operate_tables", require_clock_in=True))]
+    ReadTables = Annotated[Principal, Depends(perm("operate_tables"))]
+    CheckoutPerm = Annotated[Principal, Depends(perm("checkout", require_clock_in=True))]
+    VoidPerm = Annotated[Principal, Depends(perm("void_session"))]
+    BackdatePerm = Annotated[Principal, Depends(perm("backdate_session"))]
+    TodayRevPerm = Annotated[Principal, Depends(perm("view_today_revenue"))]
 
     def today_range() -> tuple[datetime, datetime]:
         """Khoảng [00:00, 24:00) hôm nay theo giờ của quán, quy về UTC không múi giờ."""
@@ -138,7 +146,8 @@ def build_venue_api(
         return [{"id": v.id, "code": v.code, "label": v.label, "kind": v.kind, "value": v.value, "expires_at": iso(v.expires_at)} for v in rows]
 
     def session_view(session: PlaySession, table_name: str | None, now: datetime, items_amount: int = 0,
-                     items: list[dict] | None = None, deposit: int = 0, voucher_discount: int = 0) -> dict:
+                     items: list[dict] | None = None, deposit: int = 0, voucher_discount: int = 0,
+                     user_names: dict[int, str] | None = None) -> dict:
         end = session.ended_at or utc_naive(now)
         live = quote(session.started_at, end, session.rate_snapshot)
         table_amount = session.table_amount if session.table_amount is not None else live["amount_vnd"]
@@ -147,6 +156,8 @@ def build_venue_api(
             "id": session.id, "table_id": session.table_id, "table_name": table_name, "status": session.status,
             "started_at": iso(session.started_at), "ended_at": iso(session.ended_at), "rate_snapshot": session.rate_snapshot,
             "customer_id": session.customer_id, "void_reason": session.void_reason,
+            "opened_by_id": session.opened_by,
+            "closed_by_id": session.closed_by,
             "elapsed_seconds": live["elapsed_seconds"],
             "billable_minutes": session.billable_minutes if session.billable_minutes is not None else live["billable_minutes"],
             "table_amount": table_amount, "items_amount": items_total,
@@ -154,6 +165,9 @@ def build_venue_api(
             "amount_vnd": session.total_amount if session.total_amount is not None
             else table_amount + items_total - voucher_discount,
         }
+        if user_names is not None:
+            view["opened_by_name"] = user_names.get(session.opened_by)
+            view["closed_by_name"] = user_names.get(session.closed_by) if session.closed_by else None
         if items is not None:
             view["items"] = items
         gross = view["amount_vnd"]
@@ -234,7 +248,7 @@ def build_venue_api(
         return table_view(table, active, now_fn())
 
     @router.post("/tables/{table_id}/open", status_code=201)
-    def open_table(venue_id: int, table_id: int, principal: Operator, db: Db, body: OpenBody | None = None):
+    def open_table(venue_id: int, table_id: int, principal: OperateTables, db: Db, body: OpenBody | None = None):
         table = table_or_404(db, venue_id, table_id)
         if table.status != "ACTIVE":
             raise HTTPException(409, "Bàn đang ngừng sử dụng.")
@@ -245,6 +259,8 @@ def build_venue_api(
                 raise HTTPException(400, "Khách không thuộc quán này.")
         now = now_fn()
         prepaid = body.prepaid if body else 0
+        if prepaid > 0 and principal.user.role == "staff" and not principal.permissions.get("checkout", False):
+            raise HTTPException(403, "Bạn không có quyền nhận tiền trả trước.")
         session = PlaySession(id=str(uuid4()), venue_id=venue_id, table_id=table.id, customer_id=customer_id,
                               started_at=utc_naive(now), status="ACTIVE", rate_snapshot=table.hourly_rate,
                               opened_by=principal.user.id, prepaid_amount=prepaid)
@@ -260,7 +276,7 @@ def build_venue_api(
         return session_view(session, table.name, now)
 
     @router.patch("/sessions/{session_id}/prepaid")
-    def set_session_prepaid(venue_id: int, session_id: str, body: PrepaidBody, principal: Operator, db: Db):
+    def set_session_prepaid(venue_id: int, session_id: str, body: PrepaidBody, principal: CheckoutPerm, db: Db):
         """Quầy ghi lại tổng tiền khách đã trả trước (nộp thêm hoặc sửa nhầm) khi phiên còn đang chơi."""
         session = session_or_404(db, venue_id, session_id)
         if session.status != "ACTIVE":
@@ -275,7 +291,7 @@ def build_venue_api(
         return session_view(session, table_name, now, items_sum(db, [session.id]).get(session.id, 0), deposit=paid_deposit(db, session))
 
     @router.patch("/sessions/{session_id}/start")
-    def set_session_start(venue_id: int, session_id: str, body: StartTimeBody, principal: OwnerOnly, db: Db):
+    def set_session_start(venue_id: int, session_id: str, body: StartTimeBody, principal: BackdatePerm, db: Db):
         """Chủ quán chỉnh giờ bắt đầu khi quên mở bàn đúng lúc. Chỉ lùi về quá khứ gần, không vượt giờ máy chủ."""
         session = session_or_404(db, venue_id, session_id)
         if session.status != "ACTIVE":
@@ -310,7 +326,7 @@ def build_venue_api(
         return session_view(session, table_name, now, items_sum(db, [session.id]).get(session.id, 0), item_lines(db, session.id))
 
     @router.get("/sessions/{session_id}/quote")
-    def session_quote(venue_id: int, session_id: str, _: Operator, db: Db, voucher_id: int | None = None):
+    def session_quote(venue_id: int, session_id: str, _: ReadTables, db: Db, voucher_id: int | None = None):
         session = session_or_404(db, venue_id, session_id)
         now = now_fn()
         table_name = db.get(BilliardTable, session.table_id).name
@@ -325,7 +341,7 @@ def build_venue_api(
         return view
 
     @router.post("/sessions/{session_id}/checkout")
-    def checkout(venue_id: int, session_id: str, body: CheckoutBody, principal: Operator, db: Db):
+    def checkout(venue_id: int, session_id: str, body: CheckoutBody, principal: CheckoutPerm, db: Db):
         session = session_or_404(db, venue_id, session_id)
         table_name = db.get(BilliardTable, session.table_id).name
         now = now_fn()
@@ -375,7 +391,7 @@ def build_venue_api(
         return {**session_view(session, table_name, now, items=item_lines(db, session.id)), "duplicate": False}
 
     @router.post("/sessions/{session_id}/void")
-    def void_session(venue_id: int, session_id: str, body: VoidBody, principal: OwnerOnly, db: Db):
+    def void_session(venue_id: int, session_id: str, body: VoidBody, principal: VoidPerm, db: Db):
         session = session_or_404(db, venue_id, session_id)
         if session.status != "ACTIVE":
             raise HTTPException(409, "Chỉ huỷ được phiên đang chơi. Phiên đã thanh toán không huỷ được.")
@@ -399,11 +415,15 @@ def build_venue_api(
 
     @router.get("/sessions")
     def list_sessions(venue_id: int, principal: Operator, db: Db, status: Literal["ACTIVE", "PAID", "VOID"] | None = None,
-                      table_id: int | None = None, date_from: str | None = None, date_to: str | None = None,
+                      table_id: int | None = None, staff_id: int | None = None,
+                      date_from: str | None = None, date_to: str | None = None,
                       limit: int = 25, offset: int = 0):
-        """Lịch sử phiên. Nhân viên chỉ thấy hôm nay (bỏ qua tham số ngày); chủ quán lọc được theo khoảng ngày."""
+        """Lịch sử phiên. Nhân viên chỉ thấy hôm nay (trừ khi có quyền view_reports); chủ quán lọc theo ngày và nhân viên."""
+        can_full = principal.user.role == "owner" or principal.permissions.get("view_reports", False)
+        if principal.user.role == "staff" and not (can_full or principal.permissions.get("view_today_revenue", False)):
+            raise HTTPException(403, "Bạn không có quyền xem lịch sử phiên.")
         query = select(PlaySession).where(PlaySession.venue_id == venue_id)
-        if principal.user.role == "staff":
+        if not can_full:
             start, end = today_range()
             query = query.where(PlaySession.started_at >= start, PlaySession.started_at < end)
         else:
@@ -420,6 +440,8 @@ def build_venue_api(
                 query = query.where(PlaySession.started_at >= lower)
             if upper:
                 query = query.where(PlaySession.started_at < upper)
+            if staff_id is not None:
+                query = query.where(or_(PlaySession.opened_by == staff_id, PlaySession.closed_by == staff_id))
         if status:
             query = query.where(PlaySession.status == status)
         if table_id is not None:
@@ -427,11 +449,15 @@ def build_venue_api(
         total = db.scalar(select(func.count()).select_from(query.subquery()))
         rows = db.scalars(query.order_by(PlaySession.started_at.desc()).limit(max(1, min(limit, 100))).offset(max(0, offset))).all()
         names = dict(db.execute(select(BilliardTable.id, BilliardTable.name).where(BilliardTable.venue_id == venue_id)).all())
+        uids = {s.opened_by for s in rows} | {s.closed_by for s in rows if s.closed_by}
+        user_names = (
+            dict(db.execute(select(User.id, User.display_name).where(User.id.in_(uids))).all()) if uids else {}
+        )
         now = now_fn()
-        return {"total": total, "items": [session_view(s, names.get(s.table_id), now) for s in rows]}
+        return {"total": total, "items": [session_view(s, names.get(s.table_id), now, user_names=user_names) for s in rows]}
 
     @router.get("/revenue/today")
-    def revenue_today(venue_id: int, _: Operator, db: Db):
+    def revenue_today(venue_id: int, _: TodayRevPerm, db: Db):
         """Doanh thu hôm nay (phiên đã thanh toán, tính theo giờ chốt). Chủ quán và nhân viên đều xem được."""
         start, end = today_range()
         paid = db.execute(

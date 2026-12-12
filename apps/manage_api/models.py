@@ -632,3 +632,148 @@ class AlertDelivery(Base):
     error_message: Mapped[str | None] = mapped_column(String(250), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# ---------------- Quản lý nhân viên, ca làm, chấm công & giao ca ----------------
+
+class StaffProfile(Base):
+    """Hồ sơ mở rộng, chức danh, mức lương tham chiếu và phân quyền chi tiết của nhân viên (tách khỏi users)."""
+    __tablename__ = "staff_profiles"
+    __table_args__ = (
+        CheckConstraint("position IN ('attendant', 'cashier', 'shift_manager', 'custom')"),
+        CheckConstraint("wage_type IN ('per_shift', 'monthly', 'hourly')"),
+        CheckConstraint("wage_rate >= 0 AND wage_rate <= 100000000"),
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    position: Mapped[str] = mapped_column(String(24), default="cashier")
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    wage_type: Mapped[str] = mapped_column(String(12), default="per_shift")
+    wage_rate: Mapped[int] = mapped_column(Integer, default=0)
+    permissions: Mapped[dict] = mapped_column(JSON, default=dict)
+    hired_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class VenueStaffSettings(Base):
+    """Cài đặt chấm công & ngưỡng cảnh báo lệch két theo quán."""
+    __tablename__ = "venue_staff_settings"
+    __table_args__ = (
+        CheckConstraint("attendance_mode IN ('any', 'wifi')"),
+        CheckConstraint("late_grace_minutes >= 0 AND late_grace_minutes <= 60"),
+        CheckConstraint("early_leave_grace_minutes >= 0 AND early_leave_grace_minutes <= 60"),
+        CheckConstraint("handover_variance_alert_vnd >= 0 AND handover_variance_alert_vnd <= 10000000"),
+    )
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    attendance_mode: Mapped[str] = mapped_column(String(12), default="any")
+    late_grace_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    early_leave_grace_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    require_clock_in_to_operate: Mapped[bool] = mapped_column(Boolean, default=False)
+    handover_variance_alert_vnd: Mapped[int] = mapped_column(Integer, default=50000)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ShiftTemplate(Base):
+    """Khung ca mẫu của quán (hỗ trợ ca qua nửa đêm tới 06:00 hôm sau: end_minute <= 1800)."""
+    __tablename__ = "shift_templates"
+    __table_args__ = (
+        CheckConstraint("start_minute >= 0 AND start_minute < 1440"),
+        CheckConstraint("end_minute > start_minute AND end_minute <= 1800"),
+        CheckConstraint("status IN ('ACTIVE', 'INACTIVE')"),
+        Index("uq_shift_template_name_per_venue", "venue_id", "name", unique=True),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_minute: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), default="ACTIVE")
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ShiftSchedule(Base):
+    """Lịch phân ca của nhân viên theo ngày (giờ quán). Chốt snapshot tên & giờ ca lúc phân."""
+    __tablename__ = "shift_schedules"
+    __table_args__ = (
+        CheckConstraint("start_minute >= 0 AND start_minute < 1440"),
+        CheckConstraint("end_minute > start_minute AND end_minute <= 1800"),
+        Index("uq_schedule_staff_date_start", "venue_id", "user_id", "work_date", "start_minute", unique=True),
+        Index("ix_schedules_venue_date", "venue_id", "work_date"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    shift_template_id: Mapped[int | None] = mapped_column(ForeignKey("shift_templates.id"), nullable=True)
+    shift_name: Mapped[str] = mapped_column(String(60))
+    work_date: Mapped[str] = mapped_column(String(10))
+    start_minute: Mapped[int] = mapped_column(Integer)
+    end_minute: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AttendanceLog(Base):
+    """Bản ghi chấm công vào/tan ca. Mỗi nhân viên tối đa 1 ca OPEN tại một thời điểm."""
+    __tablename__ = "attendance_logs"
+    __table_args__ = (
+        CheckConstraint("status IN ('OPEN', 'CLOSED', 'ADJUSTED')"),
+        CheckConstraint("clock_in_method IN ('web', 'wifi', 'owner_manual')"),
+        CheckConstraint("wage_type_snapshot IN ('per_shift', 'monthly', 'hourly')"),
+        CheckConstraint("late_minutes >= 0 AND early_leave_minutes >= 0 AND wage_rate_snapshot >= 0 AND estimated_pay_vnd >= 0"),
+        Index("one_open_attendance_per_staff", "user_id", unique=True, sqlite_where=text("status = 'OPEN'")),
+        Index("ix_attendance_venue_date", "venue_id", "work_date"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    schedule_id: Mapped[int | None] = mapped_column(ForeignKey("shift_schedules.id"), nullable=True)
+    work_date: Mapped[str] = mapped_column(String(10))
+    clock_in_at: Mapped[datetime] = mapped_column(DateTime)
+    clock_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="OPEN")
+    clock_in_method: Mapped[str] = mapped_column(String(16), default="web")
+    clock_in_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    clock_out_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    late_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    early_leave_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    worked_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    wage_type_snapshot: Mapped[str] = mapped_column(String(12), default="per_shift")
+    wage_rate_snapshot: Mapped[int] = mapped_column(Integer, default=0)
+    estimated_pay_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    adjusted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    adjust_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ShiftHandover(Base):
+    """Bàn giao két thu ngân chung theo quán (tối đa 1 phiên két OPEN mỗi quán)."""
+    __tablename__ = "shift_handovers"
+    __table_args__ = (
+        CheckConstraint("status IN ('OPEN', 'SUBMITTED', 'APPROVED', 'FLAGGED')"),
+        CheckConstraint("opening_cash_vnd >= 0 AND expected_cash_vnd >= 0 AND expected_transfer_vnd >= 0"),
+        CheckConstraint("actual_cash_vnd IS NULL OR actual_cash_vnd >= 0"),
+        Index("one_open_handover_per_venue", "venue_id", unique=True, sqlite_where=text("status = 'OPEN'")),
+        Index("ix_handovers_venue_opened", "venue_id", "opened_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    opened_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    closed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    received_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="OPEN")
+    opening_cash_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    expected_cash_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    expected_transfer_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    sessions_paid_count: Mapped[int] = mapped_column(Integer, default=0)
+    sessions_voided_count: Mapped[int] = mapped_column(Integer, default=0)
+    actual_cash_vnd: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    variance_vnd: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    handover_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    review_note: Mapped[str | None] = mapped_column(String(300), nullable=True)

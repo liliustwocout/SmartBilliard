@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useAuth } from '../auth';
-import type { Role } from '../api';
+import type { AuthUser, Role } from '../api';
 import { useMascotMuted } from '../mascotPrefs';
+import { hasPermission } from '../staffMeta';
 import { useMediaQuery } from '../useMediaQuery';
-import { Button } from '../ui/components';
+import { Button, Field, Modal, useToast } from '../ui/components';
 import { BrandBall } from '../ui/FeltTable';
 import { InstallGuide } from '../ui/InstallGuide';
 import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'alerts' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'my-shifts' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'alerts' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
@@ -52,30 +53,40 @@ export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   const entry = /^\/c\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path);
   if (entry) return { name: 'customer-entry', slug: entry[1] };
   if (path === '/staff') return { name: 'staff' };
+  if (path === '/my-shifts') return { name: 'my-shifts' };
   if (path === '/menu') return { name: 'menu' };
   if (path === '/customers') return { name: 'customers' };
   if (dev && path === '/design') return { name: 'design' };
   return { name: 'home' };
 }
 
-interface NavItem { href: string; label: string; active: (route: Route) => boolean; roles?: Role[]; devOnly?: boolean; group?: string }
+interface NavItem {
+  href: string;
+  label: string;
+  active: (route: Route) => boolean;
+  roles?: Role[];
+  canAccess?: (user: AuthUser) => boolean;
+  devOnly?: boolean;
+  group?: string;
+}
 
 const NAV: NavItem[] = [
   { href: '#/', label: 'Tổng quan', active: r => r.name === 'home' },
   { href: '#/venues', group: 'Hệ thống', label: 'Quán', roles: ['platform_admin'], active: r => r.name === 'venues' || r.name === 'venue' },
   { href: '#/guest-wheel', group: 'Hệ thống', label: 'Quà quay thử', roles: ['platform_admin'], active: r => r.name === 'guest-wheel' },
   { href: '#/tables', group: 'Thiết lập quán', label: 'Bàn và giá', roles: ['owner'], active: r => r.name === 'tables' },
-  { href: '#/bookings', group: 'Vận hành', label: 'Đặt bàn', roles: ['owner', 'staff'], active: r => r.name === 'bookings' },
-  { href: '#/matches', group: 'Vận hành', label: 'Thi đấu QR', roles: ['owner', 'staff'], active: r => r.name === 'matches' },
+  { href: '#/my-shifts', group: 'Vận hành', label: 'Ca & Chấm công', roles: ['staff'], active: r => r.name === 'my-shifts' },
+  { href: '#/bookings', group: 'Vận hành', label: 'Đặt bàn', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_bookings'), active: r => r.name === 'bookings' },
+  { href: '#/matches', group: 'Vận hành', label: 'Thi đấu QR', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_matches'), active: r => r.name === 'matches' },
   { href: '#/checkin-code', group: 'Vận hành', label: 'Mã check-in', roles: ['owner', 'staff'], active: r => r.name === 'checkin-code' },
   { href: '#/game', group: 'Thiết lập quán', label: 'Tích điểm, quay thưởng', roles: ['owner'], active: r => r.name === 'game' },
   { href: '#/highlights', group: 'Thiết lập quán', label: 'Highlight & Edge', roles: ['owner'], active: r => r.name === 'highlights' },
   { href: '#/alerts', group: 'Thiết lập quán', label: 'Cảnh báo Telegram', roles: ['owner'], active: r => r.name === 'alerts' },
-  { href: '#/customers', group: 'Vận hành', label: 'Khách hàng', roles: ['owner', 'staff'], active: r => r.name === 'customers' },
-  { href: '#/menu', group: 'Thiết lập quán', label: 'Menu dịch vụ', roles: ['owner'], active: r => r.name === 'menu' },
+  { href: '#/customers', group: 'Vận hành', label: 'Khách hàng', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_customers'), active: r => r.name === 'customers' },
+  { href: '#/menu', group: 'Thiết lập quán', label: 'Menu dịch vụ', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_menu'), active: r => r.name === 'menu' },
   { href: '#/staff', group: 'Thiết lập quán', label: 'Nhân viên', roles: ['owner'], active: r => r.name === 'staff' },
-  { href: '#/reports', label: 'Báo cáo', roles: ['owner'], active: r => r.name === 'reports' },
-  { href: '#/history', group: 'Vận hành', label: 'Lịch sử phiên', roles: ['owner', 'staff'], active: r => r.name === 'history' },
+  { href: '#/reports', label: 'Báo cáo', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'view_reports'), active: r => r.name === 'reports' },
+  { href: '#/history', group: 'Vận hành', label: 'Lịch sử phiên', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'view_today_revenue') || hasPermission(u, 'view_reports'), active: r => r.name === 'history' },
   { href: '#/audit', group: 'Hệ thống', label: 'Nhật ký', roles: ['platform_admin', 'owner'], active: r => r.name === 'audit' },
   { href: '#/design', group: 'Công cụ', label: 'Giao diện mẫu', devOnly: true, active: r => r.name === 'design' },
 ];
@@ -176,18 +187,69 @@ function NavGroup({ name, items, route, onToggle }: { name: string; items: NavIt
   );
 }
 
+function SelfPasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { changePassword } = useAuth();
+  const toast = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) { setCurrent(''); setNext(''); setConfirm(''); setError(''); }
+  }, [open]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!current) { setError('Nhập mật khẩu hiện tại.'); return; }
+    if (next.length < 10) { setError('Mật khẩu mới cần ít nhất 10 ký tự.'); return; }
+    if (next !== confirm) { setError('Hai lần nhập mật khẩu mới chưa khớp.'); return; }
+    setBusy(true); setError('');
+    try {
+      await changePassword(current, next);
+      toast('success', 'Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.');
+      onClose();
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={open} title="Đổi mật khẩu" onClose={onClose}>
+      <form className="stack" onSubmit={submit} noValidate>
+        <Field label="Mật khẩu hiện tại" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} />
+        <Field label="Mật khẩu mới" type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)} hint="Ít nhất 10 ký tự, không toàn số." />
+        <Field label="Nhập lại mật khẩu mới" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} error={error || undefined} />
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+          <Button type="submit" variant="primary" loading={busy}>Lưu mật khẩu mới</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   const { state, logout } = useAuth();
   const [muted, setMuted] = useMascotMuted();
   const isMobile = useMediaQuery('(max-width: 899px)');
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
   const sheetRef = useRef<HTMLDialogElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ top: number; height: number } | null>(null);
   const [navTick, setNavTick] = useState(0);
 
   const user = state.status === 'ready' ? state.user : null;
-  const items = NAV.filter(item => (!item.devOnly || import.meta.env.DEV) && (!item.roles || (user && item.roles.includes(user.role))));
+  const items = NAV.filter(
+    item =>
+      (!item.devOnly || import.meta.env.DEV)
+      && (!item.roles || (user && item.roles.includes(user.role)))
+      && (!item.canAccess || (user && item.canAccess(user))),
+  );
   const tabHrefs = user ? mobileTabsFor(user.role) : [];
   const tabSet = new Set(tabHrefs);
   const tabItems = tabHrefs
@@ -252,6 +314,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                 {muted ? 'Bật Billy' : 'Tắt Billy'}
               </Button>
               <ThemeToggle />
+              {user && <Button variant="ghost" size="sm" onClick={() => setPwdOpen(true)}>Đổi mật khẩu</Button>}
               <Button variant="ghost" size="sm" onClick={() => void logout()}>Đăng xuất</Button>
             </div>
           </>
@@ -322,6 +385,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                   <Button variant="ghost" aria-pressed={muted} onClick={() => setMuted(!muted)}>
                     {muted ? 'Bật Billy' : 'Tắt Billy'}
                   </Button>
+                  <Button variant="ghost" onClick={() => { closeSheet(); setPwdOpen(true); }}>Đổi mật khẩu</Button>
                   <Button variant="ghost" onClick={() => { closeSheet(); void logout(); }}>Đăng xuất</Button>
                 </div>
               </div>
@@ -329,6 +393,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
           </dialog>
         </>
       )}
+      <SelfPasswordModal open={pwdOpen} onClose={() => setPwdOpen(false)} />
       {route.name !== 'design' && <MascotDock bottomOffset={isMobile ? 150 : undefined} />}
     </div>
   );
