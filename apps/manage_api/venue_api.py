@@ -259,6 +259,8 @@ def build_venue_api(
                 raise HTTPException(400, "Khách không thuộc quán này.")
         now = now_fn()
         prepaid = body.prepaid if body else 0
+        if prepaid > 0 and principal.user.role == "staff" and not principal.permissions.get("checkout", False):
+            raise HTTPException(403, "Bạn không có quyền nhận tiền trả trước.")
         session = PlaySession(id=str(uuid4()), venue_id=venue_id, table_id=table.id, customer_id=customer_id,
                               started_at=utc_naive(now), status="ACTIVE", rate_snapshot=table.hourly_rate,
                               opened_by=principal.user.id, prepaid_amount=prepaid)

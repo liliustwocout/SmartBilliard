@@ -198,11 +198,14 @@ def test_granular_permissions_and_revenue_by_staff(env):
     me_att = att.get("/api/auth/me").json()
     assert me_att["position"] == "attendant" and "operate_tables" in me_att["permissions"] and "checkout" not in me_att["permissions"]
 
-    # Phục vụ mở bàn & gọi món OK, nhưng bị chặn thu tiền, doanh thu hôm nay, lịch sử, tạo khách, menu
+    # Phục vụ bị chặn nhận tiền trả trước khi mở bàn; mở bàn không trả trước & gọi món OK,
+    # nhưng bị chặn sửa tiền trả trước, thu tiền, doanh thu hôm nay, lịch sử, tạo khách, menu
+    assert att.post(u(env, f"/tables/{table['id']}/open"), json={"prepaid": 50_000}).status_code == 403
     sess = att.post(u(env, f"/tables/{table['id']}/open"), json={})
     assert sess.status_code == 201
     sid = sess.json()["id"]
     assert att.post(u(env, f"/sessions/{sid}/items"), json={"product_id": product["id"], "quantity": 2}).status_code == 201
+    assert att.patch(u(env, f"/sessions/{sid}/prepaid"), json={"amount": 20_000}).status_code == 403
     assert att.post(u(env, f"/sessions/{sid}/checkout"), json={"payment_method": "cash"}).status_code == 403
     assert att.get(u(env, "/revenue/today")).status_code == 403
     assert att.get(u(env, "/sessions")).status_code == 403
