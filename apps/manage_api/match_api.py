@@ -127,6 +127,7 @@ def build_match_api(
     guest_venue_slug: str | None,
     trial: GuestTrial,
     on_alert: Callable[..., None] | None = None,
+    require_venue_permission: Callable | None = None,
 ) -> tuple[APIRouter, APIRouter]:
     router = APIRouter(prefix="/api/venues/{venue_id}", tags=["matches"])
     public = APIRouter(prefix="/api/public", tags=["public"])
@@ -136,6 +137,8 @@ def build_match_api(
     Db = Annotated[Session, Depends(get_db)]
     Customer = Annotated[Principal, Depends(require_venue_roles("customer"))]
     Operator = Annotated[Principal, Depends(require_venue_roles("owner", "staff"))]
+    perm = require_venue_permission or (lambda _name, **_kw: require_venue_roles("owner", "staff"))
+    MatchStaff = Annotated[Principal, Depends(perm("manage_matches"))]
     OwnerOnly = Annotated[Principal, Depends(require_venue_roles("owner"))]
     VenueMember = Annotated[Principal, Depends(require_venue_roles("owner", "staff", "customer"))]
 
@@ -1110,7 +1113,7 @@ def build_match_api(
         db.commit()
         return after
     @router.get("/matches")
-    def shop_matches(venue_id: int, _: Operator, db: Db, status: str | None = None, limit: int = 50):
+    def shop_matches(venue_id: int, _: MatchStaff, db: Db, status: str | None = None, limit: int = 50):
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         query = select(Match).where(Match.venue_id == venue_id)
@@ -1120,7 +1123,7 @@ def build_match_api(
         return {"items": [match_view(db, row, now) for row in rows]}
 
     @router.post("/matches/{match_id}/resolve")
-    def resolve_match(venue_id: int, match_id: str, body: ResolveMatchBody, principal: Operator, db: Db):
+    def resolve_match(venue_id: int, match_id: str, body: ResolveMatchBody, principal: MatchStaff, db: Db):
         now = now_fn()
         settle_stale_matches(db, venue_id, now)
         match = match_or_404(db, venue_id, match_id)

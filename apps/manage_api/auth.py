@@ -11,9 +11,19 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from apps.manage_api.models import AuditLog, AuthSession, User, Venue, VenueMatchSettings
+from apps.manage_api.models import (
+    AttendanceLog,
+    AuditLog,
+    AuthSession,
+    StaffProfile,
+    User,
+    Venue,
+    VenueMatchSettings,
+    VenueStaffSettings,
+)
 from apps.manage_api.netutil import client_ip as resolve_client_ip
 from apps.manage_api.security import DUMMY_HASH, hash_password, new_token, password_problem, token_digest, verify_password
+from apps.manage_api.staff_ops import permission_list, resolve_permissions
 from apps.manage_api.textutil import PHONE_RE, normalize_phone
 
 COOKIE = "sb_manage_session"
@@ -85,12 +95,19 @@ def public_user(
     csrf_token: str | None = None,
     *,
     is_trial: bool | None = None,
+    permissions: dict[str, bool] | None = None,
+    position: str | None = None,
 ) -> dict:
+    extra: dict = {}
+    if user.role in ("owner", "staff") and permissions is not None:
+        extra["permissions"] = permission_list(permissions)
+        extra["position"] = position
     return {
         "id": user.id, "role": user.role, "login": user.login, "display_name": user.display_name,
         "must_change_password": user.must_change_password,
         "is_guest": is_guest(user),
         **({"is_trial": is_trial} if is_trial is not None else {}),
+        **extra,
         "venue": {"id": venue.id, "name": venue.name, "slug": venue.slug} if venue else None,
         **({"csrf_token": csrf_token} if csrf_token else {}),
     }
@@ -98,8 +115,19 @@ def public_user(
 
 class Principal:
     """Người đang đăng nhập đã được xác minh cho request hiện tại."""
-    def __init__(self, user: User, session: AuthSession, venue: Venue | None, *, is_trial: bool = False):
+    def __init__(
+        self,
+        user: User,
+        session: AuthSession,
+        venue: Venue | None,
+        *,
+        is_trial: bool = False,
+        permissions: dict[str, bool] | None = None,
+        position: str | None = None,
+    ):
         self.user, self.session, self.venue, self.is_trial = user, session, venue, is_trial
+        self.permissions = dict(permissions) if permissions is not None else resolve_permissions(user.role)
+        self.position = position
 
 
 def build_auth(
@@ -152,6 +180,13 @@ def build_auth(
             raise HTTPException(429, "Thử đăng nhập quá nhiều lần. Đợi vài phút rồi thử lại.")
         hits.append(now)
 
+    def resolve_user_access(db: Session, user: User) -> tuple[dict[str, bool], str | None]:
+        if user.role == "staff":
+            profile = db.get(StaffProfile, user.id)
+            pos = profile.position if profile else "cashier"
+            return resolve_permissions("staff", pos, profile.permissions if profile else None), pos
+        return resolve_permissions(user.role), None
+
     def current_principal(request: Request, db: Annotated[Session, Depends(get_db)],
                           token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
                           csrf: Annotated[str | None, Header(alias="X-CSRF-Token")] = None) -> Principal:
@@ -171,7 +206,8 @@ def build_auth(
             raise HTTPException(403, "Thiếu hoặc sai mã CSRF.")
         session.last_seen_at = now
         db.commit()
-        return Principal(user, session, venue, is_trial=is_demo_guest(user, venue))
+        perms, pos = resolve_user_access(db, user)
+        return Principal(user, session, venue, is_trial=is_demo_guest(user, venue), permissions=perms, position=pos)
 
     def require_roles(*roles: str) -> Callable:
         def dependency(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
@@ -197,13 +233,42 @@ def build_auth(
         db.commit()
         response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax",
                             secure=cookie_secure, path="/")
-        return public_user(user, venue, csrf, is_trial=is_demo_guest(user, venue))
+        perms, pos = resolve_user_access(db, user)
+        return public_user(user, venue, csrf, is_trial=is_demo_guest(user, venue), permissions=perms, position=pos)
 
     def require_venue_roles(*roles: str) -> Callable:
         """Vai trò trong ĐÚNG quán của URL. Quản trị nền tảng không vận hành quán nên không nằm trong các vai trò này."""
         def dependency(venue_id: int, principal: Annotated[Principal, Depends(require_roles(*roles))]) -> Principal:
             if principal.user.venue_id != venue_id:
                 raise HTTPException(404, "Không tìm thấy quán.")
+            return principal
+        return dependency
+
+    def require_venue_permission(permission: str, *, require_clock_in: bool = False) -> Callable:
+        """Kiểm tra quyền chi tiết theo nhân viên trong đúng quán. Chủ quán luôn có toàn quyền."""
+        def dependency(
+            venue_id: int,
+            principal: Annotated[Principal, Depends(require_venue_roles("owner", "staff"))],
+            db: Annotated[Session, Depends(get_db)],
+        ) -> Principal:
+            if principal.user.role == "owner":
+                return principal
+            if not principal.permissions.get(permission, False):
+                raise HTTPException(403, "Bạn không có quyền thực hiện thao tác này.")
+            if require_clock_in:
+                cfg = db.get(VenueStaffSettings, venue_id)
+                if cfg is not None and cfg.require_clock_in_to_operate:
+                    open_att = db.scalar(
+                        select(AttendanceLog.id)
+                        .where(
+                            AttendanceLog.venue_id == venue_id,
+                            AttendanceLog.user_id == principal.user.id,
+                            AttendanceLog.status == "OPEN",
+                        )
+                        .limit(1)
+                    )
+                    if open_att is None:
+                        raise HTTPException(403, "Cần chấm công vào ca trước khi thao tác bàn.")
             return principal
         return dependency
 
@@ -328,7 +393,14 @@ def build_auth(
 
     @auth_router.get("/me")
     def me(principal: Annotated[Principal, Depends(current_principal)]):
-        return public_user(principal.user, principal.venue, principal.session.csrf_token, is_trial=principal.is_trial)
+        return public_user(
+            principal.user,
+            principal.venue,
+            principal.session.csrf_token,
+            is_trial=principal.is_trial,
+            permissions=principal.permissions,
+            position=principal.position,
+        )
 
     @auth_router.post("/logout")
     def logout(response: Response, principal: Annotated[Principal, Depends(current_principal)],
@@ -364,4 +436,4 @@ def build_auth(
 
     router.include_router(auth_router)
     router.include_router(public_router)
-    return router, current_principal, require_roles, venue_scope, require_venue_roles
+    return router, current_principal, require_roles, venue_scope, require_venue_roles, require_venue_permission

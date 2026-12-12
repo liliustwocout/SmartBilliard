@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
-import type { CustomerRow, ItemLine, Page, PaymentMethod, ProductRow, Revenue, SessionView, TableRow, TablesResponse } from '../../api';
+import type { CustomerRow, ItemLine, MyAttendanceStatus, Page, PaymentMethod, ProductRow, Revenue, SessionView, TableRow, TablesResponse } from '../../api';
 import { useAuth } from '../../auth';
 import { aiTableStates } from '../../cameraAi';
 import type { AiTableState } from '../../cameraAi';
 import { useCameraAiContext } from '../../cameraAiContext';
 import { duration, money } from '../../format';
+import { hasPermission } from '../../staffMeta';
 import { useLoad } from '../../useLoad';
-
+import { useNow } from '../../useNow';
 import { CameraAiPanel } from '../../ui/CameraAiPanel';
-import { Button, Card, EmptyState, ErrorState, Field, Modal, SelectField, Skeleton, useToast } from '../../ui/components';
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Modal, SelectField, Skeleton, useToast } from '../../ui/components';
 import { Combobox } from '../../ui/Combobox';
 import { InvoiceDialog } from '../../ui/InvoiceDialog';
 import { MascotHints } from '../../ui/MascotHints';
@@ -42,8 +43,8 @@ function PrepayPicker({ value, onChange }: { value: string; onChange: (next: str
   );
 }
 
-function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
-  { venueId: number; table: TableRow | null; isOwner: boolean; onClose: () => void; onDone: (paidSessionId: string | null) => void; onChanged: () => void }) {
+function CheckoutDialog({ venueId, table, canCheckout, canVoid, canBackdate, onClose, onDone, onChanged }:
+  { venueId: number; table: TableRow | null; canCheckout: boolean; canVoid: boolean; canBackdate: boolean; onClose: () => void; onDone: (paidSessionId: string | null) => void; onChanged: () => void }) {
   const toast = useToast();
   const [quote, setQuote] = useState<SessionView | null>(null);
   const [products, setProducts] = useState<ProductRow[]>([]);
@@ -142,9 +143,11 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
       actions={mode === 'pay' ? (
         <>
           <Button variant="ghost" onClick={onClose}>Đóng</Button>
-          <Button variant="primary" loading={busy} disabled={!quote} onClick={() => void confirm()}>
-            {!quote ? 'Xác nhận đã thu tiền' : (quote.change_due ?? 0) > 0 ? `Đã trả lại ${money(quote.change_due ?? 0)}` : `Đã thu ${money(quote.collect_now ?? quote.amount_due)}`}
-          </Button>
+          {canCheckout && (
+            <Button variant="primary" loading={busy} disabled={!quote} onClick={() => void confirm()}>
+              {!quote ? 'Xác nhận đã thu tiền' : (quote.change_due ?? 0) > 0 ? `Đã trả lại ${money(quote.change_due ?? 0)}` : `Đã thu ${money(quote.collect_now ?? quote.amount_due)}`}
+            </Button>
+          )}
         </>
       ) : (
         <>
@@ -191,16 +194,18 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
             {(quote.prepaid ?? 0) > 0 && <><dt>Khách trả trước</dt><dd className="num">− {money(quote.prepaid ?? 0)}</dd></>}
           </dl>
 
-          <div className="prepaid-edit">
-            <Field label="Tiền trả trước (₫)" inputMode="numeric" value={prepaidInput} onChange={e => setPrepaidInput(e.target.value.replace(/\D/g, ''))}
-              hint="Khách nộp thêm thì bấm nhanh hoặc sửa số rồi bấm Lưu." />
-            <div className="prepaid-quick">
-              {[10000, 20000, 50000].map(add => (
-                <Button key={add} size="sm" variant="secondary" disabled={busy} onClick={() => void savePrepaid((quote.prepaid ?? 0) + add)}>+{money(add)}</Button>
-              ))}
-              <Button size="sm" disabled={busy || prepaidInput === String(quote.prepaid ?? 0)} onClick={() => void savePrepaid(Number(prepaidInput || '0'))}>Lưu</Button>
+          {canCheckout && (
+            <div className="prepaid-edit">
+              <Field label="Tiền trả trước (₫)" inputMode="numeric" value={prepaidInput} onChange={e => setPrepaidInput(e.target.value.replace(/\D/g, ''))}
+                hint="Khách nộp thêm thì bấm nhanh hoặc sửa số rồi bấm Lưu." />
+              <div className="prepaid-quick">
+                {[10000, 20000, 50000].map(add => (
+                  <Button key={add} size="sm" variant="secondary" disabled={busy} onClick={() => void savePrepaid((quote.prepaid ?? 0) + add)}>+{money(add)}</Button>
+                ))}
+                <Button size="sm" disabled={busy || prepaidInput === String(quote.prepaid ?? 0)} onClick={() => void savePrepaid(Number(prepaidInput || '0'))}>Lưu</Button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="stack" style={{ gap: 'var(--space-2)' }}>
             <strong>Dịch vụ đã gọi</strong>
@@ -252,27 +257,33 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
             emptyLabel="Khách vãng lai" placeholder="Gõ tên hoặc số điện thoại…" disabled={busy}
             options={customers.map(c => ({ value: String(c.id), label: c.display_name, hint: c.login }))} />
 
-          {(quote.available_vouchers ?? []).length > 0 && (
-            <SelectField label="Voucher của khách" value={voucherId} onChange={e => { setVoucherId(e.target.value); void guarded(() => refresh(e.target.value)); }}>
-              <option value="">Không dùng voucher</option>
-              {(quote.available_vouchers ?? []).map(v => <option key={v.id} value={v.id}>{v.label} · {v.code}</option>)}
-            </SelectField>
+          {canCheckout ? (
+            <>
+              {(quote.available_vouchers ?? []).length > 0 && (
+                <SelectField label="Voucher của khách" value={voucherId} onChange={e => { setVoucherId(e.target.value); void guarded(() => refresh(e.target.value)); }}>
+                  <option value="">Không dùng voucher</option>
+                  {(quote.available_vouchers ?? []).map(v => <option key={v.id} value={v.id}>{v.label} · {v.code}</option>)}
+                </SelectField>
+              )}
+
+              <fieldset className="method">
+                <legend>Hình thức thanh toán</legend>
+                <div className="segmented">
+                  {([['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản']] as const).map(([value, label]) => (
+                    <label key={value} data-selected={method === value || undefined}>
+                      <input type="radio" name="method" className="sr-only" checked={method === value} onChange={() => setMethod(value)} />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="muted">Số tiền chốt tại thời điểm bạn xác nhận (tiền giờ có thể tăng thêm vài giây).</p>
+            </>
+          ) : (
+            <p className="muted">Tài khoản của bạn chỉ hỗ trợ mở bàn và gọi dịch vụ. Liên hệ thu ngân hoặc chủ quán để thanh toán.</p>
           )}
 
-          <fieldset className="method">
-            <legend>Hình thức thanh toán</legend>
-            <div className="segmented">
-              {([['cash', 'Tiền mặt'], ['transfer', 'Chuyển khoản']] as const).map(([value, label]) => (
-                <label key={value} data-selected={method === value || undefined}>
-                  <input type="radio" name="method" className="sr-only" checked={method === value} onChange={() => setMethod(value)} />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <p className="muted">Số tiền chốt tại thời điểm bạn xác nhận (tiền giờ có thể tăng thêm vài giây).</p>
-
-          {isOwner ? (
+          {canBackdate ? (
             <details className="disclosure">
               <summary>Sửa giờ bắt đầu</summary>
               <div className="disclosure-body">
@@ -287,7 +298,7 @@ function CheckoutDialog({ venueId, table, isOwner, onClose, onDone, onChanged }:
             <p className="muted">Bắt đầu lúc <strong className="num">{localHm(quote.started_at)}</strong> · chỉ chủ quán chỉnh được giờ.</p>
           )}
 
-          {isOwner && (
+          {canVoid && (
             <div className="checkout-danger-zone">
               <button type="button" className="danger-link" onClick={() => setMode('void')}>
                 Huỷ phiên mở nhầm…
@@ -313,13 +324,30 @@ export function ShopDashboardPage() {
   const user = state.status === 'ready' ? state.user : null;
   const venueId = user?.venue?.id ?? 0;
   const isOwner = user?.role === 'owner';
+  const isStaff = user?.role === 'staff';
+  const canOperate = hasPermission(user, 'operate_tables');
+  const canCheckout = hasPermission(user, 'checkout');
+  const canVoid = hasPermission(user, 'void_session');
+  const canBackdate = hasPermission(user, 'backdate_session');
+  const canTodayRev = hasPermission(user, 'view_today_revenue');
+
   const tables = useLoad(() => api<TablesResponse>(`/venues/${venueId}/tables`), [venueId]);
-  const revenue = useLoad(() => api<Revenue>(`/venues/${venueId}/revenue/today`), [venueId]);
+  const revenue = useLoad(
+    async () => (canTodayRev && venueId ? api<Revenue>(`/venues/${venueId}/revenue/today`) : null),
+    [venueId, canTodayRev],
+  );
+  const myShift = useLoad(
+    async () => (isStaff && venueId ? api<MyAttendanceStatus>(`/venues/${venueId}/my/attendance/status`).catch(() => null) : null),
+    [venueId, isStaff],
+  );
   const [checkout, setCheckout] = useState<TableRow | null>(null);
   const [invoiceFor, setInvoiceFor] = useState<string | null>(null);
   const [opening, setOpening] = useState<number | null>(null);
   const [toOpen, setToOpen] = useState<TableRow | null>(null);
   const [prepay, setPrepay] = useState('0');
+  const [shiftBusy, setShiftBusy] = useState(false);
+  const now = useNow(1000);
+  const fetchedAt = useMemo(() => Date.now(), [myShift.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const cameraAi = useCameraAiContext();
   const visible = useMemo(() => (tables.data?.tables ?? []).filter(t => t.status === 'ACTIVE'), [tables.data]);
   const visibleIds = useMemo(() => visible.map(t => t.id), [visible]);
@@ -343,6 +371,19 @@ export function ShopDashboardPage() {
     const timer = setInterval(() => { if (!document.hidden) { tables.reload(); revenue.reload(); } }, POLL_MS);
     return () => clearInterval(timer);
   }, [tables.reload, revenue.reload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function quickClock(action: 'in' | 'out') {
+    setShiftBusy(true);
+    try {
+      await api(`/venues/${venueId}/my/attendance/clock-${action}`, { body: {} });
+      toast('success', action === 'in' ? 'Đã chấm công vào ca.' : 'Đã chấm công tan ca.');
+      myShift.reload();
+    } catch (failure) {
+      toast('error', (failure as Error).message);
+    } finally {
+      setShiftBusy(false);
+    }
+  }
 
   async function openTable(table: TableRow) {
     const prepaid = Number(prepay || '0');
@@ -370,7 +411,7 @@ export function ShopDashboardPage() {
           <div className="tile-grid">
             {visible.map(table => (
               <TableTile key={table.id} table={table} ai={aiStates.get(table.id)} busy={opening === table.id}
-                onPick={() => { if (table.session) setCheckout(table); else { setPrepay('0'); setToOpen(table); } }} />
+                onPick={() => { if (!canOperate) return; if (table.session) setCheckout(table); else { setPrepay('0'); setToOpen(table); } }} />
             ))}
           </div>
         </section>
@@ -382,12 +423,49 @@ export function ShopDashboardPage() {
       <MascotHints />
       <div className="page-head">
         <h1>Tổng quan bàn</h1>
-        <Card flat className="revenue">
-          <span className="muted">Doanh thu hôm nay</span>
-          <span className="num" data-testid="revenue-today" style={{ fontSize: 'var(--text-2xl)', color: 'var(--brand)' }}>{money(revenue.data?.total_vnd ?? 0)}</span>
-          <span className="muted">{revenue.data?.session_count ?? 0} phiên đã thanh toán</span>
-        </Card>
+        {canTodayRev && (
+          <Card flat className="revenue">
+            <span className="muted">Doanh thu hôm nay</span>
+            <span className="num" data-testid="revenue-today" style={{ fontSize: 'var(--text-2xl)', color: 'var(--brand)' }}>{money(revenue.data?.total_vnd ?? 0)}</span>
+            <span className="muted">{revenue.data?.session_count ?? 0} phiên đã thanh toán</span>
+          </Card>
+        )}
       </div>
+
+      {isStaff && myShift.data?.is_staff && (
+        <Card flat>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row">
+              {myShift.data.active_log ? (
+                <>
+                  <Badge tone="ok">Đang trong ca</Badge>
+                  <span className="num">
+                    {duration(myShift.data.active_log.elapsed_seconds + Math.max(0, (now - fetchedAt) / 1000))}
+                  </span>
+                  {myShift.data.active_log.shift_name && <span className="muted">· {myShift.data.active_log.shift_name}</span>}
+                </>
+              ) : (
+                <>
+                  <Badge tone={myShift.data.require_clock_in_to_operate ? 'warn' : 'neutral'}>Chưa vào ca</Badge>
+                  <span className="muted">
+                    {myShift.data.require_clock_in_to_operate
+                      ? 'Quán yêu cầu chấm công vào ca trước khi thao tác bàn.'
+                      : 'Bấm Vào ca khi bắt đầu trực.'}
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="row">
+              <a className="btn btn-ghost btn-sm" href="#/my-shifts">Ca &amp; chấm công</a>
+              {myShift.data.active_log ? (
+                <Button size="sm" variant="secondary" loading={shiftBusy} onClick={() => void quickClock('out')}>Tan ca</Button>
+              ) : (
+                <Button size="sm" variant="primary" loading={shiftBusy} onClick={() => void quickClock('in')}>Vào ca</Button>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
 
       {cameraAi && <CameraAiPanel />}
       {renderTables(aiStates)}
@@ -400,14 +478,14 @@ export function ShopDashboardPage() {
               <strong>{toOpen.name}</strong>
               <span className="muted">{TYPE_LABEL[toOpen.table_type]} · <span className="num">{money(toOpen.hourly_rate)}/giờ</span></span>
             </p>
-            <PrepayPicker value={prepay} onChange={setPrepay} />
+            {canCheckout && <PrepayPicker value={prepay} onChange={setPrepay} />}
             <p className="muted">Giờ bắt đầu lấy theo máy chủ lúc bạn bấm.</p>
           </>
         )}
       </Modal>
-      <CheckoutDialog venueId={venueId} table={checkout} isOwner={isOwner} onClose={() => setCheckout(null)}
+      <CheckoutDialog venueId={venueId} table={checkout} canCheckout={canCheckout} canVoid={canVoid} canBackdate={canBackdate} onClose={() => setCheckout(null)}
         onChanged={() => { tables.reload(); cameraAi?.reloadTables(); }}
-        onDone={paidId => { setCheckout(null); tables.reload(); revenue.reload(); cameraAi?.reloadTables(); if (paidId) setInvoiceFor(paidId); }} />
+        onDone={paidId => { setCheckout(null); tables.reload(); revenue.reload(); cameraAi?.reloadTables(); if (paidId && canCheckout) setInvoiceFor(paidId); }} />
       <InvoiceDialog venueId={venueId} sessionId={invoiceFor} onClose={() => setInvoiceFor(null)} />
     </>
   );

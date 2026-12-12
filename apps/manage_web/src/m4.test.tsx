@@ -159,7 +159,7 @@ describe('staff management (owner)', () => {
     expect(bodyOf(calls, 'POST /api/venues/1/staff')).toEqual({ login: 'nv-1', display_name: 'Lan' });
   });
 
-  it('locks a staff member and lists the pending-password badge', async () => {
+  it('locks a staff member after confirming and lists the pending-password badge', async () => {
     window.location.hash = '#/staff';
     const calls = mock(owner, [
       ['GET /api/venues/1/staff', () => json([row])],
@@ -168,6 +168,8 @@ describe('staff management (owner)', () => {
     render(<App />);
     expect(await screen.findByText('Chưa đổi mật khẩu tạm')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Khoá' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Khoá tài khoản Lan?' });
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Khoá nhân viên' }));
     await waitFor(() => expect(bodyOf(calls, 'PATCH /api/venues/1/staff/7')).toEqual({ status: 'DISABLED' }));
   });
 

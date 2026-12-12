@@ -28,11 +28,21 @@ def csv_safe(value) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
-def build_report_api(get_db: Callable, require_venue_roles: Callable, now_fn: Callable[[], datetime], timezone_name: str) -> APIRouter:
+def build_report_api(
+    get_db: Callable,
+    require_venue_roles: Callable,
+    now_fn: Callable[[], datetime],
+    timezone_name: str,
+    require_venue_permission: Callable | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/venues/{venue_id}/reports", tags=["reports"])
     zone = ZoneInfo(timezone_name)
     Db = Annotated[Session, Depends(get_db)]
     OwnerOnly = Annotated[Principal, Depends(require_venue_roles("owner"))]
+    ReportViewer = Annotated[
+        Principal,
+        Depends((require_venue_permission or (lambda _name, **_kw: require_venue_roles("owner")))("view_reports")),
+    ]
 
     def parse_range(date_from: str | None, date_to: str | None) -> tuple[date, date, datetime, datetime]:
         today = now_fn().astimezone(zone).date()
@@ -64,10 +74,12 @@ def build_report_api(get_db: Callable, require_venue_roles: Callable, now_fn: Ca
             .order_by(PlaySession.ended_at)))
 
     @router.get("/revenue")
-    def revenue(venue_id: int, _: OwnerOnly, db: Db, date_from: str | None = None, date_to: str | None = None,
+    def revenue(venue_id: int, _: ReportViewer, db: Db, date_from: str | None = None, date_to: str | None = None,
                 group: Literal["day", "week", "month"] = "day"):
         start_day, end_day, start, end = parse_range(date_from, date_to)
         sessions = paid_sessions(db, venue_id, start, end)
+        void_sessions = list(db.scalars(select(PlaySession).where(
+            PlaySession.venue_id == venue_id, PlaySession.status == "VOID", PlaySession.ended_at >= start, PlaySession.ended_at < end)))
         ids = [s.id for s in sessions]
         names = dict(db.execute(select(BilliardTable.id, BilliardTable.name).where(BilliardTable.venue_id == venue_id)).all())
 
@@ -78,7 +90,16 @@ def build_report_api(get_db: Callable, require_venue_roles: Callable, now_fn: Ca
             series.setdefault(bucket(day, group), {"key": bucket(day, group), "revenue": 0, "sessions": 0})
             day += timedelta(days=1)
         by_table: dict[int, dict] = {}
+        by_staff: dict[int, dict] = {}
         hours = [0] * 24
+
+        def staff_bucket(uid: int) -> dict:
+            return by_staff.setdefault(uid, {
+                "user_id": uid, "display_name": "", "role": "staff",
+                "sessions_opened": 0, "sessions_closed": 0, "sessions_voided": 0,
+                "revenue": 0, "collected_cash": 0, "collected_transfer": 0, "items_amount": 0,
+            })
+
         for s in sessions:
             row = series[bucket(local(s.ended_at).date(), group)]
             row["revenue"] += s.total_amount or 0
@@ -88,16 +109,42 @@ def build_report_api(get_db: Callable, require_venue_roles: Callable, now_fn: Ca
             t["minutes"] += s.billable_minutes or 0
             t["revenue"] += s.total_amount or 0
             hours[local(s.started_at).hour] += 1
+            if s.opened_by is not None:
+                staff_bucket(s.opened_by)["sessions_opened"] += 1
+            if s.closed_by is not None:
+                sb = staff_bucket(s.closed_by)
+                sb["sessions_closed"] += 1
+                sb["revenue"] += s.total_amount or 0
+
+        for vs in void_sessions:
+            if vs.opened_by is not None:
+                staff_bucket(vs.opened_by)["sessions_opened"] += 1
+            if vs.closed_by is not None:
+                staff_bucket(vs.closed_by)["sessions_voided"] += 1
 
         methods = {"cash": 0, "transfer": 0}
         if ids:
-            for method, amount in db.execute(select(Payment.method, Payment.amount).where(Payment.session_id.in_(ids))).all():
+            for method, amount, created_by in db.execute(select(Payment.method, Payment.amount, Payment.created_by).where(Payment.session_id.in_(ids))).all():
                 methods[method] += amount
+                if created_by is not None:
+                    key = "collected_cash" if method == "cash" else "collected_transfer"
+                    staff_bucket(created_by)[key] += amount
         items: dict[str, dict] = defaultdict(lambda: {"quantity": 0, "amount": 0})
         if ids:
-            for name, qty, price in db.execute(select(SessionItem.name_snapshot, SessionItem.quantity, SessionItem.unit_price).where(SessionItem.session_id.in_(ids))).all():
+            for name, qty, price, created_by in db.execute(
+                select(SessionItem.name_snapshot, SessionItem.quantity, SessionItem.unit_price, SessionItem.created_by)
+                .where(SessionItem.session_id.in_(ids))
+            ).all():
                 items[name]["quantity"] += qty
                 items[name]["amount"] += qty * price
+                if created_by is not None:
+                    staff_bucket(created_by)["items_amount"] += qty * price
+
+        if by_staff:
+            for uid, dname, role in db.execute(select(User.id, User.display_name, User.role).where(User.id.in_(by_staff.keys()))).all():
+                by_staff[uid]["display_name"] = dname
+                by_staff[uid]["role"] = role
+
         top = sorted(({"name": n, **v} for n, v in items.items()), key=lambda r: (-r["amount"], r["name"]))[:TOP_ITEMS]
         return {
             "from": start_day.isoformat(), "to": end_day.isoformat(), "group": group,
@@ -107,6 +154,7 @@ def build_report_api(get_db: Callable, require_venue_roles: Callable, now_fn: Ca
                        "collected_cash": methods["cash"], "collected_transfer": methods["transfer"]},
             "series": list(series.values()),
             "by_table": sorted(by_table.values(), key=lambda r: -r["revenue"]),
+            "by_staff": sorted(by_staff.values(), key=lambda r: (-r["revenue"], -r["sessions_closed"], r["display_name"])),
             "top_items": top,
             "sessions_by_start_hour": hours,
         }

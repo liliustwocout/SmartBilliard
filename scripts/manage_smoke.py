@@ -156,15 +156,24 @@ def run(base: str) -> tuple[int, str]:
     owner.call("PUT", f"{v}/game-settings", {**settings, "min_daily_prizes": 1, "max_daily_prizes": 2})
     owner.call("PUT", f"{v}/wheel", {"prizes": [{"name": "+20 điểm", "kind": "points", "value": 20, "weight_bp": 5000},
                                                  {"name": "Chúc may mắn", "kind": "nothing", "weight_bp": 5000}]})
-    staff_created = owner.call("POST", f"{v}/staff", {"login": "nv@smoke.test", "display_name": "Nhân viên smoke"})
-    step("chủ quán dựng bàn, menu, mạng wifi, vòng quay và nhân viên")
+    staff_created = owner.call(
+        "POST",
+        f"{v}/staff",
+        {"login": "nv@smoke.test", "display_name": "Nhân viên smoke", "position": "cashier", "wage_type": "per_shift", "wage_rate": 150000},
+    )
+    tpl = owner.call("POST", f"{v}/shifts/templates", {"name": "Ca sáng", "start_minute": 8 * 60, "end_minute": 14 * 60})
+    step("chủ quán dựng bàn, menu, mạng wifi, vòng quay, nhân viên và khung ca")
 
     staff = Client(base)
     staff.login("nv@smoke.test", staff_created["temp_password"])
     staff.call("POST", "/api/auth/change-password", {"current_password": staff_created["temp_password"], "new_password": "Nhan-Vien-2026-OK"})
     staff.login("nv@smoke.test", "Nhan-Vien-2026-OK")
     staff.call("POST", f"{v}/tables", {"name": "X", "hourly_rate": 1}, expect=403)
-    step("nhân viên không đổi được bàn/giá (backend chặn)")
+    att_in = staff.call("POST", f"{v}/my/attendance/clock-in", {"note": "Smoke ca"})
+    assert att_in["status"] == "OPEN"
+    handover = staff.call("POST", f"{v}/handovers/open", {"opening_cash_vnd": 500000})
+    assert handover["status"] == "OPEN"
+    step("nhân viên bị chặn đổi bàn/giá, chấm công vào ca và mở két giao ca")
 
     session = staff.call("POST", f"{v}/tables/{table['id']}/open", {})
     staff.call("POST", f"{v}/tables/{table['id']}/open", {}, expect=409)
@@ -174,7 +183,14 @@ def run(base: str) -> tuple[int, str]:
     assert staff.call("POST", f"{v}/sessions/{session['id']}/checkout", {"payment_method": "cash"})["duplicate"] is True
     invoice = staff.call("GET", f"{v}/sessions/{session['id']}/invoice")
     assert invoice["total"] == paid["amount_vnd"]
-    step("mở bàn, gọi món, thu tiền idempotent, hoá đơn khớp")
+    closed_ho = staff.call("POST", f"{v}/handovers/{handover['id']}/close", {"actual_cash_vnd": 500000 + paid["amount_vnd"]})
+    assert closed_ho["status"] == "SUBMITTED" and closed_ho["variance_vnd"] == 0
+    owner.call("POST", f"{v}/handovers/{handover['id']}/review", {"status": "APPROVED"})
+    att_out = staff.call("POST", f"{v}/my/attendance/clock-out", {})
+    assert att_out["status"] == "CLOSED" and att_out["estimated_pay_vnd"] == 150000
+    ts_csv = owner.call("GET", f"{v}/reports/timesheet.csv")
+    assert "Nhân viên smoke" in ts_csv and tpl["name"] == "Ca sáng"
+    step("mở bàn, gọi món, thu tiền, chốt két giao ca khớp, tan ca và xuất bảng công CSV")
 
     customer = Client(base)
     customer.call("POST", "/api/auth/register", {"venue_slug": slug, "display_name": "Khách smoke", "phone": "0912345678", "password": "Khach-Smoke-2026"})

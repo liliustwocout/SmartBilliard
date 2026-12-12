@@ -1,9 +1,26 @@
 export interface Health { status: string; app: string; time: string }
 
 export type Role = 'platform_admin' | 'owner' | 'staff' | 'customer';
+export type StaffPosition = 'attendant' | 'cashier' | 'shift_manager' | 'custom';
+export type WageType = 'per_shift' | 'monthly' | 'hourly';
+export type AttendanceMode = 'any' | 'wifi';
+export type StaffPermission =
+  | 'operate_tables'
+  | 'manage_bookings'
+  | 'manage_matches'
+  | 'checkout'
+  | 'manage_customers'
+  | 'view_today_revenue'
+  | 'void_session'
+  | 'view_reports'
+  | 'backdate_session'
+  | 'manage_menu';
+
 export interface AuthUser {
   id: number; role: Role; login: string; display_name: string; must_change_password: boolean;
   is_guest?: boolean; is_trial?: boolean;
+  permissions?: StaffPermission[];
+  position?: StaffPosition | null;
   venue: { id: number; name: string; slug: string } | null; csrf_token: string;
 }
 export interface PublicGuest { enabled: boolean; venue_name: string | null }
@@ -55,6 +72,7 @@ export type TableType = 'pool' | 'carom' | 'snooker' | 'other';
 export interface SessionView {
   id: string; table_id: number; table_name: string | null; status: 'ACTIVE' | 'PAID' | 'VOID';
   started_at: string; ended_at: string | null; rate_snapshot: number; customer_id: number | null; void_reason: string | null;
+  opened_by_id?: number; closed_by_id?: number | null; opened_by_name?: string | null; closed_by_name?: string | null;
   elapsed_seconds: number; billable_minutes: number; amount_vnd: number;
   table_amount: number; items_amount: number; items?: ItemLine[]; deposit_applied: number; amount_due: number; voucher_discount: number; available_vouchers?: QuoteVoucher[];
   /** Tiền khách trả trước tại quầy; collect_now = còn phải thu thêm, change_due = trả lại khách. */
@@ -70,7 +88,191 @@ export interface TablesResponse { server_time: string; tables: TableRow[] }
 export interface Revenue { date: string; total_vnd: number; session_count: number; by_table: Array<{ table_id: number; table_name: string | null; sessions: number; amount_vnd: number }> }
 export type PaymentMethod = 'cash' | 'transfer';
 
-export interface StaffRow { id: number; login: string; display_name: string; status: 'ACTIVE' | 'DISABLED'; must_change_password: boolean; created_at: string }
+export interface StaffRow {
+  id: number;
+  login: string;
+  display_name: string;
+  status: 'ACTIVE' | 'DISABLED';
+  must_change_password: boolean;
+  created_at: string;
+  position?: StaffPosition;
+  phone?: string | null;
+  wage_type?: WageType;
+  wage_rate?: number;
+  hired_date?: string | null;
+  note?: string | null;
+  permissions?: Record<StaffPermission, boolean>;
+  is_locked_login?: boolean;
+  locked_until?: string | null;
+  active_sessions_count?: number;
+  last_seen_at?: string | null;
+  on_shift?: boolean;
+  current_clock_in_at?: string | null;
+}
+
+export interface StaffSettings {
+  attendance_mode: AttendanceMode;
+  late_grace_minutes: number;
+  early_leave_grace_minutes: number;
+  require_clock_in_to_operate: boolean;
+  handover_variance_alert_vnd: number;
+  wifi_configured: boolean;
+}
+
+export interface ShiftTemplateRow {
+  id: number;
+  name: string;
+  start_minute: number;
+  end_minute: number;
+  status: 'ACTIVE' | 'INACTIVE';
+  created_at: string;
+}
+
+export interface ShiftScheduleRow {
+  id: number;
+  user_id: number;
+  staff_name: string;
+  shift_template_id: number | null;
+  shift_name: string;
+  work_date: string;
+  start_minute: number;
+  end_minute: number;
+  note: string | null;
+  attendance_id: string | null;
+  attendance_status: 'OPEN' | 'CLOSED' | 'ADJUSTED' | null;
+}
+
+export interface ShiftSchedulesResponse {
+  from: string;
+  to: string;
+  items: ShiftScheduleRow[];
+}
+
+export interface AttendanceRow {
+  id: string;
+  user_id: number;
+  staff_name: string;
+  schedule_id: number | null;
+  shift_name: string | null;
+  scheduled_start_minute: number | null;
+  scheduled_end_minute: number | null;
+  work_date: string;
+  clock_in_at: string;
+  clock_out_at: string | null;
+  status: 'OPEN' | 'CLOSED' | 'ADJUSTED';
+  clock_in_method: 'web' | 'wifi' | 'owner_manual';
+  late_minutes: number;
+  early_leave_minutes: number;
+  worked_minutes: number | null;
+  elapsed_seconds: number;
+  wage_type: WageType;
+  wage_rate: number;
+  estimated_pay_vnd: number;
+  note: string | null;
+  adjusted_by_name: string | null;
+  adjust_reason: string | null;
+}
+
+export interface AttendanceListResponse {
+  from: string;
+  to: string;
+  open_now: AttendanceRow[];
+  items: AttendanceRow[];
+}
+
+export interface MyAttendanceStatus {
+  is_staff: boolean;
+  attendance_mode: AttendanceMode;
+  require_clock_in_to_operate: boolean;
+  wifi_configured: boolean;
+  on_venue_wifi: boolean;
+  active_log: AttendanceRow | null;
+  today_schedules: ShiftScheduleRow[];
+  upcoming_schedules: ShiftScheduleRow[];
+  month_summary: {
+    month: string;
+    shifts_count: number;
+    worked_minutes: number;
+    late_count: number;
+    late_minutes: number;
+    wage_type: WageType;
+    wage_rate: number;
+    estimated_pay_vnd: number;
+  } | null;
+}
+
+export interface TimesheetRow {
+  user_id: number;
+  display_name: string;
+  login: string;
+  status: 'ACTIVE' | 'DISABLED';
+  position: StaffPosition;
+  wage_type: WageType;
+  wage_rate: number;
+  shifts_count: number;
+  open_shifts_count: number;
+  worked_minutes: number;
+  late_count: number;
+  late_minutes: number;
+  early_leave_count: number;
+  early_leave_minutes: number;
+  shift_pay_vnd: number;
+  monthly_salary_vnd: number;
+  total_estimated_vnd: number;
+}
+
+export interface TimesheetReport {
+  from: string;
+  to: string;
+  totals: {
+    staff_count: number;
+    shifts_count: number;
+    worked_minutes: number;
+    late_count: number;
+    total_estimated_vnd: number;
+  };
+  items: TimesheetRow[];
+}
+
+export interface HandoverCashierBreakdown {
+  user_id: number;
+  display_name: string;
+  cash: number;
+  transfer: number;
+  payments: number;
+}
+
+export interface HandoverRow {
+  id: string;
+  status: 'OPEN' | 'SUBMITTED' | 'APPROVED' | 'FLAGGED';
+  opened_by: number;
+  opened_by_name: string;
+  closed_by: number | null;
+  closed_by_name: string | null;
+  received_by: number | null;
+  received_by_name: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  opening_cash_vnd: number;
+  expected_cash_vnd: number;
+  expected_transfer_vnd: number;
+  expected_drawer_cash_vnd: number;
+  sessions_paid_count: number;
+  sessions_voided_count: number;
+  actual_cash_vnd: number | null;
+  variance_vnd: number | null;
+  handover_note: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  by_cashier?: HandoverCashierBreakdown[];
+}
+
+export interface HandoverCurrent {
+  open: HandoverRow | null;
+  suggested_opening_cash_vnd: number;
+  operators: Array<{ id: number; display_name: string; role: Role }>;
+}
 export interface ProductRow { id: number; name: string; price: number; status: 'ACTIVE' | 'INACTIVE' }
 export interface Invoice {
   venue_name: string; invoice_no: string; table_name: string; started_at: string; ended_at: string; billable_minutes: number; rate: number;
@@ -129,11 +331,25 @@ export interface GameStats {
 export interface CheckinCode { mode: CheckinMode; enabled: boolean; code: string; expires_in_seconds: number; rotation_seconds: number }
 export interface QuoteVoucher { id: number; code: string; label: string; kind: 'discount_vnd' | 'free_minutes'; value: number; expires_at: string }
 
+export interface StaffRevenueRow {
+  user_id: number;
+  display_name: string;
+  role: Role;
+  sessions_opened: number;
+  sessions_closed: number;
+  sessions_voided: number;
+  revenue: number;
+  collected_cash: number;
+  collected_transfer: number;
+  items_amount: number;
+}
+
 export interface RevenueReport {
   from: string; to: string; group: 'day' | 'week' | 'month';
   totals: { revenue: number; sessions: number; table_amount: number; items_amount: number; voucher_discount: number; deposit_applied: number; collected_cash: number; collected_transfer: number };
   series: Array<{ key: string; revenue: number; sessions: number }>;
   by_table: Array<{ table_id: number; table_name: string | null; sessions: number; minutes: number; revenue: number }>;
+  by_staff?: StaffRevenueRow[];
   top_items: Array<{ name: string; quantity: number; amount: number }>;
   sessions_by_start_hour: number[];
 }
