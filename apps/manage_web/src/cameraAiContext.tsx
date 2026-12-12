@@ -2,8 +2,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { ApiError, api } from './api';
 import type { TableRow, TablesResponse } from './api';
-import { aiPlayingSinceByTable, aiSetBilledTables, aiTableStates } from './cameraAi';
-import type { AiSnapshot, AiTable, AiTableState } from './cameraAi';
+import {
+  aiPlayingSinceByTable,
+  aiSetBilledTables,
+  aiTableStates,
+  readCameraTableMap,
+  resolveCameraTableMapping,
+  sanitizeCameraTableMap,
+  writeCameraTableMap,
+} from './cameraAi';
+import type { AiSnapshot, AiTable, AiTableState, CameraTableMap } from './cameraAi';
 import { useCameraAi } from './useCameraAi';
 import type { CameraAiState } from './useCameraAi';
 import { useToast } from './ui/components';
@@ -27,6 +35,9 @@ export interface CameraAiContextValue extends CameraAiState {
   mode: CameraAiMode;
   setMode: (next: CameraAiMode) => void;
   aiStates: Map<number, AiTableState>;
+  activeTables: TableRow[];
+  tableMap: CameraTableMap;
+  setTableMap: (next: CameraTableMap) => void;
   tablesLoaded: boolean;
   tablesVersion: number;
   reloadTables: () => void;
@@ -114,6 +125,7 @@ export function CameraAiProvider({
   const toast = useToast();
 
   const [mode, setModeState] = useState<CameraAiMode>(readMode);
+  const [tableMap, setTableMapState] = useState<CameraTableMap>(() => readCameraTableMap(venueId));
   const [tables, setTables] = useState<TableRow[]>([]);
   const [tablesLoaded, setTablesLoaded] = useState(false);
   const [tablesVersion, setTablesVersion] = useState(0);
@@ -140,6 +152,16 @@ export function CameraAiProvider({
     writeMode(next);
     setModeState(next);
   }, []);
+
+  useEffect(() => {
+    setTableMapState(readCameraTableMap(venueId));
+  }, [venueId]);
+
+  const setTableMap = useCallback((next: CameraTableMap) => {
+    const clean = sanitizeCameraTableMap(next);
+    writeCameraTableMap(venueId, clean);
+    setTableMapState(clean);
+  }, [venueId]);
 
   const fetchTables = useCallback(async () => {
     if (!venueId) return;
@@ -189,13 +211,17 @@ export function CameraAiProvider({
     () => activeTables.map(table => table.id),
     [activeTables],
   );
+  const resolvedMapping = useMemo(
+    () => resolveCameraTableMapping(activeTableIds, tableMap),
+    [activeTableIds, tableMap],
+  );
   const aiStates = useMemo(
-    () => aiTableStates(ai.snapshot, activeTableIds),
-    [ai.snapshot, activeTableIds],
+    () => aiTableStates(ai.snapshot, activeTableIds, tableMap),
+    [ai.snapshot, activeTableIds, tableMap],
   );
   const playingSinceMap = useMemo(
-    () => aiPlayingSinceByTable(ai.snapshot, activeTableIds),
-    [ai.snapshot, activeTableIds],
+    () => aiPlayingSinceByTable(ai.snapshot, activeTableIds, tableMap),
+    [ai.snapshot, activeTableIds, tableMap],
   );
 
   // Đồng bộ tập bàn đang có phiên sang dịch vụ AI cục bộ để chặn cảnh báo Telegram trùng.
@@ -204,17 +230,18 @@ export function CameraAiProvider({
     const snapshotIds = ai.snapshot && ai.snapshot.tables.length > 0
       ? new Set(ai.snapshot.tables.map(item => item.id))
       : null;
+    const venueById = new Map(activeTables.map(t => [t.id, t]));
     const ids: number[] = [];
-    for (let i = 0; i < activeTables.length; i += 1) {
-      if (activeTables[i].session !== null) {
-        const aiId = i + 1;
-        if (!snapshotIds || snapshotIds.has(aiId)) {
-          ids.push(aiId);
+    for (const [camId, venueTableId] of resolvedMapping.entries()) {
+      const table = venueById.get(venueTableId);
+      if (table && table.session !== null) {
+        if (!snapshotIds || snapshotIds.has(camId)) {
+          ids.push(camId);
         }
       }
     }
-    return ids;
-  }, [tablesLoaded, activeTables, ai.snapshot]);
+    return ids.sort((a, b) => a - b);
+  }, [tablesLoaded, activeTables, resolvedMapping, ai.snapshot]);
 
   useEffect(() => {
     if (ai.phase !== 'on') {
@@ -262,10 +289,14 @@ export function CameraAiProvider({
         byAiId.set(item.id, item);
       }
       const tracked = new Set<number>();
-      for (let i = 0; i < activeTables.length; i += 1) {
-        const table = activeTables[i];
+      const camByVenueId = new Map<number, number>();
+      for (const [camId, venueTableId] of resolvedMapping.entries()) {
+        camByVenueId.set(venueTableId, camId);
+      }
+      for (const table of activeTables) {
         if (table.session !== null || !locked.has(table.id)) continue;
-        const aiTable = byAiId.get(i + 1);
+        const camId = camByVenueId.get(table.id);
+        const aiTable = camId !== undefined ? byAiId.get(camId) : undefined;
         if (aiTable && aiTable.playing_since === null) {
           const since = emptySince.get(table.id);
           if (since === undefined || now < since) {
@@ -415,6 +446,9 @@ export function CameraAiProvider({
     mode,
     setMode,
     aiStates,
+    activeTables,
+    tableMap,
+    setTableMap,
     tablesLoaded,
     tablesVersion,
     reloadTables,
@@ -431,6 +465,9 @@ export function CameraAiProvider({
     mode,
     setMode,
     aiStates,
+    activeTables,
+    tableMap,
+    setTableMap,
     tablesLoaded,
     tablesVersion,
     reloadTables,

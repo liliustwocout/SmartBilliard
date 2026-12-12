@@ -1955,7 +1955,13 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 .camera-ai-seek-range { flex: 1 1 160px; min-width: 120px; height: 44px; accent-color: var(--primary); cursor: pointer; }
 .camera-ai-seek-time { font-size: var(--text-sm); color: var(--ink-soft); white-space: nowrap; min-width: 11ch; text-align: right; }
 .camera-ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-soft); }
-.camera-ai-settings-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+.camera-ai-settings-grid { display: grid; gap: var(--space-3) var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.camera-ai-settings-grid .field { display: flex; flex-direction: column; }
+.camera-ai-settings-grid .field > label { min-height: 2.6em; display: flex; align-items: flex-end; }
+@media (max-width: 640px) {
+  .camera-ai-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .camera-ai-settings-grid .field > label { min-height: 0; }
+}
 .camera-ai-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .camera-ai-settings-ok { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--ok); }
 .camera-ai-owner { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
@@ -2140,3 +2146,57 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 .stepper button[disabled] { opacity: .45; cursor: default; }
 .stepper > span { min-width: 30px; text-align: center; font-weight: 700; }
 @media (max-width: 400px) { .item-row-amount { min-width: 0; } }
+
+/* ---- Trung tâm Camera AI (#/camera-ai) ---- */
+.camera-hub-banner { border-left: 4px solid var(--warn); background: var(--warn-bg); }
+.camera-hub-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); gap: var(--space-4); align-items: start; }
+.camera-hub-main { display: grid; gap: var(--space-3); }
+.camera-hub-stream { max-height: 520px; }
+.camera-hub-dl { display: grid; gap: var(--space-2); margin: 0; }
+.camera-hub-dl > div { display: grid; gap: 2px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.camera-hub-dl > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.camera-hub-dl dt { font-size: var(--text-xs); color: var(--ink-soft); }
+.camera-hub-dl dd { margin: 0; font-weight: 600; word-break: break-word; }
+.camera-hub-legend { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--text-sm); }
+.camera-hub-legend ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; color: var(--ink-soft); }
+.legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 4px; vertical-align: middle; }
+.legend-dot.is-ok { background: var(--ok); }
+.legend-dot.is-warn { background: var(--warn); }
+.legend-dot.is-info { background: var(--info); }
+.legend-dot.is-red { background: var(--danger); }
+.camera-hub-clips { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.camera-hub-clip { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
+.camera-hub-video { width: 100%; border-radius: var(--radius-sm); background: #000; max-height: 220px; }
+
+/* ---- Hiệu chuẩn ROI (#/camera-ai/roi) ---- */
+.roi-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.roi-alert { padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-3); font-size: var(--text-sm); }
+.roi-alert.is-warn { background: var(--warn-bg); color: var(--ink); border-left: 4px solid var(--warn); }
+.roi-alert.is-info { background: var(--info-bg); color: var(--ink); border-left: 4px solid var(--info); }
+.roi-alert ul { margin: var(--space-1) 0 0 18px; padding: 0; }
+.roi-table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.roi-check-inline { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink); cursor: pointer; }
+.roi-check-inline input { width: 18px; height: 18px; accent-color: var(--brand); }
+.roi-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: var(--space-4); align-items: start; }
+.roi-viewport { position: relative; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--line); background: #000; user-select: none; }
+.roi-bg-img { display: block; width: 100%; height: auto; pointer-events: none; }
+.roi-svg-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.roi-controls { display: grid; gap: var(--space-3); }
+.roi-side-card { display: grid; gap: var(--space-2); }
+.roi-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.roi-slider-container { display: grid; gap: var(--space-1); }
+.roi-slider-label { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--ink-soft); }
+.roi-slider { width: 100%; accent-color: var(--brand); cursor: pointer; }
+.roi-loupe { position: absolute; bottom: 12px; right: 12px; width: 140px; height: 140px; border-radius: 50%; border: 3px solid var(--info);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .65); background-repeat: no-repeat; background-color: #10282a; overflow: hidden; pointer-events: none; z-index: 10; }
+.roi-loupe-crosshair-h { position: absolute; top: 50%; left: 0; width: 100%; height: 1.5px; background: rgb(214 69 61 / .9); transform: translateY(-50%); }
+.roi-loupe-crosshair-v { position: absolute; left: 50%; top: 0; height: 100%; width: 1.5px; background: rgb(214 69 61 / .9); transform: translateX(-50%); }
+.roi-loupe-coord { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px;
+  background: rgb(10 43 45 / .88); color: #8ccbf0; font-size: 10px; font-family: monospace; white-space: nowrap; }
+.roi-ai-scan-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(10 43 45 / .55); z-index: 15; }
+.roi-ai-scan-badge { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-weight: 600; }
+@media (max-width: 1120px) {
+  .camera-hub-grid { grid-template-columns: minmax(0, 1fr); }
+  .roi-layout { grid-template-columns: minmax(0, 1fr); }
+}

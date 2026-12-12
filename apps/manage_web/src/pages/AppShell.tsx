@@ -12,7 +12,7 @@ import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'my-shifts' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'alerts' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'my-shifts' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'alerts' } | { name: 'camera-ai'; tab?: 'live' | 'roi' | 'settings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
@@ -32,6 +32,9 @@ export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   if (path === '/matches') return { name: 'matches' };
   if (path === '/highlights') return { name: 'highlights' };
   if (path === '/alerts') return { name: 'alerts' };
+  if (path === '/camera-ai') return { name: 'camera-ai', tab: 'live' };
+  if (path === '/camera-ai/roi') return { name: 'camera-ai', tab: 'roi' };
+  if (path === '/camera-ai/settings') return { name: 'camera-ai', tab: 'settings' };
   if (path === '/my/bookings') return { name: 'my-bookings' };
   if (path === '/my/history') return { name: 'my-history' };
   if (path === '/my/book') return { name: 'my-book' };
@@ -81,6 +84,7 @@ const NAV: NavItem[] = [
   { href: '#/checkin-code', group: 'Vận hành', label: 'Mã check-in', roles: ['owner', 'staff'], active: r => r.name === 'checkin-code' },
   { href: '#/game', group: 'Thiết lập quán', label: 'Tích điểm, quay thưởng', roles: ['owner'], active: r => r.name === 'game' },
   { href: '#/highlights', group: 'Thiết lập quán', label: 'Highlight & Edge', roles: ['owner'], active: r => r.name === 'highlights' },
+  { href: '#/camera-ai', group: 'Thiết lập quán', label: 'Camera AI', roles: ['owner'], active: r => r.name === 'camera-ai' },
   { href: '#/alerts', group: 'Thiết lập quán', label: 'Cảnh báo Telegram', roles: ['owner'], active: r => r.name === 'alerts' },
   { href: '#/customers', group: 'Vận hành', label: 'Khách hàng', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_customers'), active: r => r.name === 'customers' },
   { href: '#/menu', group: 'Thiết lập quán', label: 'Menu dịch vụ', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_menu'), active: r => r.name === 'menu' },
