@@ -124,7 +124,7 @@ describe('AlertsPage and Telegram route', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Liên kết Telegram (1 chạm)' }));
     await waitFor(() => expect(screen.getByTestId('telegram-link-command').textContent).toBe('/start sb_demo123'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra kết nối' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra kết nối' }));
     await waitFor(() => expect(calls.some(c => c.key === 'POST /api/venues/1/alerts/channels/telegram/sync')).toBe(true));
 
     fireEvent.click(screen.getByRole('button', { name: 'Gửi tin thử Telegram' }));
