@@ -468,7 +468,7 @@ def create_app(settings: Settings | None = None,
         app.add_middleware(
             CORSMiddleware,
             allow_origins=web_origins,
-            allow_methods=["GET", "POST"],
+            allow_methods=["GET", "POST", "DELETE"],
             allow_headers=["content-type"],
             allow_credentials=False,
         )

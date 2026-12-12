@@ -31,6 +31,7 @@ import { TableMatchEntryPage } from './pages/customer/TableMatchEntryPage';
 import { WalletPage } from './pages/customer/WalletPage';
 import { CheckinCodePage } from './pages/shop/CheckinCodePage';
 import { AlertsPage } from './pages/shop/AlertsPage';
+import { CameraAiPage } from './pages/shop/CameraAiPage';
 import { GamePage } from './pages/shop/GamePage';
 import { HighlightSettingsPage } from './pages/shop/HighlightSettingsPage';
 import { ReportsPage } from './pages/shop/ReportsPage';
@@ -71,6 +72,7 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
   if (route.name === 'checkin-code') return <CheckinCodePage />;
   if (route.name === 'game' && user.role === 'owner') return <GamePage />;
   if (route.name === 'highlights' && user.role === 'owner') return <HighlightSettingsPage />;
+  if (route.name === 'camera-ai' && user.role === 'owner') return <CameraAiPage initialTab={route.tab} />;
   if (route.name === 'alerts' && user.role === 'owner') return <AlertsPage />;
   if (route.name === 'reports' && hasPermission(user, 'view_reports')) return <ReportsPage />;
   if (route.name === 'customers' && hasPermission(user, 'manage_customers')) return <CustomersPage />;

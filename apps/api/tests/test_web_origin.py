@@ -119,3 +119,52 @@ def test_camera_webcam_selects_source_from_settings(tmp_path, monkeypatch):
         assert res.status_code == 200
         assert res.json()["success"] is False
         assert seen_rtsp == ["rtsp://127.0.0.1:554/stream"]
+
+
+def test_configured_origin_supports_delete_highlights_and_edge_hub_endpoints(tmp_path):
+    with _make_client(tmp_path, web_origins=(ALLOWED_ORIGIN,)) as client:
+        preflight = client.options(
+            "/api/highlights/clip-1",
+            headers={
+                "Origin": ALLOWED_ORIGIN,
+                "Access-Control-Request-Method": "DELETE",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+        assert "DELETE" in preflight.headers.get("access-control-allow-methods", "")
+
+        del_allowed = client.delete("/api/highlights/missing-clip", headers={"Origin": ALLOWED_ORIGIN})
+        assert del_allowed.status_code == 404
+        assert del_allowed.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+
+        del_evil = client.delete("/api/highlights/missing-clip", headers={"Origin": EVIL_ORIGIN})
+        assert del_evil.status_code == 403
+        assert "access-control-allow-origin" not in del_evil.headers
+
+        for path in (
+            "/api/camera/status",
+            "/api/calibration/zones",
+            "/api/highlights/status",
+            "/api/alerts/logs",
+        ):
+            res = client.get(path, headers={"Origin": ALLOWED_ORIGIN})
+            assert res.status_code == 200, path
+            assert res.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+
+        zones_payload = client.get("/api/calibration/zones", headers={"Origin": ALLOWED_ORIGIN}).json()["config"]
+        save_zones = client.post("/api/calibration/zones", json=zones_payload, headers={"Origin": ALLOWED_ORIGIN})
+        assert save_zones.status_code == 200
+        assert save_zones.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+
+        toggle_alert = client.post("/api/alerts/toggle", json={"enabled": False}, headers={"Origin": ALLOWED_ORIGIN})
+        assert toggle_alert.status_code == 200
+        assert toggle_alert.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+
+        reset_res = client.post("/api/settings/reset", headers={"Origin": ALLOWED_ORIGIN})
+        assert reset_res.status_code == 200
+        assert reset_res.headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
+
+        evil_post = client.post("/api/alerts/toggle", json={"enabled": True}, headers={"Origin": EVIL_ORIGIN})
+        assert evil_post.status_code == 403
+        assert "access-control-allow-origin" not in evil_post.headers

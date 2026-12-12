@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
-import { AI_BASE, aiAlertStatus, aiTestAlert, streamUrl } from '../cameraAi';
+import { aiAlertStatus, aiTestAlert, streamUrl } from '../cameraAi';
 import type { AiAlertStatus } from '../cameraAi';
 import { useCameraAiContext } from '../cameraAiContext';
 import { CameraAiSettings } from './CameraAiSettings';
@@ -417,7 +417,7 @@ export function CameraAiPanel() {
             ? 'AI đang tự mở bàn khi thấy đang chơi. AI không tự đóng phiên và không thu tiền.'
             : 'AI chỉ báo. Bạn là người mở bàn và tính tiền.'}
         </span>
-        <a href={AI_BASE} target="_blank" rel="noopener noreferrer">Chỉnh vùng bàn</a>
+        {isOwner && <a href="#/camera-ai/roi">Chỉnh vùng bàn</a>}
       </div>
 
       {confirmAutoOpen && (

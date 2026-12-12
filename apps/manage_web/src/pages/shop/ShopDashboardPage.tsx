@@ -354,7 +354,7 @@ export function ShopDashboardPage() {
   const aiStates = useMemo(() => {
     if (!cameraAi) return EMPTY_AI_STATES;
     if (cameraAi.tablesLoaded) return cameraAi.aiStates;
-    return aiTableStates(cameraAi.snapshot, visibleIds);
+    return aiTableStates(cameraAi.snapshot, visibleIds, cameraAi.tableMap);
   }, [cameraAi, visibleIds]);
 
   const lastCameraVersion = useRef(cameraAi?.tablesVersion ?? 0);
