@@ -1955,7 +1955,13 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 .camera-ai-seek-range { flex: 1 1 160px; min-width: 120px; height: 44px; accent-color: var(--primary); cursor: pointer; }
 .camera-ai-seek-time { font-size: var(--text-sm); color: var(--ink-soft); white-space: nowrap; min-width: 11ch; text-align: right; }
 .camera-ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--ink-soft); }
-.camera-ai-settings-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+.camera-ai-settings-grid { display: grid; gap: var(--space-3) var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.camera-ai-settings-grid .field { display: flex; flex-direction: column; }
+.camera-ai-settings-grid .field > label { min-height: 2.6em; display: flex; align-items: flex-end; }
+@media (max-width: 640px) {
+  .camera-ai-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .camera-ai-settings-grid .field > label { min-height: 0; }
+}
 .camera-ai-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .camera-ai-settings-ok { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--ok); }
 .camera-ai-owner { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }

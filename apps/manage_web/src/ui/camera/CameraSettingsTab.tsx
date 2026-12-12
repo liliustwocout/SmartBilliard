@@ -387,13 +387,15 @@ export function CameraSettingsTab() {
                 />
                 <Field
                   label="Báo quên mở bàn sau (giây)"
+                  hint="Chơi quá mức này mà chưa mở bàn sẽ phát cảnh báo."
                   inputMode="decimal"
                   value={form.unbilled_alert_seconds}
                   disabled={savingSettings}
                   onChange={e => setForm({ ...form, unbilled_alert_seconds: e.target.value })}
                 />
                 <Field
-                  label="Nghỉ giữa cơ tối đa vẫn tính đang chơi (giây)"
+                  label="Nghỉ giữa cơ vẫn tính đang chơi (giây)"
+                  hint="Khách tạm nghỉ ngắn vẫn giữ trạng thái đang chơi."
                   inputMode="decimal"
                   value={form.playing_hold_grace_seconds}
                   disabled={savingSettings}
