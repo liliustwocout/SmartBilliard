@@ -45,6 +45,7 @@ def service_env(base: Mapping[str, str]) -> dict[str, str]:
     env = dict(base)
     env.setdefault("DATABASE_URL", f"sqlite:///{(ROOT / 'data' / 'camera_ai.db').as_posix()}")
     env.setdefault("CAMERA_SOURCE", "0")
+    env.setdefault("TABLE_COUNT", "8")
     env.setdefault("CAMERA_AI_WEB_ORIGINS", DEFAULT_WEB_ORIGINS)
     env["AUTO_OPEN_ENABLED"] = "false"
     env["CAMERA_ENABLED"] = "false"

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
-import { aiCameraStatus, aiSaveRuntimeSettings, streamUrl } from '../../cameraAi';
+import { aiCameraStatus, aiSaveRuntimeSettings, resolveCameraTableMapping, streamUrl } from '../../cameraAi';
 import type { AiCameraStatus } from '../../cameraAi';
 import { useCameraAiContext } from '../../cameraAiContext';
 import { Badge, Button, Card, ConfirmDialog, Field, SelectField, useToast } from '../components';
@@ -180,7 +180,7 @@ export function CameraLiveTab({ onOpenRoi }: { onOpenRoi: () => void }) {
 
   if (!ctx) return null;
 
-  const { snapshot, error, streamKey, videos, open, upload, mode, setMode } = ctx;
+  const { snapshot, error, streamKey, videos, open, upload, refreshStream, mode, setMode, activeTables, tableMap } = ctx;
 
   async function runAction(work: () => Promise<void>) {
     setBusy(true);
@@ -198,13 +198,21 @@ export function CameraLiveTab({ onOpenRoi }: { onOpenRoi: () => void }) {
       toast('error', 'Nhập link RTSP hoặc chỉ số camera (ví dụ 0).');
       return;
     }
+    const runnerWasRunning = camStatus ? camStatus.running : (snapshot?.camera_status !== 'STOPPED');
+    const isLiveSource = /^\d+$/.test(cleaned) || /^rtsp:\/\//i.test(cleaned);
     setSavingSource(true);
     try {
       await aiSaveRuntimeSettings({ camera_source: cleaned });
       setRtspDirty(false);
-      if (/^\d+$/.test(cleaned) || /^rtsp:\/\//i.test(cleaned)) {
-        await open({ kind: 'webcam' });
+      if (isLiveSource) {
+        if (!runnerWasRunning) {
+          await open({ kind: 'webcam' });
+        } else {
+          // Dịch vụ AI tự chuyển luồng khi đang chạy qua POST /api/settings, chỉ làm mới ảnh stream.
+          await refreshStream({ kind: 'webcam' });
+        }
       }
+      void aiCameraStatus().then(setCamStatus).catch(() => undefined);
       toast('success', 'Đã cập nhật nguồn camera.');
     } catch (failure) {
       toast('error', (failure as Error).message);
@@ -213,9 +221,20 @@ export function CameraLiveTab({ onOpenRoi }: { onOpenRoi: () => void }) {
     }
   }
 
+  const venueById = useMemo(() => new Map(activeTables.map(t => [t.id, t])), [activeTables]);
+  const mapping = useMemo(
+    () => resolveCameraTableMapping(activeTables.map(t => t.id), tableMap),
+    [activeTables, tableMap],
+  );
   const uncalibratedTables = (snapshot?.tables ?? []).filter(
     t => t.roi_calibrated === false || t.roi_enabled === false,
   );
+  function formatUncalibratedItem(t: { id: number; roi_calibrated?: boolean }): string {
+    const venueTableId = mapping.get(t.id);
+    const venueTable = venueTableId ? venueById.get(venueTableId) : undefined;
+    const name = venueTable ? `Bàn cam ${t.id} (${venueTable.name})` : `Bàn cam ${t.id}`;
+    return `${name} — ${t.roi_calibrated === false ? 'chưa vẽ ROI' : 'đang tắt theo dõi'}`;
+  }
   const label = sourceLabel(cameraSource);
   const fileLabel = cameraSource ? cameraSource.trim().split(/[/\\]/).pop() ?? '' : '';
   const selectedVideo = videos.includes(fileLabel) ? fileLabel : '';
@@ -231,9 +250,7 @@ export function CameraLiveTab({ onOpenRoi }: { onOpenRoi: () => void }) {
             <div>
               <strong>Chưa hoàn tất vùng bàn AI cho {uncalibratedTables.length} bàn</strong>
               <p className="muted">
-                {uncalibratedTables
-                  .map(t => `Bàn camera ${t.id} (${t.roi_calibrated === false ? 'chưa vẽ ROI' : 'đang tắt theo dõi'})`)
-                  .join(' · ')}
+                {uncalibratedTables.map(formatUncalibratedItem).join(' · ')}
               </p>
             </div>
             <Button variant="primary" size="sm" onClick={onOpenRoi}>Vẽ vùng bàn (ROI)</Button>

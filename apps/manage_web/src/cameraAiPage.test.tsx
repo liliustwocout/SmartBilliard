@@ -120,7 +120,7 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
     expect(screen.queryByRole('link', { name: 'Camera AI' })).toBeNull();
   });
 
-  it('links Chỉnh vùng bàn to #/camera-ai/roi and allows owner RTSP source update on Tab 1', async () => {
+  it('links Chỉnh vùng bàn to #/camera-ai/roi, shows mapped table name in banner, and avoids reopening webcam when runner is running', async () => {
     stubMatchMedia(true);
     window.localStorage.setItem('sb.cameraAi.on', '1');
     let cameraSource = 'cam1_01.mp4';
@@ -149,6 +149,7 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Camera AI' }));
     expect(await screen.findByText(/Chưa hoàn tất vùng bàn AI cho 1 bàn/)).toBeTruthy();
+    expect(await screen.findByText(/Bàn cam 1 \(Bàn VIP 1\) — chưa vẽ ROI/)).toBeTruthy();
     expect(await screen.findByText(/Video 24\.5 FPS · AI 18\.0 FPS/)).toBeTruthy();
 
     const rtspField = screen.getByLabelText('Địa chỉ RTSP hoặc số thứ tự Webcam');
@@ -159,6 +160,49 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
       const saveCall = calls.find(c => c.key === `POST ${AI_BASE}/api/settings`);
       expect(JSON.parse(String(saveCall?.init?.body))).toEqual({ camera_source: 'rtsp://192.168.1.9:554/stream' });
     });
+    expect(calls.filter(c => c.key === `POST ${AI_BASE}/api/camera/webcam`)).toHaveLength(0);
+  });
+
+  it('calls POST /api/camera/webcam once when applying RTSP source while runner is STOPPED', async () => {
+    stubMatchMedia(true);
+    window.localStorage.setItem('sb.cameraAi.on', '1');
+    window.location.hash = '#/camera-ai';
+    let running = false;
+    let cameraSource = '0';
+    const calls = mockEnv(owner, [
+      [`GET ${AI_BASE}/api/dashboard`, () => json({
+        camera_ready: running, camera_status: running ? 'CONNECTED' : 'STOPPED', camera_source: cameraSource,
+        decision_config: { presence_seconds: 8 },
+        tables: [],
+      })],
+      [`GET ${AI_BASE}/api/camera/status`, () => json({
+        enabled: running, running, status: running ? 'CONNECTED' : 'STOPPED', source_type: 'webcam',
+        camera_id: 'cam1', camera_source: cameraSource,
+        fps: 0, inference_fps: 0, source_fps: 0, target_fps: 30,
+        models: { person: { name: 'yolov8n-pose', loaded: true, backend: 'onnx_cpu' }, cue: { name: 'cue', loaded: false, backend: 'DISABLED', validated: false } },
+        paused_tables: [], inference_paused: false,
+      })],
+      [`POST ${AI_BASE}/api/settings`, init => {
+        const body = JSON.parse(String(init?.body)) as { camera_source?: string };
+        if (body.camera_source) cameraSource = body.camera_source;
+        return json({
+          camera_source: cameraSource,
+          decision: { presence_seconds: 8, confidence_enter: 0.55, confidence_exit: 0.4, unbilled_alert_seconds: 180, playing_hold_grace_seconds: 8 },
+          decision_defaults: { presence_seconds: 8, confidence_enter: 0.55, confidence_exit: 0.4, unbilled_alert_seconds: 180, playing_hold_grace_seconds: 8 },
+        });
+      }],
+      [`POST ${AI_BASE}/api/camera/webcam`, () => {
+        running = true;
+        return json({ success: true, status: 'CONNECTED' });
+      }],
+    ]);
+
+    render(<App />);
+    const rtspField = await screen.findByLabelText('Địa chỉ RTSP hoặc số thứ tự Webcam');
+    fireEvent.change(rtspField, { target: { value: 'rtsp://192.168.1.9:554/stream' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng nguồn camera' }));
+
+    await waitFor(() => expect(calls.filter(c => c.key === `POST ${AI_BASE}/api/camera/webcam`)).toHaveLength(1));
   });
 
   it('handles Tab 2 ROI calibration, auto-detect, saving zones and venue table mapping', async () => {
@@ -194,6 +238,7 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
 
     render(<App />);
     expect(await screen.findByText('Hiệu chuẩn vùng bàn (ROI)')).toBeTruthy();
+    expect(screen.getByText(/Máy AI hiện theo dõi tối đa 1 bàn \(TABLE_COUNT=1\), trong khi quán có 2 bàn hoạt động/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tự nhận diện bàn' }));
     expect(await screen.findByText('Kiểm tra lại vùng đứng trước khi lưu.')).toBeTruthy();
@@ -303,5 +348,79 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
     const confirmButtons = await screen.findAllByRole('button', { name: 'Khôi phục mặc định' });
     fireEvent.click(confirmButtons[confirmButtons.length - 1]);
     await waitFor(() => expect(calls.some(c => c.key === `POST ${AI_BASE}/api/settings/reset`)).toBe(true));
+  });
+
+  it('syncs operate_tables permission with AiAlertStack and routes Xem camera by role', async () => {
+    stubMatchMedia(true);
+    window.localStorage.setItem('sb.cameraAi.on', '1');
+    window.localStorage.setItem('sb.cameraAi.mode', 'auto');
+    window.location.hash = '#/history';
+    const limitedStaff: AuthUser = { ...staff, permissions: ['manage_bookings'] };
+
+    const calls = mockEnv(limitedStaff, [
+      [`GET ${AI_BASE}/api/dashboard`, () => json({
+        camera_ready: true, camera_status: 'CONNECTED', camera_source: '0',
+        decision_config: { presence_seconds: 8 },
+        tables: [{ id: 1, ai_activity: 'PLAYING', playing_since: '2026-12-12T10:00:00Z', roi_enabled: true, roi_calibrated: true, unbilled_alert: true }],
+      })],
+      ['POST /api/venues/1/tables/10/open', () => json({ id: 's-10' })],
+    ]);
+
+    render(<App />);
+    expect(await screen.findByText('Bàn VIP 1 đang chơi mà chưa mở')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mở bàn' })).toBeNull();
+    expect(calls.some(c => c.key === 'POST /api/venues/1/tables/10/open')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem camera' }));
+    expect(window.location.hash).toBe('#/');
+
+    cleanup();
+    window.localStorage.clear();
+    window.localStorage.setItem('sb.cameraAi.on', '1');
+    window.location.hash = '#/history';
+    mockEnv(owner, [
+      ['GET /api/venues/1/sessions', () => json({ total: 0, items: [] })],
+      [`GET ${AI_BASE}/api/dashboard`, () => json({
+        camera_ready: true, camera_status: 'CONNECTED', camera_source: '0',
+        decision_config: { presence_seconds: 8 },
+        tables: [{ id: 1, ai_activity: 'PLAYING', playing_since: '2026-12-12T10:00:00Z', roi_enabled: true, roi_calibrated: true, unbilled_alert: true }],
+      })],
+    ]);
+
+    render(<App />);
+    expect(await screen.findByText('Bàn VIP 1 đang chơi mà chưa mở')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mở bàn' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem camera' }));
+    expect(window.location.hash).toBe('#/camera-ai');
+  });
+
+  it('shows links back to #/camera-ai/settings from #/alerts and #/highlights on desktop', async () => {
+    stubMatchMedia(true);
+    window.location.hash = '#/alerts';
+    mockEnv(owner, [
+      ['GET /api/venues/1/alert-settings', () => json({
+        venue_id: 1, enabled: false, notify_unbilled: true, notify_camera_offline: true,
+        notify_session_void: true, notify_start_backdate: true, notify_match_dispute: true,
+        include_snapshot: false, cooldown_seconds: 300, bot_configured: false,
+        bot_username: null, webhook_configured: false,
+      })],
+      ['GET /api/venues/1/alerts/channels', () => json({ items: [] })],
+      ['GET /api/venues/1/alerts/deliveries', () => json({ items: [] })],
+    ]);
+
+    render(<App />);
+    const alertsLink = await screen.findByRole('link', { name: /Kiểm tra máy AI tại quán/ });
+    expect(alertsLink.getAttribute('href')).toBe('#/camera-ai/settings');
+
+    cleanup();
+    window.location.hash = '#/highlights';
+    mockEnv(owner, [
+      ['GET /api/venues/1/edge-agents', () => json({ items: [] })],
+      ['GET /api/venues/1/highlights', () => json({ items: [] })],
+    ]);
+
+    render(<App />);
+    const hlLink = await screen.findByRole('link', { name: /Kiểm tra Highlight tại máy AI/ });
+    expect(hlLink.getAttribute('href')).toBe('#/camera-ai/settings');
   });
 });

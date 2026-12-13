@@ -15,6 +15,8 @@ export function AiAlertStack() {
   if (!ctx) return null;
 
   const {
+    isOwner,
+    canOperate,
     phase,
     mode,
     unbilledAlerts,
@@ -54,19 +56,21 @@ export function AiAlertStack() {
             </div>
           </div>
           <div className="ai-alert-actions">
-            <Button
-              variant="primary"
-              size="sm"
-              loading={openingTableId === item.tableId}
-              disabled={openingTableId !== null && openingTableId !== item.tableId}
-              onClick={() => void openAlertTable(item.tableId, item.tableName)}
-            >
-              Mở bàn
-            </Button>
+            {canOperate && (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={openingTableId === item.tableId}
+                disabled={openingTableId !== null && openingTableId !== item.tableId}
+                onClick={() => void openAlertTable(item.tableId, item.tableName)}
+              >
+                Mở bàn
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => { window.location.hash = '#/'; }}
+              onClick={() => { window.location.hash = isOwner ? '#/camera-ai' : '#/'; }}
             >
               Xem camera
             </Button>

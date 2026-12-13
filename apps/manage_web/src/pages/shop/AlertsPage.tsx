@@ -10,6 +10,7 @@ import type {
   TelegramLinkResponse,
 } from '../../api';
 import { useAuth } from '../../auth';
+import { useCameraAiContext } from '../../cameraAiContext';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
 import {
@@ -48,6 +49,7 @@ const COOLDOWN_OPTIONS = [
 
 export function AlertsPage() {
   const { state } = useAuth();
+  const cameraAi = useCameraAiContext();
   const toast = useToast();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
 
@@ -225,6 +227,9 @@ export function AlertsPage() {
     <div className="stack">
       <div className="page-head">
         <h1>Cảnh báo Telegram</h1>
+        {cameraAi && (
+          <a className="btn btn-ghost btn-sm" href="#/camera-ai/settings">Kiểm tra máy AI tại quán →</a>
+        )}
       </div>
 
       {draft && !draft.bot_configured && (

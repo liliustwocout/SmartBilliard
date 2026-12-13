@@ -55,6 +55,12 @@ const EVENT_LABELS: Record<string, string> = {
   TEST_ALERT: 'Tin kiểm tra',
 };
 
+type BasicFieldKey =
+  | 'presence_seconds'
+  | 'confidence_enter'
+  | 'unbilled_alert_seconds'
+  | 'playing_hold_grace_seconds';
+
 type FormFields = {
   presence_seconds: string;
   confidence_enter: string;
@@ -108,6 +114,7 @@ export function CameraSettingsTab() {
 
   const [settings, setSettings] = useState<AiSettings | null>(null);
   const [form, setForm] = useState<FormFields | null>(null);
+  const [basicFieldErrors, setBasicFieldErrors] = useState<Partial<Record<BasicFieldKey, string>>>({});
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -134,6 +141,7 @@ export function CameraSettingsTab() {
       if (!mountedRef.current) return;
       setSettings(data);
       setForm(toForm(data.decision));
+      setBasicFieldErrors({});
     } catch (failure) {
       if (!mountedRef.current) return;
       setSettingsError((failure as Error).message);
@@ -191,33 +199,84 @@ export function CameraSettingsTab() {
     return venueTable ? `Bàn cam ${camId} (${venueTable.name})` : `Bàn cam ${camId}`;
   }
 
+  function updateBasicField(key: BasicFieldKey, value: string) {
+    setForm(prev => (prev ? { ...prev, [key]: value } : prev));
+    setBasicFieldErrors(prev => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  }
+
   async function saveBasicSensitivity() {
-    if (!settings || !form) return;
+    if (!settings || !form || savingSettings) return;
     const p = parseNumber(form.presence_seconds, 1, 600);
     const ce = parseNumber(form.confidence_enter, 30, 95, true);
     const ub = parseNumber(form.unbilled_alert_seconds, 1, 7200);
     const gr = parseNumber(form.playing_hold_grace_seconds, 0, 300);
-    const firstErr = p.error || ce.error || ub.error || gr.error;
-    if (firstErr) {
-      toast('error', firstErr);
+
+    const nextErrors: Partial<Record<BasicFieldKey, string>> = {};
+    if (p.error) nextErrors.presence_seconds = p.error;
+    if (ce.error) nextErrors.confidence_enter = ce.error;
+    if (ub.error) nextErrors.unbilled_alert_seconds = ub.error;
+    if (gr.error) nextErrors.playing_hold_grace_seconds = gr.error;
+    if (Object.keys(nextErrors).length > 0) {
+      setBasicFieldErrors(nextErrors);
       return;
     }
-    const patch: AiDecisionPatch = {
-      presence_seconds: p.value,
-      confidence_enter: (ce.value ?? 55) / 100,
-      unbilled_alert_seconds: ub.value,
-      playing_hold_grace_seconds: gr.value,
-    };
-    if ((patch.confidence_enter ?? 1) < settings.decision.confidence_exit) {
-      patch.confidence_exit = patch.confidence_enter;
+
+    setBasicFieldErrors({});
+    const saved = settings.decision;
+    const patch: AiDecisionPatch = {};
+    if (p.value !== undefined && p.value !== saved.presence_seconds) {
+      patch.presence_seconds = p.value;
     }
+    if (ce.value !== undefined && ce.value !== Math.round(saved.confidence_enter * 100)) {
+      const nextEnter = ce.value / 100;
+      patch.confidence_enter = nextEnter;
+      if (nextEnter < saved.confidence_exit) {
+        patch.confidence_exit = nextEnter;
+      }
+    }
+    if (ub.value !== undefined && ub.value !== saved.unbilled_alert_seconds) {
+      patch.unbilled_alert_seconds = ub.value;
+    }
+    if (gr.value !== undefined && gr.value !== saved.playing_hold_grace_seconds) {
+      patch.playing_hold_grace_seconds = gr.value;
+    }
+    if (Object.keys(patch).length === 0) return;
+
     setSavingSettings(true);
     try {
       const updated = await aiSaveRuntimeSettings({ decision: patch });
       if (!mountedRef.current) return;
       setSettings(updated);
       setForm(toForm(updated.decision));
-      toast('success', 'Đã lưu độ nhạy AI.');
+      setBasicFieldErrors({});
+      toast('success', 'Đã lưu độ nhạy AI, có hiệu lực ngay.');
+    } catch (failure) {
+      toast('error', (failure as Error).message);
+    } finally {
+      if (mountedRef.current) setSavingSettings(false);
+    }
+  }
+
+  async function resetBasicSensitivity() {
+    if (!settings || savingSettings) return;
+    setBasicFieldErrors({});
+    const d = settings.decision_defaults;
+    setSavingSettings(true);
+    try {
+      const updated = await aiSaveRuntimeSettings({
+        decision: {
+          presence_seconds: d.presence_seconds,
+          confidence_enter: d.confidence_enter,
+          confidence_exit: d.confidence_exit,
+          unbilled_alert_seconds: d.unbilled_alert_seconds,
+          playing_hold_grace_seconds: d.playing_hold_grace_seconds,
+        },
+      });
+      if (!mountedRef.current) return;
+      setSettings(updated);
+      setForm(toForm(updated.decision));
+      setBasicFieldErrors({});
+      toast('success', 'Đã đặt lại độ nhạy AI về mặc định.');
     } catch (failure) {
       toast('error', (failure as Error).message);
     } finally {
@@ -374,37 +433,44 @@ export function CameraSettingsTab() {
                   hint="Nhỏ thì báo nhanh nhưng dễ báo nhầm người đi ngang."
                   inputMode="decimal"
                   value={form.presence_seconds}
+                  error={basicFieldErrors.presence_seconds}
                   disabled={savingSettings}
-                  onChange={e => setForm({ ...form, presence_seconds: e.target.value })}
+                  onChange={e => updateBasicField('presence_seconds', e.target.value)}
                 />
                 <Field
                   label="Độ chắc chắn tối thiểu (%)"
                   hint="Cao thì ít báo nhầm nhưng dễ bỏ sót."
                   inputMode="numeric"
                   value={form.confidence_enter}
+                  error={basicFieldErrors.confidence_enter}
                   disabled={savingSettings}
-                  onChange={e => setForm({ ...form, confidence_enter: e.target.value })}
+                  onChange={e => updateBasicField('confidence_enter', e.target.value)}
                 />
                 <Field
                   label="Báo quên mở bàn sau (giây)"
                   hint="Chơi quá mức này mà chưa mở bàn sẽ phát cảnh báo."
                   inputMode="decimal"
                   value={form.unbilled_alert_seconds}
+                  error={basicFieldErrors.unbilled_alert_seconds}
                   disabled={savingSettings}
-                  onChange={e => setForm({ ...form, unbilled_alert_seconds: e.target.value })}
+                  onChange={e => updateBasicField('unbilled_alert_seconds', e.target.value)}
                 />
                 <Field
                   label="Nghỉ giữa cơ vẫn tính đang chơi (giây)"
                   hint="Khách tạm nghỉ ngắn vẫn giữ trạng thái đang chơi."
                   inputMode="decimal"
                   value={form.playing_hold_grace_seconds}
+                  error={basicFieldErrors.playing_hold_grace_seconds}
                   disabled={savingSettings}
-                  onChange={e => setForm({ ...form, playing_hold_grace_seconds: e.target.value })}
+                  onChange={e => updateBasicField('playing_hold_grace_seconds', e.target.value)}
                 />
               </div>
               <div className="row">
                 <Button variant="primary" size="sm" loading={savingSettings} onClick={() => void saveBasicSensitivity()}>
                   Lưu độ nhạy
+                </Button>
+                <Button variant="secondary" size="sm" disabled={savingSettings} onClick={() => void resetBasicSensitivity()}>
+                  Về mặc định
                 </Button>
               </div>
             </>
@@ -428,57 +494,67 @@ export function CameraSettingsTab() {
 
           {!alertStatus ? (
             <Skeleton height={80} />
-          ) : (
-            <>
-              <div className="row" style={{ gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-                <span className="muted">
-                  Telegram (.env): <strong>{alertStatus.telegram_configured ? `Sẵn sàng (${alertStatus.telegram_chat_id_hint ?? 'OK'})` : 'Chưa cấu hình'}</strong>
-                </span>
-                <span className="muted">
-                  Chuyển tiếp Cloud: <strong>{alertStatus.cloud_relay_configured ? `Sẵn sàng (${alertStatus.cloud_url_hint ?? 'OK'})` : 'Chưa gắn'}</strong>
-                </span>
-              </div>
-              <div className="stack" style={{ gap: 'var(--space-2)' }}>
-                <Switch
-                  label="Bật gửi cảnh báo từ máy AI (quên mở bàn / mất tín hiệu camera)"
-                  checked={alertStatus.enabled}
-                  onChange={checked => void toggleEdgeAlert({ enabled: checked })}
+          ) : (() => {
+            const canSendTest = Boolean(alertStatus.telegram_configured || alertStatus.cloud_relay_configured);
+            return (
+              <>
+                <div className="row" style={{ gap: 'var(--space-4)', flexWrap: 'wrap' }}>
+                  <span className="muted">
+                    Telegram (.env): <strong>{alertStatus.telegram_configured ? `Sẵn sàng (${alertStatus.telegram_chat_id_hint ?? 'OK'})` : 'Chưa cấu hình'}</strong>
+                  </span>
+                  <span className="muted">
+                    Chuyển tiếp Cloud: <strong>{alertStatus.cloud_relay_configured ? `Sẵn sàng (${alertStatus.cloud_url_hint ?? 'OK'})` : 'Chưa gắn'}</strong>
+                  </span>
+                </div>
+                {!canSendTest && (
+                  <p className="muted">
+                    Chưa cấu hình kênh gửi từ máy AI (thêm <code>ALERT_TELEGRAM_BOT_TOKEN</code> và <code>ALERT_TELEGRAM_CHAT_ID</code> vào <code>.env</code> hoặc gắn Cloud relay rồi khởi động lại máy AI).
+                  </p>
+                )}
+                <div className="stack" style={{ gap: 'var(--space-2)' }}>
+                  <Switch
+                    label="Bật gửi cảnh báo từ máy AI (quên mở bàn / mất tín hiệu camera)"
+                    checked={alertStatus.enabled}
+                    onChange={checked => void toggleEdgeAlert({ enabled: checked })}
+                  />
+                  <Switch
+                    label="Đính kèm ảnh cắt bàn (tự động làm mờ khuôn mặt)"
+                    checked={Boolean(alertStatus.include_snapshot)}
+                    onChange={checked => void toggleEdgeAlert({ include_snapshot: checked })}
+                  />
+                </div>
+                <div className="row">
+                  {canSendTest && (
+                    <Button variant="secondary" size="sm" loading={alertBusy} onClick={() => void sendTestEdgeAlert()}>
+                      Gửi tin thử
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" disabled={alertBusy} onClick={() => void loadAlerts()}>
+                    Làm mới nhật ký
+                  </Button>
+                </div>
+                <DataTable
+                  rows={alertLogs}
+                  rowKey={row => row.id}
+                  empty={<EmptyState title="Chưa có cảnh báo nào từ máy AI" description="Các cảnh báo thử hoặc cảnh báo bàn quên mở sẽ hiện tại đây." />}
+                  columns={[
+                    { key: 'time', header: 'Thời gian', render: r => dateTime(r.created_at) },
+                    { key: 'event', header: 'Loại', render: r => EVENT_LABELS[r.event_type] ?? r.event_type },
+                    {
+                      key: 'status',
+                      header: 'Trạng thái',
+                      render: r => (
+                        <Badge tone={r.status === 'SENT' ? 'ok' : r.status === 'FAILED' ? 'danger' : 'neutral'}>
+                          {r.status}
+                        </Badge>
+                      ),
+                    },
+                    { key: 'detail', header: 'Nội dung', render: r => r.error_message || r.title },
+                  ]}
                 />
-                <Switch
-                  label="Đính kèm ảnh cắt bàn (tự động làm mờ khuôn mặt)"
-                  checked={Boolean(alertStatus.include_snapshot)}
-                  onChange={checked => void toggleEdgeAlert({ include_snapshot: checked })}
-                />
-              </div>
-              <div className="row">
-                <Button variant="secondary" size="sm" loading={alertBusy} onClick={() => void sendTestEdgeAlert()}>
-                  Gửi tin thử
-                </Button>
-                <Button variant="ghost" size="sm" disabled={alertBusy} onClick={() => void loadAlerts()}>
-                  Làm mới nhật ký
-                </Button>
-              </div>
-              <DataTable
-                rows={alertLogs}
-                rowKey={row => row.id}
-                empty={<EmptyState title="Chưa có cảnh báo nào từ máy AI" description="Các cảnh báo thử hoặc cảnh báo bàn quên mở sẽ hiện tại đây." />}
-                columns={[
-                  { key: 'time', header: 'Thời gian', render: r => dateTime(r.created_at) },
-                  { key: 'event', header: 'Loại', render: r => EVENT_LABELS[r.event_type] ?? r.event_type },
-                  {
-                    key: 'status',
-                    header: 'Trạng thái',
-                    render: r => (
-                      <Badge tone={r.status === 'SENT' ? 'ok' : r.status === 'FAILED' ? 'danger' : 'neutral'}>
-                        {r.status}
-                      </Badge>
-                    ),
-                  },
-                  { key: 'detail', header: 'Nội dung', render: r => r.error_message || r.title },
-                ]}
-              />
-            </>
-          )}
+              </>
+            );
+          })()}
         </div>
       </Card>
 
