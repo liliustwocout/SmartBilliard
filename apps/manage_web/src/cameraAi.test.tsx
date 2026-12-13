@@ -332,9 +332,9 @@ describe('Camera AI in ShopDashboardPage', () => {
     expect(card3.getAttribute('data-ai')).toBeNull();
   });
 
-  it('hides AI sensitivity settings for staff', async () => {
+  it('keeps CameraAiPanel slim on #/ with owner-only links to #/camera-ai and no duplicated settings or alert fetches', async () => {
     stubMatchMedia(true);
-    const calls = mockFetch([
+    const staffCalls = mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
         camera_ready: true,
         camera_status: 'CONNECTED',
@@ -348,12 +348,42 @@ describe('Camera AI in ShopDashboardPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
     await screen.findByAltText('Hình trực tiếp từ Camera AI');
 
+    expect(screen.getByRole('button', { name: 'Webcam / RTSP' })).toBeTruthy();
     expect(screen.queryByText('Chỉnh độ nhạy AI')).toBeNull();
-    expect(calls.some(c => c.url === `${AI_BASE}/api/settings`)).toBe(false);
+    expect(screen.queryByRole('link', { name: 'Mở trung tâm Camera AI' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Chỉnh vùng bàn' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cài đặt AI' })).toBeNull();
+    expect(staffCalls.some(c => c.url.includes('/api/settings') || c.url.includes('/api/alerts/status'))).toBe(false);
+
+    cleanup();
+    window.localStorage.clear();
+    const ownerCalls = mockFetch([
+      [`GET ${AI_BASE}/api/dashboard`, () => json({
+        camera_ready: true,
+        camera_status: 'CONNECTED',
+        camera_source: '0',
+        tables: [],
+      })],
+      [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
+    ], [table1, table2], owner);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
+    await screen.findByAltText('Hình trực tiếp từ Camera AI');
+
+    expect(screen.getByRole('link', { name: 'Mở trung tâm Camera AI' }).getAttribute('href')).toBe('#/camera-ai');
+    expect(screen.getByRole('link', { name: 'Chỉnh vùng bàn' }).getAttribute('href')).toBe('#/camera-ai/roi');
+    expect(screen.getByRole('link', { name: 'Cài đặt AI' }).getAttribute('href')).toBe('#/camera-ai/settings');
+    expect(screen.queryByText('Chỉnh độ nhạy AI')).toBeNull();
+    expect(screen.queryByText('Chế độ mở bàn')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gửi thử Telegram' })).toBeNull();
+    expect(ownerCalls.some(c => c.url.includes('/api/settings') || c.url.includes('/api/alerts/status'))).toBe(false);
   });
 
-  it('loads settings only on open for owner and saves only changed presence_seconds', async () => {
+  it('loads settings in #/camera-ai/settings and saves only changed presence_seconds', async () => {
     stubMatchMedia(true);
+    window.location.hash = '#/camera-ai/settings';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     let currentDecision = { ...defaultDecision };
     const calls = mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
@@ -363,6 +393,14 @@ describe('Camera AI in ShopDashboardPage', () => {
         tables: [],
       })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
+      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false })],
+      [`GET ${AI_BASE}/api/alerts/logs`, () => json({ items: [] })],
+      [`GET ${AI_BASE}/api/highlights/status`, () => json({
+        enabled: false, encoder_ready: true, encoder_source: 'ffmpeg', encoder_status: 'READY',
+        buffer_seconds: 45, default_pre_seconds: 20, default_post_seconds: 5, cooldown_seconds: 10,
+        buffer: { frame_count: 0, bytes_used: 0, span_seconds: 0, oldest_mono: null, newest_mono: null },
+      })],
+      [`GET ${AI_BASE}/api/highlights`, () => json({ items: [] })],
       [`GET ${AI_BASE}/api/settings`, () => json({ decision: currentDecision, decision_defaults: defaultDecision })],
       [`POST ${AI_BASE}/api/settings`, init => {
         const body = JSON.parse(String(init?.body)) as { decision: Partial<typeof defaultDecision> };
@@ -372,19 +410,14 @@ describe('Camera AI in ShopDashboardPage', () => {
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    const summary = await screen.findByText('Chỉnh độ nhạy AI');
-    expect(calls.some(c => c.key === `GET ${AI_BASE}/api/settings`)).toBe(false);
-
-    fireEvent.click(summary);
     const presenceInput = (await screen.findByLabelText('Thấy chơi bao lâu thì báo (giây)')) as HTMLInputElement;
     expect(presenceInput.value).toBe('5');
     expect(calls.filter(c => c.key === `GET ${AI_BASE}/api/settings`)).toHaveLength(1);
 
     fireEvent.change(presenceInput, { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu độ nhạy' }));
 
-    expect(await screen.findByText('Đã lưu, có hiệu lực ngay.')).toBeTruthy();
+    expect(await screen.findByText('Đã lưu độ nhạy AI, có hiệu lực ngay.')).toBeTruthy();
     const postCall = calls.find(c => c.key === `POST ${AI_BASE}/api/settings`);
     expect(postCall).toBeTruthy();
     expect(JSON.parse(String(postCall?.init?.body))).toEqual({ decision: { presence_seconds: 12 } });
@@ -392,6 +425,8 @@ describe('Camera AI in ShopDashboardPage', () => {
 
   it('sends confidence_exit along with confidence_enter when lowered below current confidence_exit', async () => {
     stubMatchMedia(true);
+    window.location.hash = '#/camera-ai/settings';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     let currentDecision = { ...defaultDecision, confidence_enter: 0.6, confidence_exit: 0.45 };
     const calls = mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
@@ -401,6 +436,14 @@ describe('Camera AI in ShopDashboardPage', () => {
         tables: [],
       })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
+      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false })],
+      [`GET ${AI_BASE}/api/alerts/logs`, () => json({ items: [] })],
+      [`GET ${AI_BASE}/api/highlights/status`, () => json({
+        enabled: false, encoder_ready: true, encoder_source: 'ffmpeg', encoder_status: 'READY',
+        buffer_seconds: 45, default_pre_seconds: 20, default_post_seconds: 5, cooldown_seconds: 10,
+        buffer: { frame_count: 0, bytes_used: 0, span_seconds: 0, oldest_mono: null, newest_mono: null },
+      })],
+      [`GET ${AI_BASE}/api/highlights`, () => json({ items: [] })],
       [`GET ${AI_BASE}/api/settings`, () => json({ decision: currentDecision, decision_defaults: defaultDecision })],
       [`POST ${AI_BASE}/api/settings`, init => {
         const body = JSON.parse(String(init?.body)) as { decision: Partial<typeof defaultDecision> };
@@ -410,15 +453,12 @@ describe('Camera AI in ShopDashboardPage', () => {
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    fireEvent.click(await screen.findByText('Chỉnh độ nhạy AI'));
-
     const confInput = (await screen.findByLabelText('Độ chắc chắn tối thiểu (%)')) as HTMLInputElement;
     expect(confInput.value).toBe('60');
     fireEvent.change(confInput, { target: { value: '40' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu độ nhạy' }));
 
-    expect(await screen.findByText('Đã lưu, có hiệu lực ngay.')).toBeTruthy();
+    expect(await screen.findByText('Đã lưu độ nhạy AI, có hiệu lực ngay.')).toBeTruthy();
     const postCall = calls.find(c => c.key === `POST ${AI_BASE}/api/settings`);
     expect(JSON.parse(String(postCall?.init?.body))).toEqual({
       decision: { confidence_enter: 0.4, confidence_exit: 0.4 },
@@ -427,6 +467,8 @@ describe('Camera AI in ShopDashboardPage', () => {
 
   it('shows Vietnamese validation error and does not POST when value is out of range', async () => {
     stubMatchMedia(true);
+    window.location.hash = '#/camera-ai/settings';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     const calls = mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
         camera_ready: true,
@@ -435,24 +477,31 @@ describe('Camera AI in ShopDashboardPage', () => {
         tables: [],
       })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
+      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false })],
+      [`GET ${AI_BASE}/api/alerts/logs`, () => json({ items: [] })],
+      [`GET ${AI_BASE}/api/highlights/status`, () => json({
+        enabled: false, encoder_ready: true, encoder_source: 'ffmpeg', encoder_status: 'READY',
+        buffer_seconds: 45, default_pre_seconds: 20, default_post_seconds: 5, cooldown_seconds: 10,
+        buffer: { frame_count: 0, bytes_used: 0, span_seconds: 0, oldest_mono: null, newest_mono: null },
+      })],
+      [`GET ${AI_BASE}/api/highlights`, () => json({ items: [] })],
       [`GET ${AI_BASE}/api/settings`, () => json({ decision: defaultDecision, decision_defaults: defaultDecision })],
       [`POST ${AI_BASE}/api/settings`, () => json({ decision: defaultDecision, decision_defaults: defaultDecision })],
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    fireEvent.click(await screen.findByText('Chỉnh độ nhạy AI'));
-
     const presenceInput = await screen.findByLabelText('Thấy chơi bao lâu thì báo (giây)');
     fireEvent.change(presenceInput, { target: { value: '601' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu độ nhạy' }));
 
     expect(await screen.findByText('Giá trị phải từ 1 đến 600.')).toBeTruthy();
     expect(calls.some(c => c.key === `POST ${AI_BASE}/api/settings`)).toBe(false);
   });
 
-  it('resets via POST /api/settings using decision_defaults without calling /api/settings/reset', async () => {
+  it('resets sensitivity via POST /api/settings using decision_defaults without calling /api/settings/reset', async () => {
     stubMatchMedia(true);
+    window.location.hash = '#/camera-ai/settings';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     const customDecision = {
       presence_seconds: 15,
       confidence_enter: 0.75,
@@ -468,17 +517,23 @@ describe('Camera AI in ShopDashboardPage', () => {
         tables: [],
       })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
+      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false })],
+      [`GET ${AI_BASE}/api/alerts/logs`, () => json({ items: [] })],
+      [`GET ${AI_BASE}/api/highlights/status`, () => json({
+        enabled: false, encoder_ready: true, encoder_source: 'ffmpeg', encoder_status: 'READY',
+        buffer_seconds: 45, default_pre_seconds: 20, default_post_seconds: 5, cooldown_seconds: 10,
+        buffer: { frame_count: 0, bytes_used: 0, span_seconds: 0, oldest_mono: null, newest_mono: null },
+      })],
+      [`GET ${AI_BASE}/api/highlights`, () => json({ items: [] })],
       [`GET ${AI_BASE}/api/settings`, () => json({ decision: customDecision, decision_defaults: defaultDecision })],
       [`POST ${AI_BASE}/api/settings`, () => json({ decision: defaultDecision, decision_defaults: defaultDecision })],
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    fireEvent.click(await screen.findByText('Chỉnh độ nhạy AI'));
     await screen.findByLabelText('Thấy chơi bao lâu thì báo (giây)');
 
     fireEvent.click(screen.getByRole('button', { name: 'Về mặc định' }));
-    expect(await screen.findByText('Đã lưu, có hiệu lực ngay.')).toBeTruthy();
+    expect(await screen.findByText('Đã đặt lại độ nhạy AI về mặc định.')).toBeTruthy();
     const postCall = calls.find(c => c.key === `POST ${AI_BASE}/api/settings`);
     expect(JSON.parse(String(postCall?.init?.body))).toEqual({ decision: defaultDecision });
     expect(calls.some(c => c.url.includes('/api/settings/reset'))).toBe(false);
@@ -828,7 +883,7 @@ describe('Camera AI global alerts, auto-open mode, and Telegram controls', () =>
     expect(JSON.parse(window.localStorage.getItem('sb.cameraAi.locked') ?? '[]')).toContain(20);
   });
 
-  it('hides mode selector and Telegram block for staff, and requires owner confirmation dialog to enable auto mode', async () => {
+  it('hides mode selector and Telegram block for staff on #/, and requires owner confirmation in #/camera-ai to enable auto mode', async () => {
     stubMatchMedia(true);
     mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
@@ -843,12 +898,14 @@ describe('Camera AI global alerts, auto-open mode, and Telegram controls', () =>
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
     await screen.findByAltText('Hình trực tiếp từ Camera AI');
-    expect(screen.queryByText('Chế độ mở bàn')).toBeNull();
+    expect(screen.queryByText('Chế độ mở bàn từ AI')).toBeNull();
     expect(screen.queryByText('Tự động mở bàn')).toBeNull();
     expect(screen.queryByText(/Telegram:/)).toBeNull();
 
     cleanup();
     window.localStorage.clear();
+    window.location.hash = '#/camera-ai';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
         camera_ready: true,
@@ -856,13 +913,18 @@ describe('Camera AI global alerts, auto-open mode, and Telegram controls', () =>
         camera_source: '0',
         tables: [],
       })],
+      [`GET ${AI_BASE}/api/camera/status`, () => json({
+        enabled: true, running: true, status: 'CONNECTED', source_type: 'webcam',
+        camera_id: 'cam1', camera_source: '0',
+        fps: 24, inference_fps: 20, source_fps: 25, target_fps: 30,
+        models: { person: { name: 'yolov8n-pose', loaded: true, backend: 'onnx_cpu' }, cue: { name: 'cue', loaded: false, backend: 'DISABLED', validated: false } },
+        paused_tables: [], inference_paused: false,
+      })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
-      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false })],
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    await screen.findByText('Chế độ mở bàn');
+    await screen.findByRole('heading', { name: 'Chế độ mở bàn từ AI' });
     expect(screen.queryByText(/AI chưa được kiểm chứng ngoài thực tế/)).toBeNull();
 
     fireEvent.click(screen.getByLabelText('Tự động mở bàn'));
@@ -877,8 +939,10 @@ describe('Camera AI global alerts, auto-open mode, and Telegram controls', () =>
     expect(screen.getAllByText('AI đang tự mở bàn').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('shows Telegram status for owner, hides test button when unconfigured, and reports real test result without faking success', async () => {
+  it('shows Telegram status for owner in #/camera-ai/settings, hides test button when unconfigured, and reports real test result without faking success', async () => {
     stubMatchMedia(true);
+    window.location.hash = '#/camera-ai/settings';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
         camera_ready: true,
@@ -887,16 +951,27 @@ describe('Camera AI global alerts, auto-open mode, and Telegram controls', () =>
         tables: [],
       })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
-      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false })],
+      [`GET ${AI_BASE}/api/settings`, () => json({ decision: defaultDecision, decision_defaults: defaultDecision })],
+      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: false, telegram_configured: false, cloud_relay_configured: false })],
+      [`GET ${AI_BASE}/api/alerts/logs`, () => json({ items: [] })],
+      [`GET ${AI_BASE}/api/highlights/status`, () => json({
+        enabled: false, encoder_ready: true, encoder_source: 'ffmpeg', encoder_status: 'READY',
+        buffer_seconds: 45, default_pre_seconds: 20, default_post_seconds: 5, cooldown_seconds: 10,
+        buffer: { frame_count: 0, bytes_used: 0, span_seconds: 0, oldest_mono: null, newest_mono: null },
+      })],
+      [`GET ${AI_BASE}/api/highlights`, () => json({ items: [] })],
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    expect(await screen.findByText(/Telegram: chưa cấu hình \(thêm ALERT_TELEGRAM_BOT_TOKEN và ALERT_TELEGRAM_CHAT_ID vào \.env rồi khởi động lại máy\)/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Gửi thử Telegram' })).toBeNull();
+    expect(await screen.findByText(/Chưa cấu hình kênh gửi từ máy AI/)).toBeTruthy();
+    expect(screen.getByText('ALERT_TELEGRAM_BOT_TOKEN')).toBeTruthy();
+    expect(screen.getByText('ALERT_TELEGRAM_CHAT_ID')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Gửi tin thử' })).toBeNull();
 
     cleanup();
     window.localStorage.clear();
+    window.location.hash = '#/camera-ai/settings';
+    window.localStorage.setItem('sb.cameraAi.on', '1');
     let testOk = false;
     mockFetch([
       [`GET ${AI_BASE}/api/dashboard`, () => json({
@@ -906,24 +981,31 @@ describe('Camera AI global alerts, auto-open mode, and Telegram controls', () =>
         tables: [],
       })],
       [`GET ${AI_BASE}/api/videos`, () => json({ videos: [] })],
-      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: true, telegram_configured: true })],
+      [`GET ${AI_BASE}/api/settings`, () => json({ decision: defaultDecision, decision_defaults: defaultDecision })],
+      [`GET ${AI_BASE}/api/alerts/status`, () => json({ enabled: true, telegram_configured: true, telegram_chat_id_hint: '***890', cloud_relay_configured: false })],
+      [`GET ${AI_BASE}/api/alerts/logs`, () => json({ items: [] })],
+      [`GET ${AI_BASE}/api/highlights/status`, () => json({
+        enabled: false, encoder_ready: true, encoder_source: 'ffmpeg', encoder_status: 'READY',
+        buffer_seconds: 45, default_pre_seconds: 20, default_post_seconds: 5, cooldown_seconds: 10,
+        buffer: { frame_count: 0, bytes_used: 0, span_seconds: 0, oldest_mono: null, newest_mono: null },
+      })],
+      [`GET ${AI_BASE}/api/highlights`, () => json({ items: [] })],
       [`POST ${AI_BASE}/api/alerts/test`, () => json(testOk
         ? { ok: true, results: [{ channel: 'telegram', status: 'SENT', attempts: 1, error_message: null }] }
         : { ok: false, results: [{ channel: 'telegram', status: 'FAILED', attempts: 1, error_message: 'Bad token' }] })],
     ], [table1, table2], owner);
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Camera AI' }));
-    expect(await screen.findByText('Telegram: đã cấu hình')).toBeTruthy();
-    const testBtn = screen.getByRole('button', { name: 'Gửi thử Telegram' });
+    expect(await screen.findByText(/Sẵn sàng \(\*\*\*890\)/)).toBeTruthy();
+    const testBtn = screen.getByRole('button', { name: 'Gửi tin thử' });
 
     fireEvent.click(testBtn);
-    expect(await screen.findByText('Gửi thử Telegram thất bại: Bad token')).toBeTruthy();
+    expect(await screen.findByText('Gửi thử thất bại: Bad token')).toBeTruthy();
     expect(screen.queryByText(/thành công/)).toBeNull();
 
     testOk = true;
     fireEvent.click(testBtn);
-    expect(await screen.findByText('Đã gửi tin thử Telegram thành công.')).toBeTruthy();
+    expect(await screen.findByText('Đã gửi tin thử từ máy AI thành công.')).toBeTruthy();
   });
 
   it('syncs billed-tables on connect and reconnect, and never calls 127.0.0.1 for platform_admin', async () => {

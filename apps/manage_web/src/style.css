@@ -1962,13 +1962,7 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
   .camera-ai-settings-grid { grid-template-columns: minmax(0, 1fr); }
   .camera-ai-settings-grid .field > label { min-height: 0; }
 }
-.camera-ai-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .camera-ai-settings-ok { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--ok); }
-.camera-ai-owner { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
-.camera-ai-mode { max-width: 360px; }
-.camera-ai-telegram { display: grid; gap: var(--space-2); }
-.camera-ai-telegram-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
-.camera-ai-telegram-status { font-size: var(--text-sm); color: var(--ink-soft); }
 
 /* ---- Cảnh báo Camera AI cố định góc trên phải (cao hơn MascotDock 60, thấp hơn hộp thoại) ---- */
 .ai-alert-stack {

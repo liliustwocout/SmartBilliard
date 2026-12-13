@@ -89,8 +89,9 @@ export function RoiCalibrationTab({ active }: { active: boolean }) {
   const VIEW_WIDTH = imgSize.width;
   const VIEW_HEIGHT = imgSize.height;
 
-  const tableCount = Math.max(ctx?.activeTables.length ?? 0, ctx?.snapshot?.tables.length ?? 0, 4);
-  const maxTables = Math.max(1, Math.min(8, tableCount));
+  const snapshotTableCount = ctx?.snapshot?.tables.length ?? 0;
+  const fallbackCount = Math.max(ctx?.activeTables.length ?? 0, 4);
+  const maxTables = Math.max(1, Math.min(8, snapshotTableCount > 0 ? snapshotTableCount : fallbackCount));
   const sourceKey = `${ctx?.snapshot?.camera_source ?? ''}|${ctx?.snapshot?.camera_status ?? ''}|${ctx?.snapshot?.camera_ready ? '1' : '0'}`;
 
   const fetchZones = useCallback(async () => {
@@ -592,6 +593,14 @@ export function RoiCalibrationTab({ active }: { active: boolean }) {
         </div>
 
         {notice && <p className="camera-ai-settings-ok" role="status">{notice}</p>}
+
+        {activeVenueTables.length > maxTables && (
+          <div className="roi-alert is-warn" role="status">
+            {maxTables < 8
+              ? `Máy AI hiện theo dõi tối đa ${maxTables} bàn (TABLE_COUNT=${maxTables}), trong khi quán có ${activeVenueTables.length} bàn hoạt động. Hãy đặt TABLE_COUNT=${Math.min(8, activeVenueTables.length)} rồi khởi động lại máy AI.`
+              : `Mỗi máy AI hỗ trợ tối đa 8 bàn/camera (quán hiện có ${activeVenueTables.length} bàn hoạt động). Bạn chỉ cần vẽ và ghép các bàn nằm trong góc quay của camera này.`}
+          </div>
+        )}
 
         {hasUnsavedChanges && (
           <div className="roi-alert is-warn" role="status">

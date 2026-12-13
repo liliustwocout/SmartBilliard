@@ -15,6 +15,7 @@ export interface CameraAiState {
   upload: (file: File) => Promise<void>;
   stop: () => Promise<void>;
   seek: (seconds: number) => Promise<void>;
+  refreshStream: (savedSource?: AiSource) => Promise<void>;
 }
 
 const ON_KEY = 'sb.cameraAi.on';
@@ -246,6 +247,20 @@ export function useCameraAi(): CameraAiState {
     }
   }, []);
 
+  const refreshStream = useCallback(async (savedSource?: AiSource) => {
+    const runId = runIdRef.current;
+    if (savedSource) writeSavedSource(savedSource);
+    setError('');
+    setStreamKey(key => key + 1);
+    const [latest, list] = await Promise.all([
+      aiSnapshot(4000).catch(() => null),
+      aiVideos().catch(() => null),
+    ]);
+    if (isStale(runId)) return;
+    if (latest) setSnapshot(latest);
+    if (list) setVideos(list);
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     if (readOn()) {
@@ -304,5 +319,5 @@ export function useCameraAi(): CameraAiState {
     };
   }, [polling]);
 
-  return { phase, snapshot, error, streamKey, videos, start, open, upload, stop, seek };
+  return { phase, snapshot, error, streamKey, videos, start, open, upload, stop, seek, refreshStream };
 }

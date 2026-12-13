@@ -32,6 +32,7 @@ export interface AutoOpenedNotice {
 export interface CameraAiContextValue extends CameraAiState {
   venueId: number;
   isOwner: boolean;
+  canOperate: boolean;
   mode: CameraAiMode;
   setMode: (next: CameraAiMode) => void;
   aiStates: Map<number, AiTableState>;
@@ -115,10 +116,12 @@ export function useCameraAiContext(): CameraAiContextValue | null {
 export function CameraAiProvider({
   venueId,
   isOwner,
+  canOperate = true,
   children,
 }: {
   venueId: number;
   isOwner: boolean;
+  canOperate?: boolean;
   children: ReactNode;
 }) {
   const ai = useCameraAi();
@@ -139,6 +142,7 @@ export function CameraAiProvider({
   const lockedRef = useRef<Set<number>>(readLocked());
   const emptySinceRef = useRef<Map<number, number>>(new Map());
   const lastSentBilledKeyRef = useRef<string | null>(null);
+  const autoOpenForbiddenToastAtRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -324,7 +328,7 @@ export function CameraAiProvider({
       writeLocked(locked);
     }
 
-    if (mode !== 'auto' || !aiOnlineReady) return;
+    if (mode !== 'auto' || !aiOnlineReady || !canOperate) return;
 
     const toAutoOpen: TableRow[] = [];
     for (const table of activeTables) {
@@ -354,14 +358,20 @@ export function CameraAiProvider({
         })
         .catch(failure => {
           if (!mountedRef.current) return;
-          if (!(failure instanceof ApiError && failure.status === 409)) {
+          if (failure instanceof ApiError && failure.status === 403) {
+            const now = Date.now();
+            if (now - autoOpenForbiddenToastAtRef.current >= 60_000) {
+              autoOpenForbiddenToastAtRef.current = now;
+              toast('error', `Không tự mở được ${table.name}: ${(failure as Error).message}`);
+            }
+          } else if (!(failure instanceof ApiError && failure.status === 409)) {
             toast('error', `Không tự mở được ${table.name}: ${(failure as Error).message}`);
           }
           setTablesVersion(v => v + 1);
           void fetchTables();
         });
     }
-  }, [tablesLoaded, activeTables, ai.phase, ai.snapshot, aiStates, mode, venueId, fetchTables, toast]);
+  }, [tablesLoaded, activeTables, ai.phase, ai.snapshot, aiStates, mode, canOperate, venueId, fetchTables, toast]);
 
   // Hẹn giờ hết hạn ẩn tạm ("Để sau") 5 phút.
   useEffect(() => {
@@ -395,6 +405,7 @@ export function CameraAiProvider({
   }, []);
 
   const openAlertTable = useCallback(async (tableId: number, tableName: string) => {
+    if (!canOperate) return;
     setOpeningTableId(tableId);
     try {
       await api(`/venues/${venueId}/tables/${tableId}/open`, { body: {} });
@@ -417,7 +428,7 @@ export function CameraAiProvider({
       }
       void fetchTables();
     }
-  }, [venueId, fetchTables, toast]);
+  }, [venueId, canOperate, fetchTables, toast]);
 
   const unbilledAlerts = useMemo<UnbilledAlertItem[]>(() => {
     if (ai.phase !== 'on' || !tablesLoaded || !ai.snapshot?.camera_ready) return [];
@@ -443,6 +454,7 @@ export function CameraAiProvider({
     ...ai,
     venueId,
     isOwner,
+    canOperate,
     mode,
     setMode,
     aiStates,
@@ -462,6 +474,7 @@ export function CameraAiProvider({
     ai,
     venueId,
     isOwner,
+    canOperate,
     mode,
     setMode,
     aiStates,

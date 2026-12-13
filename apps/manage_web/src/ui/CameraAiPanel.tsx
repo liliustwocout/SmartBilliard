@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
-import { aiAlertStatus, aiTestAlert, streamUrl } from '../cameraAi';
-import type { AiAlertStatus } from '../cameraAi';
+import { streamUrl } from '../cameraAi';
 import { useCameraAiContext } from '../cameraAiContext';
-import { CameraAiSettings } from './CameraAiSettings';
-import { Badge, Button, Card, ConfirmDialog, SelectField } from './components';
+import { Badge, Button, Card, SelectField } from './components';
 
-const AUTO_OPEN_WARNING = 'AI chưa được kiểm chứng ngoài thực tế và có thể mở nhầm bàn, khiến tính tiền sai. AI chỉ tự mở bàn, không tự đóng và không thu tiền.';
-const TELEGRAM_UNCONFIGURED_MSG = 'Telegram: chưa cấu hình (thêm ALERT_TELEGRAM_BOT_TOKEN và ALERT_TELEGRAM_CHAT_ID vào .env rồi khởi động lại máy)';
 const SEEK_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
 function formatPlaybackTime(totalSeconds: number, forceHours = false): string {
@@ -36,11 +32,6 @@ export function CameraAiPanel() {
   const ctx = useCameraAiContext();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmAutoOpen, setConfirmAutoOpen] = useState(false);
-  const [alertStatus, setAlertStatus] = useState<AiAlertStatus | null>(null);
-  const [alertStatusError, setAlertStatusError] = useState(false);
-  const [testingTelegram, setTestingTelegram] = useState(false);
-  const [telegramFeedback, setTelegramFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [dragValue, setDragValue] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -139,33 +130,9 @@ export function CameraAiPanel() {
     };
   }, [isDragging, finishDrag]);
 
-  useEffect(() => {
-    if (!isOwner || phase !== 'on') {
-      setAlertStatus(null);
-      setAlertStatusError(false);
-      setTelegramFeedback(null);
-      return;
-    }
-    let cancelled = false;
-    setAlertStatusError(false);
-    void aiAlertStatus()
-      .then(status => {
-        if (!cancelled) setAlertStatus(status);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAlertStatus(null);
-          setAlertStatusError(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOwner, phase]);
-
   if (!ctx) return null;
 
-  const { snapshot, error, streamKey, videos, start, open, upload, stop, mode, setMode } = ctx;
+  const { snapshot, error, streamKey, videos, start, open, upload, stop, mode } = ctx;
 
   async function runAction(work: () => Promise<void>) {
     setBusy(true);
@@ -173,31 +140,6 @@ export function CameraAiPanel() {
       await work();
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function handleTestTelegram() {
-    setTestingTelegram(true);
-    setTelegramFeedback(null);
-    try {
-      const response = await aiTestAlert();
-      if (response.ok) {
-        setTelegramFeedback({ tone: 'ok', text: 'Đã gửi tin thử Telegram thành công.' });
-      } else {
-        const tgResult = response.results.find(item => item.channel === 'telegram') ?? response.results[0];
-        const detail = tgResult?.error_message?.trim();
-        setTelegramFeedback({
-          tone: 'error',
-          text: detail ? `Gửi thử Telegram thất bại: ${detail}` : 'Gửi thử Telegram thất bại.',
-        });
-      }
-    } catch (failure) {
-      setTelegramFeedback({
-        tone: 'error',
-        text: (failure as Error).message || 'Gửi thử Telegram thất bại.',
-      });
-    } finally {
-      setTestingTelegram(false);
     }
   }
 
@@ -255,7 +197,7 @@ export function CameraAiPanel() {
         </div>
         <div className="camera-ai-controls">
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => void runAction(() => open({ kind: 'webcam' }))}>
-            Webcam
+            Webcam / RTSP
           </Button>
           <input
             ref={fileRef}
@@ -343,98 +285,20 @@ export function CameraAiPanel() {
         </div>
       )}
 
-      {isOwner && (
-        <div className="camera-ai-owner">
-          <fieldset className="method camera-ai-mode">
-            <legend>Chế độ mở bàn</legend>
-            <div className="segmented">
-              <label data-selected={mode === 'confirm' || undefined}>
-                <input
-                  type="radio"
-                  name="camera-ai-mode"
-                  className="sr-only"
-                  checked={mode === 'confirm'}
-                  onChange={() => setMode('confirm')}
-                />
-                <span>Cần xác nhận</span>
-              </label>
-              <label data-selected={mode === 'auto' || undefined}>
-                <input
-                  type="radio"
-                  name="camera-ai-mode"
-                  className="sr-only"
-                  checked={mode === 'auto'}
-                  onChange={() => {
-                    if (mode !== 'auto') setConfirmAutoOpen(true);
-                  }}
-                />
-                <span>Tự động mở bàn</span>
-              </label>
-            </div>
-          </fieldset>
-
-          {(alertStatus !== null || alertStatusError) && (
-            <div className="camera-ai-telegram">
-              <div className="camera-ai-telegram-row">
-                <span className="camera-ai-telegram-status">
-                  {alertStatus
-                    ? alertStatus.telegram_configured
-                      ? alertStatus.enabled
-                        ? 'Telegram: đã cấu hình'
-                        : 'Telegram: đã cấu hình (đang tắt)'
-                      : TELEGRAM_UNCONFIGURED_MSG
-                    : 'Telegram: không kiểm tra được trạng thái.'}
-                </span>
-                {alertStatus?.telegram_configured && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={testingTelegram}
-                    onClick={() => void handleTestTelegram()}
-                  >
-                    Gửi thử Telegram
-                  </Button>
-                )}
-              </div>
-              {telegramFeedback && (
-                <p
-                  className={telegramFeedback.tone === 'error' ? 'field-error' : 'camera-ai-settings-ok'}
-                  role={telegramFeedback.tone === 'error' ? 'alert' : 'status'}
-                >
-                  {telegramFeedback.text}
-                </p>
-              )}
-            </div>
-          )}
-
-          <CameraAiSettings />
-        </div>
-      )}
-
       <div className="camera-ai-foot">
         <span>
           {mode === 'auto'
             ? 'AI đang tự mở bàn khi thấy đang chơi. AI không tự đóng phiên và không thu tiền.'
             : 'AI chỉ báo. Bạn là người mở bàn và tính tiền.'}
         </span>
-        {isOwner && <a href="#/camera-ai/roi">Chỉnh vùng bàn</a>}
+        {isOwner && (
+          <div className="row" style={{ gap: 'var(--space-3)' }}>
+            <a href="#/camera-ai">Mở trung tâm Camera AI</a>
+            <a href="#/camera-ai/roi">Chỉnh vùng bàn</a>
+            <a href="#/camera-ai/settings">Cài đặt AI</a>
+          </div>
+        )}
       </div>
-
-      {confirmAutoOpen && (
-        <ConfirmDialog
-          open
-          title="Bật tự động mở bàn?"
-          description={AUTO_OPEN_WARNING}
-          confirmLabel="Bật tự động mở bàn"
-          cancelLabel="Huỷ"
-          danger
-          onConfirm={() => {
-            setConfirmAutoOpen(false);
-            setMode('auto');
-          }}
-          onCancel={() => setConfirmAutoOpen(false)}
-        />
-      )}
     </Card>
   );
 }

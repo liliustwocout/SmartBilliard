@@ -3,12 +3,14 @@ import type { FormEvent } from 'react';
 import { api } from '../../api';
 import type { CreatedEdgeAgent, EdgeAgentItem, VenueHighlightClipItem } from '../../api';
 import { useAuth } from '../../auth';
+import { useCameraAiContext } from '../../cameraAiContext';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Modal, Skeleton, Switch, useToast } from '../../ui/components';
 
 export function HighlightSettingsPage() {
   const { state } = useAuth();
+  const cameraAi = useCameraAiContext();
   const toast = useToast();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
 
@@ -60,6 +62,9 @@ export function HighlightSettingsPage() {
     <div className="stack">
       <div className="page-head">
         <h1>Highlight &amp; Máy tại quán (Edge)</h1>
+        {cameraAi && (
+          <a className="btn btn-ghost btn-sm" href="#/camera-ai/settings">Kiểm tra Highlight tại máy AI →</a>
+        )}
       </div>
 
       <Card>

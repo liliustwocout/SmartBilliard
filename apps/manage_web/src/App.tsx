@@ -163,7 +163,12 @@ function Router() {
   );
   if (isDesktop && (state.user.role === 'owner' || state.user.role === 'staff') && state.user.venue) {
     return (
-      <CameraAiProvider key={state.user.venue.id} venueId={state.user.venue.id} isOwner={state.user.role === 'owner'}>
+      <CameraAiProvider
+        key={state.user.venue.id}
+        venueId={state.user.venue.id}
+        isOwner={state.user.role === 'owner'}
+        canOperate={hasPermission(state.user, 'operate_tables')}
+      >
         {shell}
         <AiAlertStack />
       </CameraAiProvider>

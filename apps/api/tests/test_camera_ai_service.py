@@ -9,6 +9,7 @@ def test_service_env_defaults_and_safety_flags():
     assert env["DATABASE_URL"] == f"sqlite:///{(ROOT / 'data' / 'camera_ai.db').as_posix()}"
     assert "\\" not in env["DATABASE_URL"]
     assert env["CAMERA_SOURCE"] == "0"
+    assert env["TABLE_COUNT"] == "8"
     assert env["CAMERA_AI_WEB_ORIGINS"] == DEFAULT_WEB_ORIGINS
     assert env["AUTO_OPEN_ENABLED"] == "false"
     assert env["CAMERA_ENABLED"] == "false"
@@ -19,6 +20,7 @@ def test_service_env_forces_auto_open_and_camera_off_and_preserves_existing_valu
         "AUTO_OPEN_ENABLED": "true",
         "CAMERA_ENABLED": "true",
         "CAMERA_SOURCE": "2",
+        "TABLE_COUNT": "6",
         "DATABASE_URL": "sqlite:///custom/camera.db",
         "CAMERA_AI_WEB_ORIGINS": "https://custom.example",
     }
@@ -27,6 +29,7 @@ def test_service_env_forces_auto_open_and_camera_off_and_preserves_existing_valu
     assert env["AUTO_OPEN_ENABLED"] == "false"
     assert env["CAMERA_ENABLED"] == "false"
     assert env["CAMERA_SOURCE"] == "2"
+    assert env["TABLE_COUNT"] == "6"
     assert env["DATABASE_URL"] == "sqlite:///custom/camera.db"
     assert env["CAMERA_AI_WEB_ORIGINS"] == "https://custom.example"
 
