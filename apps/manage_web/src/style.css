@@ -231,8 +231,10 @@ dialog.modal::backdrop { background: var(--overlay); }
     padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
   }
   .modal-actions .btn { min-height: 44px; padding: var(--space-2) var(--space-3); line-height: 1.2; text-align: center; }
-  .modal-actions .btn-ghost, .modal-actions .btn-secondary { flex: 0 0 auto; }
-  .modal-actions .btn-primary, .modal-actions .btn-danger { flex: 1 1 auto; }
+  /* Đóng / Quay lại cũng to, dễ bấm bằng ngón cái (nút chính vẫn rộng hơn). */
+  .modal-actions .btn-ghost, .modal-actions .btn-secondary { flex: 1 1 0; min-height: 52px; font-size: var(--text-base); font-weight: 700; }
+  .modal-actions .btn-ghost { border: 1px solid var(--line-strong); color: var(--ink); }
+  .modal-actions .btn-primary, .modal-actions .btn-danger { flex: 1.8 1 0; min-height: 52px; font-size: var(--text-base); }
 }
 .toasts { position: fixed; z-index: 70; right: var(--space-4); bottom: var(--space-4); display: grid; gap: var(--space-2); width: min(360px, calc(100vw - 32px)); }
 .toast { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); background: var(--surface);
