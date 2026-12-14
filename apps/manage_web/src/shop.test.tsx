@@ -122,6 +122,18 @@ describe('table dashboard', () => {
     expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/checkout')).toEqual({ payment_method: 'transfer', voucher_id: null });
   });
 
+  it('closes the table dialog when tapping outside it', async () => {
+    mock(staff, [['GET /api/venues/1/sessions/sess-1/quote', () => json(session)]]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
+    await within(dialog).findByTestId('quote-amount');
+    fireEvent.click(within(dialog).getByText('Cần thu')); // bấm trong hộp: không đóng
+    expect(dialog.hasAttribute('open')).toBe(true);
+    fireEvent.click(dialog); // bấm vùng tối (chính phần tử dialog)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Chi tiết Bàn 2' })).toBeNull());
+  });
+
   it('moves a running session to a free table (only free, active tables are offered)', async () => {
     const moved = { ...session, table_id: 1, table_name: 'Bàn 1' };
     const calls = mock(staff, [
@@ -234,7 +246,18 @@ describe('history', () => {
     render(<App />);
     expect(await screen.findByText('Nhân viên chỉ xem được các phiên của hôm nay.')).toBeTruthy();
     expect(screen.queryByLabelText('Từ ngày')).toBeNull();
-    expect(await within(await screen.findByRole('table')).findByText('Đã thanh toán')).toBeTruthy();
+    const row = (await screen.findByText(money(60000))).closest('details') as HTMLDetailsElement;
+    expect(within(row).getByText('Đã thanh toán')).toBeTruthy();
+    expect(row.open).toBe(false); // thu gọn, bấm mới mở chi tiết
+    expect(within(row).getByText('Mở / Thu ngân')).toBeTruthy();
+  });
+
+  it('owner pages carry the venue in the address', async () => {
+    window.history.replaceState(null, '', '/history');
+    mock(owner, [['GET /api/venues/1/sessions', () => json(page)]]);
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Lịch sử phiên' })).toBeTruthy();
+    await waitFor(() => expect(window.location.pathname).toBe('/q/quan-a/history'));
   });
 
   it('owner filters by date and status', async () => {

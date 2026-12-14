@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ROUTE_EVENT, currentHash, installRouter, navigate, shareUrl, toPath, upgradeLegacyHash } from './router';
+import { ROUTE_EVENT, currentHash, installRouter, navigate, shareUrl, syncVenuePrefix, toPath, upgradeLegacyHash } from './router';
 
 let uninstall: (() => void) | undefined;
 afterEach(() => { uninstall?.(); uninstall = undefined; document.body.innerHTML = ''; });
@@ -13,6 +13,28 @@ describe('router (đường dẫn thường thay cho #/)', () => {
     window.history.replaceState(null, '', '/c/quan-a?x=1');
     expect(currentHash()).toBe('#/c/quan-a?x=1');
     expect(shareUrl('#/t/abc')).toBe(`${window.location.origin}/t/abc`);
+  });
+
+  it('chủ quán/nhân viên: địa chỉ mang /q/<quán>, trang vẫn đọc như cũ; trang khách và mã QR không gắn', async () => {
+    window.history.replaceState(null, '', '/history');
+    syncVenuePrefix('bi-a-chu-quyet');
+    expect(window.location.pathname).toBe('/q/bi-a-chu-quyet/history');
+    expect(currentHash()).toBe('#/history');
+    window.history.replaceState(null, '', '/');
+    syncVenuePrefix('bi-a-chu-quyet');
+    expect(window.location.pathname).toBe('/q/bi-a-chu-quyet');
+    expect(currentHash()).toBe('#/');
+    navigate('#/reports');
+    expect(window.location.pathname).toBe('/q/bi-a-chu-quyet/reports'); // giữ tên quán khi đổi trang
+    navigate('#/t/QR1');
+    expect(window.location.pathname).toBe('/t/QR1'); // mã QR bàn là trang công khai
+    syncVenuePrefix('bi-a-chu-quyet');
+    expect(window.location.pathname).toBe('/t/QR1');
+    expect(shareUrl('#/t/QR1')).toBe(`${window.location.origin}/t/QR1`);
+    window.history.replaceState(null, '', '/q/bi-a-chu-quyet/staff');
+    syncVenuePrefix(null); // đăng xuất: gỡ tên quán
+    expect(window.location.pathname).toBe('/staff');
+    await new Promise(r => setTimeout(r, 0));
   });
 
   it('địa chỉ cũ có #/ (mã QR đã in) được đổi sang đường dẫn, không thêm lịch sử', () => {

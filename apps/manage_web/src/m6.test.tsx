@@ -83,7 +83,7 @@ describe('reports page', () => {
     expect(screen.getByTestId('total-sessions').textContent).toBe('3');
     expect(screen.getByText('Bàn VIP')).toBeTruthy();
     expect(screen.getByText('Nước suối')).toBeTruthy();
-    expect(calls.some(u => u.includes('date_from=2026-10-24') && u.includes('date_to=2026-11-22') && u.includes('group=day'))).toBe(true);
+    expect(calls.some(u => u.includes('date_from=2026-11-22') && u.includes('date_to=2026-11-22') && u.includes('group=day'))).toBe(true); // mặc định: hôm nay
     expect(screen.getByText(/trước khi trừ tiền cọc/)).toBeTruthy();
   });
 
@@ -108,7 +108,7 @@ describe('reports page', () => {
     fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-11-01' } });
     await waitFor(() => expect(calls.some(u => u.includes('date_from=2026-11-01'))).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: 'Xem dạng bảng' }));
-    const table = screen.getAllByRole('table')[0];
+    const table = screen.getAllByRole('table').find(t => within(t).queryByText('Kỳ')) as HTMLElement;
     expect(within(table).getByText('22/11')).toBeTruthy();
     expect(within(table).getByText(money(320000))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Xem biểu đồ' }));
@@ -118,7 +118,7 @@ describe('reports page', () => {
   it('shows an empty state without revenue and an error state with retry', async () => {
     mock(() => json({ ...report, totals: { ...report.totals, sessions: 0, revenue: 0 } }));
     render(<App />);
-    expect(await screen.findByText('Chưa có doanh thu trong khoảng này')).toBeTruthy();
+    expect(await screen.findByText(/Chưa có doanh thu trong khoảng này/)).toBeTruthy();
     cleanup();
     mock(() => json({ detail: 'Chỉ xem tối đa 366 ngày mỗi lần.' }, 400));
     render(<App />);

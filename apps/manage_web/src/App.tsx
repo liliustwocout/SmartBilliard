@@ -52,7 +52,7 @@ import { LoginPage } from './pages/LoginPage';
 import { Skeleton, ToastProvider } from './ui/components';
 import { UpgradeCard } from './ui/UpgradeCard';
 import { hasFeature, routeFeature } from './plans';
-import { ROUTE_EVENT, currentHash, installRouter, toPath, upgradeLegacyHash } from './router';
+import { ROUTE_EVENT, currentHash, installRouter, syncVenuePrefix, toPath, upgradeLegacyHash } from './router';
 
 // Tải riêng: thư viện chuyển động chỉ cần cho trang giới thiệu.
 const LandingPage = lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
@@ -124,6 +124,13 @@ function Router() {
     const next = `#/c/${venueSlug}${page}`;
     if (next !== hash) window.history.replaceState(window.history.state, '', toPath(next));
   }, [venueSlug, route]);
+
+  // Chủ quán, nhân viên: địa chỉ mang tên quán (/q/<quán>/history); đăng xuất thì gỡ ra.
+  const staffSlug = state.status === 'ready' && (state.user.role === 'owner' || state.user.role === 'staff') ? state.user.venue?.slug : undefined;
+  useEffect(() => {
+    if (state.status === 'loading') return;
+    syncVenuePrefix(staffSlug);
+  }, [staffSlug, route, state.status]);
 
   if (state.status === 'loading') {
     return <div className="main" role="status" aria-label="Đang tải"><Skeleton width={220} height={32} /><Skeleton height={160} /></div>;
