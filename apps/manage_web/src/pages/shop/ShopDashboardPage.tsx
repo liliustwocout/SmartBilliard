@@ -478,8 +478,8 @@ export function ShopDashboardPage() {
         {canTodayRev && (
           <Card flat className="revenue">
             <span className="muted">Doanh thu hôm nay</span>
-            <span className="num" data-testid="revenue-today" style={{ fontSize: 'var(--text-2xl)', color: 'var(--brand)' }}>{money(revenue.data?.total_vnd ?? 0)}</span>
-            <span className="muted">{revenue.data?.session_count ?? 0} phiên đã thanh toán</span>
+            <span className="num revenue-amount" data-testid="revenue-today">{money(revenue.data?.total_vnd ?? 0)}</span>
+            <span className="muted revenue-count" data-short={`${revenue.data?.session_count ?? 0} phiên`}>{revenue.data?.session_count ?? 0} phiên đã thanh toán</span>
           </Card>
         )}
       </div>

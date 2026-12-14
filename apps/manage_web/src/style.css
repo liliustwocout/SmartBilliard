@@ -2302,3 +2302,17 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
   .report-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-hero-value { font-size: 1.75rem; }
 }
+
+/* Trang Bàn trên điện thoại: thẻ doanh thu một dòng gọn, ô bàn thấp hơn để thấy nhiều bàn hơn. */
+.revenue-amount { font-size: var(--text-2xl); color: var(--brand); }
+@media (max-width: 639px) {
+  .page-head:has(.revenue) { gap: var(--space-2); }
+  .page-head:has(.revenue) h1 { font-size: var(--text-2xl); }
+  .revenue { width: 100%; flex-wrap: nowrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding: 10px var(--space-3); }
+  .revenue > .muted:first-child { font-size: var(--text-sm); white-space: nowrap; }
+  .revenue-amount { font-size: var(--text-xl); white-space: nowrap; margin-left: auto; }
+  .revenue-count { font-size: 0; white-space: nowrap; }
+  .revenue-count::before { content: attr(data-short); font-size: var(--text-xs); }
+  .tile { aspect-ratio: 5 / 4; min-height: 0; }
+  .tile-no { font-size: clamp(2rem, 9vw, 2.6rem); }
+}
