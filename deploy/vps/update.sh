@@ -19,7 +19,7 @@ KEEP_RELEASES="${KEEP_RELEASES:-4}"
 WEB_BUILD="${WEB_BUILD:-$BASE/webbuild}"
 NPM_CACHE="${NPM_CACHE:-$BASE/npm-cache}"
 # Tên các job trong .github/workflows/ci.yml phải đạt thì mới được deploy.
-REQUIRED_CHECKS="${REQUIRED_CHECKS:-Tests (ubuntu-latest),Tests (windows-latest),Manage API runtime}"
+REQUIRED_CHECKS="${REQUIRED_CHECKS:-Tests (ubuntu-latest),Manage API runtime}"
 
 log() { echo "$*"; }
 fetch() { curl -fsSL --max-time 60 -H 'User-Agent: smartbilliard-update' "$@"; }

@@ -132,7 +132,7 @@ describe('Wave 1: staff profiles, permissions, self password and staff reports',
     fireEvent.click(tile);
     const dlg = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dlg).findByTestId('quote-amount');
-    expect(within(dlg).queryByRole('button', { name: /Đã thu/ })).toBeNull();
+    expect(within(dlg).queryByRole('button', { name: /^Thanh toán/ })).toBeNull();
     expect(within(dlg).queryByLabelText('Tiền trả trước (₫)')).toBeNull();
     expect(within(dlg).getByText(/chỉ hỗ trợ mở bàn và gọi dịch vụ/)).toBeTruthy();
   });

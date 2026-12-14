@@ -43,15 +43,27 @@ function PrepayPicker({ value, onChange }: { value: string; onChange: (next: str
   );
 }
 
-function CheckoutDialog({ venueId, table, canCheckout, canVoid, canBackdate, onClose, onDone, onChanged }:
-  { venueId: number; table: TableRow | null; canCheckout: boolean; canVoid: boolean; canBackdate: boolean; onClose: () => void; onDone: (paidSessionId: string | null) => void; onChanged: () => void }) {
+const PAY_ICON = (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
+  </svg>
+);
+const MOVE_ICON = (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />
+  </svg>
+);
+
+function CheckoutDialog({ venueId, table, tables, canCheckout, canOperate, canVoid, canBackdate, onClose, onDone, onChanged }:
+  { venueId: number; table: TableRow | null; tables: TableRow[]; canCheckout: boolean; canOperate: boolean; canVoid: boolean; canBackdate: boolean; onClose: () => void; onDone: (paidSessionId: string | null) => void; onChanged: () => void }) {
   const toast = useToast();
   const [quote, setQuote] = useState<SessionView | null>(null);
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [error, setError] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('cash');
-  const [mode, setMode] = useState<'pay' | 'void'>('pay');
+  const [mode, setMode] = useState<'pay' | 'void' | 'move'>('pay');
+  const [moveTo, setMoveTo] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [menuQuery, setMenuQuery] = useState('');
@@ -59,6 +71,8 @@ function CheckoutDialog({ venueId, table, canCheckout, canVoid, canBackdate, onC
   const [startTime, setStartTime] = useState('');
   const [prepaidInput, setPrepaidInput] = useState('');
   const sessionId = table?.session?.id;
+  const freeTables = tables.filter(t => t.status === 'ACTIVE' && !t.session && t.id !== table?.id);
+  const moveTarget = freeTables.find(t => t.id === moveTo) ?? null;
   const base = `/venues/${venueId}/sessions/${sessionId}`;
   const needle = menuQuery.trim().toLowerCase();
   const shownProducts = needle ? products.filter(p => p.name.toLowerCase().includes(needle)) : products;
@@ -123,6 +137,13 @@ function CheckoutDialog({ venueId, table, canCheckout, canVoid, canBackdate, onC
     onChanged();
   });
 
+  const moveSession = () => guarded(async () => {
+    if (!sessionId || !moveTarget) return;
+    await api<SessionView>(`${base}/move`, { body: { table_id: moveTarget.id } });
+    toast('success', `Đã chuyển ${table?.name ?? ''} sang ${moveTarget.name}.`);
+    onDone(null);
+  });
+
   const confirm = () => guarded(async () => {
     if (!sessionId) return;
     if (mode === 'pay') {
@@ -139,15 +160,31 @@ function CheckoutDialog({ venueId, table, canCheckout, canVoid, canBackdate, onC
   });
 
   return (
-    <Modal open={table !== null} title={mode === 'pay' ? `Chi tiết ${table?.name ?? ''}` : `Huỷ phiên ${table?.name ?? ''}`} onClose={onClose}
+    <Modal open={table !== null}
+      title={mode === 'pay' ? `Chi tiết ${table?.name ?? ''}` : mode === 'move' ? `Chuyển ${table?.name ?? ''} sang bàn khác` : `Huỷ phiên ${table?.name ?? ''}`}
+      onClose={onClose}
       actions={mode === 'pay' ? (
+        (canCheckout || canOperate) ? (
+          <div className="checkout-actions">
+            {canCheckout && (
+              <Button variant="primary" className="checkout-pay" loading={busy} disabled={!quote} onClick={() => void confirm()}>
+                {PAY_ICON}
+                <span>{!quote ? 'Thanh toán' : (quote.change_due ?? 0) > 0 ? `Thanh toán · trả lại ${money(quote.change_due ?? 0)}` : `Thanh toán ${money(quote.collect_now ?? quote.amount_due)}`}</span>
+              </Button>
+            )}
+            {canOperate && (
+              <Button variant="secondary" className="checkout-move" disabled={busy || !quote} onClick={() => { setMoveTo(null); setMode('move'); }}>
+                {MOVE_ICON}<span>Chuyển bàn</span>
+              </Button>
+            )}
+          </div>
+        ) : <Button variant="ghost" onClick={onClose}>Đóng</Button>
+      ) : mode === 'move' ? (
         <>
-          <Button variant="ghost" onClick={onClose}>Đóng</Button>
-          {canCheckout && (
-            <Button variant="primary" loading={busy} disabled={!quote} onClick={() => void confirm()}>
-              {!quote ? 'Xác nhận đã thu tiền' : (quote.change_due ?? 0) > 0 ? `Đã trả lại ${money(quote.change_due ?? 0)}` : `Đã thu ${money(quote.collect_now ?? quote.amount_due)}`}
-            </Button>
-          )}
+          <Button variant="ghost" onClick={() => setMode('pay')}>Quay lại</Button>
+          <Button variant="primary" loading={busy} disabled={!moveTarget} onClick={() => void moveSession()}>
+            {moveTarget ? `Chuyển sang ${moveTarget.name}` : 'Chọn bàn'}
+          </Button>
         </>
       ) : (
         <>
@@ -303,6 +340,21 @@ function CheckoutDialog({ venueId, table, canCheckout, canVoid, canBackdate, onC
               <button type="button" className="danger-link" onClick={() => setMode('void')}>
                 Huỷ phiên mở nhầm…
               </button>
+            </div>
+          )}
+        </>
+      )}
+      {quote && mode === 'move' && (
+        <>
+          <p className="muted">Giữ nguyên giờ bắt đầu, món đã gọi và tiền trả trước. Giá giờ vẫn là <strong className="num">{money(quote.rate_snapshot)}/giờ</strong> như lúc mở bàn.</p>
+          {freeTables.length === 0 ? <p className="muted">Không còn bàn trống.</p> : (
+            <div className="move-grid" role="radiogroup" aria-label="Chọn bàn trống">
+              {freeTables.map(t => (
+                <button key={t.id} type="button" role="radio" aria-checked={moveTo === t.id} className="move-tile" onClick={() => setMoveTo(t.id)}>
+                  <strong>{t.name}</strong>
+                  <small className="num">{money(t.hourly_rate)}/giờ</small>
+                </button>
+              ))}
             </div>
           )}
         </>
@@ -483,7 +535,7 @@ export function ShopDashboardPage() {
           </>
         )}
       </Modal>
-      <CheckoutDialog venueId={venueId} table={checkout} canCheckout={canCheckout} canVoid={canVoid} canBackdate={canBackdate} onClose={() => setCheckout(null)}
+      <CheckoutDialog venueId={venueId} table={checkout} tables={visible} canCheckout={canCheckout} canOperate={canOperate} canVoid={canVoid} canBackdate={canBackdate} onClose={() => setCheckout(null)}
         onChanged={() => { tables.reload(); cameraAi?.reloadTables(); }}
         onDone={paidId => { setCheckout(null); tables.reload(); revenue.reload(); cameraAi?.reloadTables(); if (paidId && canCheckout) setInvoiceFor(paidId); }} />
       <InvoiceDialog venueId={venueId} sessionId={invoiceFor} onClose={() => setInvoiceFor(null)} />

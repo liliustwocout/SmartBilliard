@@ -2062,7 +2062,8 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 .tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .tile, .tile-legend li { --tile-bg: var(--surface); --tile-edge: var(--line); --tile-ink: var(--ink-faint); }
 .tile[data-state="playing"], .tile-legend [data-state="playing"] { --tile-bg: #0e6b4c; --tile-edge: #0e6b4c; --tile-ink: #fff; }
-.tile[data-state="prepaid"], .tile-legend [data-state="prepaid"] { --tile-bg: #1f5f99; --tile-edge: #1f5f99; --tile-ink: #fff; }
+/* Đã trả trước: vàng (bi số 1), chữ tối để đủ tương phản. */
+.tile[data-state="prepaid"], .tile-legend [data-state="prepaid"] { --tile-bg: var(--primary); --tile-edge: #d9a514; --tile-ink: var(--primary-ink); }
 .tile[data-state="prepaid-over"], .tile-legend [data-state="prepaid-over"] { --tile-bg: #c2410c; --tile-edge: #c2410c; --tile-ink: #fff; }
 .tile {
   position: relative; display: grid; place-content: center; justify-items: center; gap: 4px; aspect-ratio: 1; min-height: 96px; padding: 8px 6px;
@@ -2232,3 +2233,18 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
   .analytics-stats .stat-wide { grid-column: 1 / -1; }
   .page-head .tabs { width: 100%; }
 }
+
+/* Hộp tính tiền: nút Thanh toán và Chuyển bàn to, đủ chiều ngang (dễ bấm trên điện thoại). */
+.modal-actions:has(.checkout-actions) { display: block; }
+.checkout-actions { display: grid; gap: var(--space-2); width: 100%; }
+.checkout-actions .btn { width: 100%; min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  font-size: var(--text-lg); font-weight: 700; border-radius: var(--radius-md); }
+.checkout-actions .checkout-move { min-height: 52px; font-size: var(--text-base); }
+@media (max-width: 639px) { .modal-actions .checkout-actions .btn { min-height: 56px; } .modal-actions .checkout-actions .checkout-move { min-height: 50px; } }
+.move-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); }
+.move-tile { display: grid; gap: 2px; place-items: center; min-height: 76px; padding: var(--space-2); border: 2px solid var(--line-strong); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.move-tile strong { font-family: var(--font-display); font-size: var(--text-xl); }
+.move-tile small { color: var(--ink-soft); font-size: var(--text-xs); }
+.move-tile[aria-checked="true"] { border-color: var(--brand); background: var(--brand); color: #fff; }
+.move-tile[aria-checked="true"] small { color: #e2f1ef; }
