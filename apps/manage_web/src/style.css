@@ -2248,3 +2248,55 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 .move-tile small { color: var(--ink-soft); font-size: var(--text-xs); }
 .move-tile[aria-checked="true"] { border-color: var(--brand); background: var(--brand); color: #fff; }
 .move-tile[aria-checked="true"] small { color: #e2f1ef; }
+
+/* Lịch sử phiên: mỗi phiên một dòng gọn, bấm để mở chi tiết. */
+.hist-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
+.hist-filters > .field { flex: 0 1 180px; margin: 0; }
+.hist-more { flex: 1 1 100%; }
+.hist-more > summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: var(--space-1) 0; width: max-content; }
+.hist-more-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2) var(--space-3); padding-top: var(--space-2); }
+.hist-more-body .field { margin: 0; }
+.hist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hist-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.hist-row > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); cursor: pointer; min-height: 52px; }
+.hist-row > summary::-webkit-details-marker { display: none; }
+.hist-main, .hist-side { display: grid; gap: 2px; }
+.hist-main strong { font-size: var(--text-base); }
+.hist-main small { font-size: var(--text-xs); }
+.hist-side { justify-items: end; }
+.hist-side .badge { font-size: 11px; padding: 1px 8px; }
+.hist-row[open] { border-color: var(--line-strong); }
+.hist-row[open] > summary { border-bottom: 1px solid var(--line); }
+.hist-detail { margin: 0; padding: var(--space-2) var(--space-3); display: grid; gap: 4px; font-size: var(--text-sm); }
+.hist-detail > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.hist-detail dt { color: var(--ink-soft); }
+.hist-detail dd { margin: 0; text-align: right; }
+.hist-row > .btn { margin: 0 var(--space-3) var(--space-3); }
+
+/* Báo cáo: một thẻ tổng gọn, các mục khác thu lại, bấm để mở. */
+.report-hero { display: grid; gap: 4px; }
+.report-hero-value { font-family: var(--font-display); font-size: 2rem; font-weight: 700; color: var(--brand); line-height: 1.1; }
+.report-mini { margin: var(--space-2) 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px var(--space-3); font-size: var(--text-sm); }
+.report-mini dt { color: var(--ink-soft); font-size: var(--text-xs); }
+.report-mini dd { margin: 0; font-weight: 700; }
+.report-secs { display: grid; gap: 6px; }
+.report-sec { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.report-sec > summary { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 12px var(--space-3); cursor: pointer; min-height: 48px; }
+.report-sec-title { font-weight: 700; }
+.report-sec > summary .muted { font-size: var(--text-sm); text-align: right; }
+.report-sec[open] > summary { border-bottom: 1px solid var(--line); }
+.report-sec-body { padding: var(--space-3); overflow-x: auto; }
+
+.report-head { flex-wrap: nowrap; }
+.report-head h1 { margin: 0; }
+.report-head .btn { flex: 0 0 auto; }
+.report-range .tabs { width: 100%; }
+.report-range .tab { flex: 1 0 auto; padding-inline: 10px; }
+
+.report-range .tabs { scrollbar-width: none; }
+.report-range .tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 639px) {
+  .report-range .tab { padding-inline: 8px; font-size: var(--text-sm); min-height: 34px; }
+  .report-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-hero-value { font-size: 1.75rem; }
+}

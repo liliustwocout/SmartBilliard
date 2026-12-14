@@ -153,7 +153,8 @@ export function Modal({ open, title, onClose, children, actions }:
     if (!open && dialog.open) dialog.close?.();
   }, [open]);
   return (
-    <dialog ref={ref} className="modal" aria-label={title} onClose={onClose} onCancel={onClose}>
+    <dialog ref={ref} className="modal" aria-label={title} onClose={onClose} onCancel={onClose}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>{/* bấm vùng tối bên ngoài để đóng */}
       <div className="modal-body">
         <div className="modal-head">
           <h2>{title}</h2>
