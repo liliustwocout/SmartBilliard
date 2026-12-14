@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
 PORT = 8000
 DEFAULT_WEB_ORIGINS = (
-    "https://smartbilliard-manage.vercel.app,"
+    "https://smartbilliard.io.vn,"
     "http://127.0.0.1:5174,"
     "http://localhost:5174"
 )

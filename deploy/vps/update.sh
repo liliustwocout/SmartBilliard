@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # VPS tự kéo bản mới của phòng quản lý khi commit trên main đã qua CI. Không cần khoá hay secret nào.
-# Cài thủ công vào /usr/local/sbin/smartbilliard-update (root sở hữu). Script KHÔNG tự cập nhật từ repo,
+# Cài thủ công vào /usr/local/sbin/smartbilliard-update (root sở hữu). Bản này build luôn web (apps/manage_web)
+# vào releases/<sha>/web để nginx phục vụ, nên web và API lên cùng một lúc. Script KHÔNG tự cập nhật từ repo,
 # nên một commit trên main không đổi được phần chạy bằng root.
 set -euo pipefail
 
@@ -14,6 +15,9 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8100/api/health}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-10}"
 HEALTH_DELAY="${HEALTH_DELAY:-3}"
 KEEP_RELEASES="${KEEP_RELEASES:-4}"
+# Thư mục build web (giữ node_modules) và cache npm, thuộc user dịch vụ.
+WEB_BUILD="${WEB_BUILD:-$BASE/webbuild}"
+NPM_CACHE="${NPM_CACHE:-$BASE/npm-cache}"
 # Tên các job trong .github/workflows/ci.yml phải đạt thì mới được deploy.
 REQUIRED_CHECKS="${REQUIRED_CHECKS:-Tests (ubuntu-latest),Tests (windows-latest),Manage API runtime}"
 
@@ -85,6 +89,41 @@ cp -r "$SRC/apps/manage_api" "$RELEASE/apps/"
 rm -rf "$RELEASE/apps/manage_api/tests"
 cp "$SRC/scripts/manage_backup.py" "$SRC/scripts/manage_create_admin.py" "$SRC/scripts/manage_schema_check.py" "$RELEASE/scripts/"
 cp "$SRC/requirements-manage.txt" "$RELEASE/"
+
+# Web build bằng user dịch vụ, không chạy script cài đặt của gói. CI đã kiểm kiểu nên ở đây chỉ chạy vite.
+# node_modules giữ lại giữa các lần, chỉ cài lại khi package-lock.json đổi.
+build_web() {
+  local web_src="$SRC/apps/manage_web" lock_hash
+  [[ -f "$web_src/package-lock.json" ]] || return 1
+  lock_hash="$(sha256sum "$web_src/package-lock.json" | cut -c1-16)"
+  install -d -o "$RUN_USER" -g "$RUN_USER" "$WEB_BUILD" "$NPM_CACHE"
+  if [[ "$(cat "$WEB_BUILD/.lock_hash" 2>/dev/null || true)" != "$lock_hash" ]]; then
+    find "$WEB_BUILD" -mindepth 1 -delete
+    install -o "$RUN_USER" -g "$RUN_USER" -m 644 "$web_src/package.json" "$web_src/package-lock.json" "$WEB_BUILD/"
+    as_builder npm ci --ignore-scripts --no-audit --no-fund || return 1
+    echo "$lock_hash" > "$WEB_BUILD/.lock_hash"
+  fi
+  find "$WEB_BUILD" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .lock_hash -exec rm -rf {} +
+  (cd "$web_src" && tar --exclude=node_modules --exclude=dist -cf - .) | (cd "$WEB_BUILD" && tar -xf - --no-same-owner)
+  find "$WEB_BUILD" -mindepth 1 -maxdepth 1 ! -name node_modules -exec chown -R "$RUN_USER:$RUN_USER" {} +
+  as_builder node node_modules/vite/bin/vite.js build --outDir dist --emptyOutDir || return 1
+  [[ -f "$WEB_BUILD/dist/index.html" ]] || return 1
+  cp -r "$WEB_BUILD/dist" "$RELEASE/web"
+}
+as_builder() {
+  (
+    cd "$WEB_BUILD"
+    if [[ -f "$BASE/web.env" ]]; then set -a; . "$BASE/web.env"; set +a; fi
+    runuser -u "$RUN_USER" -- env HOME="$WEB_BUILD" npm_config_cache="$NPM_CACHE" npm_config_update_notifier=false \
+      NODE_OPTIONS=--max-old-space-size=512 PATH="$PATH" "$@"
+  )
+}
+if ! build_web; then
+  rm -rf "$RELEASE"
+  log "Lỗi: build web của ${SHA:0:12} thất bại. Bản đang chạy được giữ nguyên."
+  echo "$SHA" > "$BASE/failed_sha"
+  exit 1
+fi
 chmod -R u=rwX,go=rX "$RELEASE"
 
 # Môi trường Python chỉ dựng lại khi danh sách thư viện đổi.
