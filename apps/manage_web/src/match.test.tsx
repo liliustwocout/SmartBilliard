@@ -5,6 +5,7 @@ import App from './App';
 import { setCsrfToken } from './api';
 import type { AuthUser, MatchView } from './api';
 import { parseRoute } from './pages/AppShell';
+import { currentHash } from './router';
 
 vi.mock('qrcode', () => ({
   default: {
@@ -100,7 +101,7 @@ describe('QR Matching routes and pages', () => {
     expect(await screen.findByText('Lập trận mới tại Bàn 01')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Lập phòng chờ QR' }));
 
-    await waitFor(() => expect(window.location.hash).toBe('#/my/match/m-1'));
+    await waitFor(() => expect(currentHash()).toBe('#/my/match/m-1'));
     expect(await screen.findByText('Kết thúc & nhập tỷ số cuối cùng')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Điểm Cơ thủ An'), { target: { value: '5' } });

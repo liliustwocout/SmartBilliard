@@ -5,6 +5,7 @@ import App from './App';
 import { AI_BASE, aiTableStates, resolveCameraTableMapping } from './cameraAi';
 import type { AiCalibrationConfig, AiSnapshot } from './cameraAi';
 import type { AuthUser } from './api';
+import { currentHash } from './router';
 
 type RouteMock = [string, (init?: RequestInit) => Response | Promise<Response>];
 
@@ -372,7 +373,7 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
     expect(calls.some(c => c.key === 'POST /api/venues/1/tables/10/open')).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Xem camera' }));
-    expect(window.location.hash).toBe('#/');
+    expect(currentHash()).toBe('#/');
 
     cleanup();
     window.localStorage.clear();
@@ -391,7 +392,7 @@ describe('camera-ai mapping & hub (#/camera-ai)', () => {
     expect(await screen.findByText('Bàn VIP 1 đang chơi mà chưa mở')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mở bàn' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Xem camera' }));
-    expect(window.location.hash).toBe('#/camera-ai');
+    expect(currentHash()).toBe('#/camera-ai');
   });
 
   it('shows links back to #/camera-ai/settings from #/alerts and #/highlights on desktop', async () => {

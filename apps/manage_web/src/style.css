@@ -554,7 +554,8 @@ body:has(.customer-nav) .toasts { bottom: 92px; }
 .notice-warn { background: var(--warn-bg); color: var(--ink); border-left: 4px solid var(--warn); }
 
 @media (max-width: 899px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  /* Hai hàng: đầu trang vừa nội dung, phần còn lại cho trang (không để đầu trang giãn ra khi trang ngắn). */
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .sidebar { position: sticky; top: 0; z-index: 15; height: auto; flex-direction: row; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-right: 0; border-bottom: 4px solid var(--wood); }
   .sidebar .brand { width: 100%; min-width: 0; font-size: 1.35rem; }
   .sidebar .nav, .sidebar .sidebar-foot { display: none; }

@@ -52,6 +52,7 @@ import { LoginPage } from './pages/LoginPage';
 import { Skeleton, ToastProvider } from './ui/components';
 import { UpgradeCard } from './ui/UpgradeCard';
 import { hasFeature, routeFeature } from './plans';
+import { ROUTE_EVENT, currentHash, installRouter, toPath, upgradeLegacyHash } from './router';
 
 // Tải riêng: thư viện chuyển động chỉ cần cho trang giới thiệu.
 const LandingPage = lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
@@ -97,11 +98,11 @@ function customerPage(route: Route): CustomerPage {
 function Router() {
   const { state } = useAuth();
   const isDesktop = useMediaQuery('(min-width: 900px)');
-  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  const [route, setRoute] = useState<Route>(() => { upgradeLegacyHash(); return parseRoute(currentHash()); });
   useEffect(() => {
     // Đổi trang có chuyển cảnh mượt (View Transitions) khi trình duyệt hỗ trợ và người dùng không chọn giảm chuyển động.
     const onChange = () => {
-      const next = parseRoute(window.location.hash);
+      const next = parseRoute(currentHash());
       const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
       // Trang mới luôn bắt đầu từ đầu trang, đổi trong cùng một khung hình để không bị nhảy.
@@ -109,18 +110,19 @@ function Router() {
       if (doc.startViewTransition && !still) doc.startViewTransition(show);
       else show();
     };
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    const uninstall = installRouter();
+    window.addEventListener(ROUTE_EVENT, onChange);
+    return () => { window.removeEventListener(ROUTE_EVENT, onChange); uninstall(); };
   }, []);
 
   // Khách đã đăng nhập: địa chỉ luôn mang tên quán. replaceState không tạo thêm lịch sử hay chuyển cảnh.
   const venueSlug = state.status === 'ready' && state.user.role === 'customer' ? state.user.venue?.slug : undefined;
   useEffect(() => {
-    const hash = window.location.hash;
+    const hash = currentHash();
     if (!venueSlug || !(hash === '' || hash === '#/' || hash.startsWith('#/my/') || hash.startsWith('#/c/'))) return;
     const page = /\/my\/.*$/.exec(hash)?.[0] ?? '';
     const next = `#/c/${venueSlug}${page}`;
-    if (next !== hash) window.history.replaceState(window.history.state, '', next);
+    if (next !== hash) window.history.replaceState(window.history.state, '', toPath(next));
   }, [venueSlug, route]);
 
   if (state.status === 'loading') {
@@ -134,7 +136,7 @@ function Router() {
     if (route.name === 'customer-entry') return <CustomerAuthPage slug={route.slug} offline={state.offline} />;
     if (route.name === 'login') return <LoginPage offline={state.offline} />;
     // Hết phiên khi đang ở trang khách của một quán: mời đăng nhập lại đúng quán đó.
-    const lastVenue = /^#\/c\/([a-z0-9-]+)\/my\//.exec(window.location.hash)?.[1];
+    const lastVenue = /^#\/c\/([a-z0-9-]+)\/my\//.exec(currentHash())?.[1];
     if (lastVenue) return <CustomerAuthPage slug={lastVenue} offline={state.offline} />;
     if (route.name === 'play') return <GuestJoinPage />;
     return <Suspense fallback={<div className="main" role="status" aria-label="Đang tải"><Skeleton height={240} /></div>}><LandingPage /></Suspense>;

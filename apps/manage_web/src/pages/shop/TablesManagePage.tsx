@@ -7,6 +7,7 @@ import { useAuth } from '../../auth';
 import { money } from '../../format';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Modal, SelectField, Skeleton, useToast } from '../../ui/components';
+import { shareUrl } from '../../router';
 
 export const TYPE_LABEL: Record<TableType, string> = { pool: 'Pool', carom: 'Carom', snooker: 'Snooker', other: 'Khác' };
 
@@ -78,7 +79,7 @@ export function TablesManagePage() {
     return () => { cancelled = true; };
   }, [qrTable, venueId, toast]);
 
-  const qrLink = qrInfo ? `${window.location.origin}${window.location.pathname}#/t/${qrInfo.code}` : '';
+  const qrLink = qrInfo ? shareUrl(`#/t/${qrInfo.code}`) : '';
   useEffect(() => {
     if (!qrLink) { setQrDataUrl(''); return; }
     let cancelled = false;

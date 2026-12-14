@@ -7,6 +7,7 @@ import App from './App';
 import { setCsrfToken } from './api';
 import type { AuthUser, Availability, GameState } from './api';
 import { parseRoute } from './pages/AppShell';
+import { currentHash } from './router';
 
 vi.mock('qrcode', () => ({
   default: {
@@ -211,12 +212,12 @@ describe('guest join flow', () => {
 
     resolveJoin(json(guestUser, 201));
     expect(await screen.findByLabelText('Thẻ thành viên')).toBeTruthy();
-    await waitFor(() => expect(window.location.hash).toBe(`#/c/${guestUser.venue!.slug}`));
+    await waitFor(() => expect(currentHash()).toBe(`#/c/${guestUser.venue!.slug}`));
 
     // Đổi trang trong app vẫn giữ tên quán trên địa chỉ.
     window.location.hash = '#/my/spin';
-    await waitFor(() => expect(window.location.hash).toBe(`#/c/${guestUser.venue!.slug}/my/spin`));
-    expect(parseRoute(window.location.hash)).toEqual({ name: 'my-spin' });
+    await waitFor(() => expect(currentHash()).toBe(`#/c/${guestUser.venue!.slug}/my/spin`));
+    expect(parseRoute(currentHash())).toEqual({ name: 'my-spin' });
   });
 
   it('shows the server message on a 429 response', async () => {
@@ -302,7 +303,7 @@ describe('guest and regular customer UI', () => {
 
     await waitFor(() => expect(calls.some(c => c.key === 'POST /api/auth/logout')).toBe(true));
     expect(await screen.findByRole('heading', { level: 1, name: 'Giải pháp tính giờ, tính tiền cho quán bi-a.' })).toBeTruthy();
-    expect(window.location.hash).toBe('#/');
+    expect(currentHash()).toBe('#/');
   });
 
   it('keeps all 5 bottom navigation items for regular customers', async () => {

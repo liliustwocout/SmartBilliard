@@ -8,6 +8,7 @@ import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, SelectField, Skeleton, Switch, useToast } from '../../ui/components';
 import { BrandBall, FeltTable } from '../../ui/FeltTable';
 import { ThemeToggle } from '../../ui/ThemeToggle';
+import { navigate } from '../../router';
 
 /** Trang vào khi khách quét mã QR gắn trên bàn (`#/t/<code>`). */
 export function TableMatchEntryPage({ code }: { code: string }) {
@@ -39,7 +40,7 @@ function AnonymousTableEntry({ code }: { code: string }) {
 
   function goTo(href: string) {
     savePendingRoute(targetHash);
-    window.location.hash = href;
+    navigate(href);
   }
 
   async function submitGuest(e: FormEvent) {
@@ -159,7 +160,7 @@ function CustomerTableMatch({ code }: { code: string }) {
         },
       });
       toast('success', `Đã lập phòng chờ trên ${info.data.table.name}.`);
-      window.location.hash = `#/my/match/${created.id}`;
+      navigate(`#/my/match/${created.id}`);
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
@@ -168,7 +169,7 @@ function CustomerTableMatch({ code }: { code: string }) {
     try {
       const joined = await api<MatchView>(`/venues/${venueId}/matches/${matchId}/join`, { body: {} });
       toast('success', 'Đã vào trận!');
-      window.location.hash = `#/my/match/${joined.id}`;
+      navigate(`#/my/match/${joined.id}`);
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
@@ -179,7 +180,7 @@ function CustomerTableMatch({ code }: { code: string }) {
     try {
       const joined = await api<MatchView>(`/venues/${venueId}/matches/join-by-code`, { body: { join_code: joinCode.trim() } });
       toast('success', 'Đã vào trận!');
-      window.location.hash = `#/my/match/${joined.id}`;
+      navigate(`#/my/match/${joined.id}`);
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
