@@ -121,7 +121,8 @@ def test_registration_validation_and_suspended_venue(p):
     assert register(p["app"], "quan-b", "0904444444")[1].status_code == 404
     assert client(p["app"]).get("/api/public/venues/quan-b").status_code == 404
     public = client(p["app"]).get("/api/public/venues/quan-a")
-    assert public.status_code == 200 and public.json() == {"name": "Quán A", "slug": "quan-a"}
+    assert public.status_code == 200 and {k: public.json()[k] for k in ("name", "slug")} == {"name": "Quán A", "slug": "quan-a"}
+    assert "booking" in public.json()["features"]
 
 
 # ---------- cài đặt ----------

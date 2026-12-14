@@ -8,7 +8,7 @@ SQLite không sửa được CHECK tại chỗ nên dựng lại bảng theo quy
 from sqlalchemy import Engine, Table
 from sqlalchemy.schema import CreateIndex, CreateTable
 
-from apps.manage_api.models import PlaySession, WheelPrize
+from apps.manage_api.models import PlaySession, Venue, WheelPrize
 
 
 def _table_sql(conn, name: str) -> str | None:
@@ -29,7 +29,12 @@ def _rebuild(conn, table: Table) -> None:
 
 
 # Cột thêm sau khi bảng đã có dữ liệu: chỉ ADD COLUMN, không đụng dữ liệu cũ.
-ADDED_COLUMNS = [(PlaySession.__tablename__, "prepaid_amount", "INTEGER NOT NULL DEFAULT 0 CHECK (prepaid_amount >= 0)")]
+ADDED_COLUMNS = [
+    (PlaySession.__tablename__, "prepaid_amount", "INTEGER NOT NULL DEFAULT 0 CHECK (prepaid_amount >= 0)"),
+    # Quán có từ trước khi có gói: Cao cấp, để không mất tính năng đang dùng.
+    (Venue.__tablename__, "plan", "VARCHAR(12) NOT NULL DEFAULT 'PREMIUM'"),
+    (Venue.__tablename__, "plan_expires_at", "DATE"),
+]
 
 
 def _add_missing_columns(conn) -> None:

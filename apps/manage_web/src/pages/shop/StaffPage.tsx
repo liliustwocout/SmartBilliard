@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from '../../api';
 import type { StaffPermission, StaffPosition, StaffRow, WageType } from '../../api';
 import { useAuth } from '../../auth';
+import { hasFeature } from '../../plans';
 import { dateTime, money } from '../../format';
 import { PERMISSION_ITEMS, POSITION_DESC, POSITION_LABEL, POSITION_PRESETS, WAGE_TYPE_LABEL, WAGE_UNIT_LABEL } from '../../staffMeta';
 import { useLoad } from '../../useLoad';
@@ -222,6 +223,7 @@ export function StaffPage() {
   const toast = useToast();
   const venueId = state.status === 'ready' ? state.user.venue?.id ?? 0 : 0;
   const [tab, setTab] = useState<StaffTab>('roster');
+  const staffOps = hasFeature(state.status === 'ready' ? state.user : null, 'staff_ops');
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -315,10 +317,13 @@ export function StaffPage() {
         onChange={setTab}
         tabs={[
           { id: 'roster', label: 'Danh sách' },
-          { id: 'schedule', label: 'Ca & Phân ca' },
-          { id: 'attendance', label: 'Chấm công' },
-          { id: 'timesheet', label: 'Bảng công' },
-          { id: 'handover', label: 'Giao ca' },
+          // Ca làm, chấm công, giao ca thuộc gói Tiêu chuẩn.
+          ...(staffOps ? [
+            { id: 'schedule' as const, label: 'Ca & Phân ca' },
+            { id: 'attendance' as const, label: 'Chấm công' },
+            { id: 'timesheet' as const, label: 'Bảng công' },
+            { id: 'handover' as const, label: 'Giao ca' },
+          ] : []),
         ]}
       />
 

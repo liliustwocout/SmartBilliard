@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import type { BookingView, CheckinResult, GameState, MatchView, MyMatchesResponse } from '../../api';
 import { useAuth } from '../../auth';
+import { hasFeature } from '../../plans';
 import { dateTime } from '../../format';
 import { BOOKING_LABEL, GAME_LABEL, MATCH_STATUS_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
@@ -23,10 +24,14 @@ export function HomePage() {
   const isGuest = Boolean(user?.is_guest);
   const isTrial = Boolean(user?.is_guest && user?.is_trial !== false);
   const isQrGuest = Boolean(user?.is_guest && user?.is_trial === false);
-  const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
+  // Tính năng theo gói của quán: thiếu thì không gọi API (máy chủ sẽ trả 403) và ẩn phần tương ứng.
+  const loyalty = hasFeature(user, 'loyalty');
+  const canBook = hasFeature(user, 'booking') && !isQrGuest;
+  const canMatch = hasFeature(user, 'matches');
+  const game = useLoad(() => (loyalty ? api<GameState>(`/venues/${venueId}/my/game`) : Promise.resolve(null)), [venueId, loyalty]);
   const bookings = useLoad(
-    () => (isQrGuest ? Promise.resolve<BookingView[]>([]) : api<BookingView[]>(`/venues/${venueId}/my/bookings`)),
-    [venueId, isQrGuest],
+    () => (canBook ? api<BookingView[]>(`/venues/${venueId}/my/bookings`) : Promise.resolve<BookingView[]>([])),
+    [venueId, canBook],
   );
   const [code, setCode] = useState('');
   const [checkinError, setCheckinError] = useState('');
@@ -37,7 +42,7 @@ export function HomePage() {
   const [myRating, setMyRating] = useState<MyMatchesResponse['rating']>(null);
 
   useEffect(() => {
-    if (!venueId) return;
+    if (!venueId || !canMatch) return;
     let cancelled = false;
     api<MyMatchesResponse>(`/venues/${venueId}/my/matches?limit=5`)
       .then(res => {
@@ -53,7 +58,7 @@ export function HomePage() {
         }
       });
     return () => { cancelled = true; };
-  }, [venueId]);
+  }, [venueId, canMatch]);
 
   async function doCheckin(extraDay = false) {
     setBusy(true); setCheckinError('');
@@ -74,7 +79,22 @@ export function HomePage() {
 
   if (game.error && !game.data) return <Card><ErrorState message={game.error} onRetry={game.reload} /></Card>;
   const data = game.data;
-  if (!data) return <div className="stack"><Skeleton height={230} /><Skeleton height={120} /></div>;
+  if (loyalty && !data) return <div className="stack"><Skeleton height={230} /><Skeleton height={120} /></div>;
+  if (!data) {
+    return (
+      <>
+        <section className="member-card" aria-label="Lời chào">
+          <p className="member-hello">{greeting()},</p>
+          <h1 className="member-name">{user?.display_name}</h1>
+        </section>
+        <div className="tiles">
+          {canMatch && <a className="tile" href="#/my/rank"><span className="tile-count" aria-hidden="true">★</span><strong>Xếp hạng</strong><span className="muted">Bảng Elo & lịch sử đấu</span></a>}
+          {canBook && <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>}
+          {!isQrGuest && <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>}
+        </div>
+      </>
+    );
+  }
   const pct = data.level.next_at ? Math.min(100, Math.round((data.points / data.level.next_at) * 100)) : 100;
   const upcoming = (bookings.data ?? []).filter(b => (b.status === 'PENDING' || b.status === 'CONFIRMED') && new Date(b.end_at).getTime() > Date.now())
     .sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
@@ -135,7 +155,7 @@ export function HomePage() {
       <div className="tiles">
         <a className="tile" href="#/my/spin"><span className="tile-count num">{data.tickets.length}</span><strong>Lượt quay</strong><span className="muted">{data.tickets.length > 0 ? 'Quay ngay' : 'Check-in để nhận'}</span></a>
         <a className="tile" href="#/my/wallet"><span className="tile-count num">{data.vouchers.length}</span><strong>Voucher</strong><span className="muted">Trong ví của bạn</span></a>
-        <a className="tile" href="#/my/rank">
+        {canMatch && <a className="tile" href="#/my/rank">
           <span className="tile-count num" aria-hidden={isGuest || !myRating}>{!isGuest && myRating ? myRating.elo : '★'}</span>
           <strong>Xếp hạng</strong>
           <span className="muted">
@@ -143,13 +163,13 @@ export function HomePage() {
               ? (myRating.rank ? `Hạng #${myRating.rank} · ${myRating.tier?.name ?? 'Elo'}` : `${myRating.tier?.name ?? 'Bảng Elo & lịch sử đấu'}`)
               : 'Bảng Elo & lịch sử đấu'}
           </span>
-        </a>
+        </a>}
         {isTrial && (
           <a className="tile" href="#/t/choi-thu"><span className="tile-count" aria-hidden="true">⚡</span><strong>Ghép trận QR</strong><span className="muted">Bàn mô phỏng, không cần quét</span></a>
         )}
         {!isQrGuest && (
           <>
-            <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>
+            {canBook && <a className="tile" href="#/my/book"><span className="tile-count" aria-hidden="true">＋</span><strong>Đặt bàn</strong><span className="muted">Chọn bàn và giờ</span></a>}
             <a className="tile" href="#/my/history"><span className="tile-count" aria-hidden="true">↺</span><strong>Lịch sử chơi</strong><span className="muted">Các lần đã chơi</span></a>
           </>
         )}

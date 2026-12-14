@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from apps.manage_api.plans import ensure_feature, today_local
 from apps.manage_api.auth import Principal, audit, utc_naive
 from apps.manage_api.models import (
     AlertDelivery,
@@ -373,6 +374,7 @@ def build_alert_api(
         venue = db.get(Venue, agent.venue_id)
         if venue is None or venue.status != "ACTIVE":
             raise HTTPException(403, "Quán đang tạm ngưng.")
+        ensure_feature(venue, "camera_ai", today_local(now_fn()))  # gói thấp hơn Cao cấp: Edge không gửi được
         agent.last_seen_at = utc_naive(now_fn())
         db.commit()
         return agent

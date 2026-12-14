@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useAuth } from '../../auth';
 import { MascotDock } from '../../ui/MascotDock';
+import { hasFeature, NAV_FEATURE } from '../../plans';
 
 export type CustomerPage = 'home' | 'book' | 'spin' | 'wallet' | 'profile';
 
@@ -30,7 +31,8 @@ export function CustomerShell({ page, back, children }: { page: CustomerPage; ba
   const { state } = useAuth();
   const user = state.status === 'ready' ? state.user : null;
   const isGuest = Boolean(user?.is_guest);
-  const index = NAV.findIndex(item => item.page === page);
+  const nav = NAV.filter(item => !NAV_FEATURE[item.href] || hasFeature(user, NAV_FEATURE[item.href]));
+  const index = nav.findIndex(item => item.page === page);
   return (
     <div className="customer-shell">
       <header className="customer-top">
@@ -42,15 +44,15 @@ export function CustomerShell({ page, back, children }: { page: CustomerPage; ba
         {back && <a className="back-link" href={back.href}>‹ {back.label}</a>}
         {children}
       </main>
-      <nav className="customer-nav" aria-label="Điều hướng khách">
+      <nav className="customer-nav" aria-label="Điều hướng khách" style={{ '--cx-nav-count': nav.length } as CSSProperties}>
         {index >= 0 && (
           <span
             className="cx-nav-indicator"
             aria-hidden="true"
-            style={{ '--cx-nav-index': index, '--cx-nav-count': NAV.length } as CSSProperties}
+            style={{ '--cx-nav-index': index, '--cx-nav-count': nav.length } as CSSProperties}
           />
         )}
-        {NAV.map(item => (
+        {nav.map(item => (
           <a key={item.page} href={item.href} className={item.page === 'spin' ? 'cx-nav-spin' : undefined} aria-current={item.page === page ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[item.page]}</svg>
             <span>{item.label}</span>

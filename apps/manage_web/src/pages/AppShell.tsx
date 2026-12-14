@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import type { AuthUser, Role } from '../api';
 import { useMascotMuted } from '../mascotPrefs';
 import { hasPermission } from '../staffMeta';
+import { hasFeature, NAV_FEATURE, venuePlanLine } from '../plans';
 import { useMediaQuery } from '../useMediaQuery';
 import { Button, Field, Modal, useToast } from '../ui/components';
 import { BrandBall } from '../ui/FeltTable';
@@ -252,9 +253,11 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
     item =>
       (!item.devOnly || import.meta.env.DEV)
       && (!item.roles || (user && item.roles.includes(user.role)))
-      && (!item.canAccess || (user && item.canAccess(user))),
+      && (!item.canAccess || (user && item.canAccess(user)))
+      && (!NAV_FEATURE[item.href] || hasFeature(user, NAV_FEATURE[item.href])),
   );
-  const tabHrefs = user ? mobileTabsFor(user.role) : [];
+  const planLine = user && user.role === 'owner' ? venuePlanLine(user) : null;
+  const tabHrefs = user ? mobileTabsFor(user.role).filter(href => !NAV_FEATURE[href] || hasFeature(user, NAV_FEATURE[href])) : [];
   const tabSet = new Set(tabHrefs);
   const tabItems = tabHrefs
     .map(href => items.find(i => i.href === href))
@@ -312,6 +315,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                 <div className="hide-sm">
                   <strong style={{ color: '#fff' }}>{user.display_name}</strong>
                   <div>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</div>
+                  {planLine && <div className="plan-line">{planLine}</div>}
                 </div>
               )}
               <Button variant="ghost" size="sm" aria-pressed={muted} onClick={() => setMuted(!muted)}>
@@ -360,6 +364,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                   <div className="sheet-user">
                     <strong>{user.display_name}</strong>
                     <span>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</span>
+                    {planLine && <span className="plan-line">{planLine}</span>}
                   </div>
                   <Button variant="ghost" className="sheet-close" aria-label="Đóng" onClick={closeSheet}>✕</Button>
                 </div>

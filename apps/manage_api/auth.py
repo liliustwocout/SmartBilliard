@@ -2,7 +2,7 @@
 import secrets
 import unicodedata
 from collections import defaultdict, deque
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Callable
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
@@ -22,6 +22,7 @@ from apps.manage_api.models import (
     VenueStaffSettings,
 )
 from apps.manage_api.netutil import client_ip as resolve_client_ip
+from apps.manage_api.plans import today_local, venue_plan_view
 from apps.manage_api.security import DUMMY_HASH, hash_password, new_token, password_problem, token_digest, verify_password
 from apps.manage_api.staff_ops import permission_list, resolve_permissions
 from apps.manage_api.textutil import PHONE_RE, normalize_phone
@@ -97,6 +98,7 @@ def public_user(
     is_trial: bool | None = None,
     permissions: dict[str, bool] | None = None,
     position: str | None = None,
+    today: date | None = None,
 ) -> dict:
     extra: dict = {}
     if user.role in ("owner", "staff") and permissions is not None:
@@ -108,7 +110,8 @@ def public_user(
         "is_guest": is_guest(user),
         **({"is_trial": is_trial} if is_trial is not None else {}),
         **extra,
-        "venue": {"id": venue.id, "name": venue.name, "slug": venue.slug} if venue else None,
+        "venue": {"id": venue.id, "name": venue.name, "slug": venue.slug,
+                  **venue_plan_view(venue, today or today_local(datetime.now(timezone.utc)))} if venue else None,
         **({"csrf_token": csrf_token} if csrf_token else {}),
     }
 
@@ -234,7 +237,8 @@ def build_auth(
         response.set_cookie(COOKIE, token, max_age=hours * 3600, httponly=True, samesite="lax",
                             secure=cookie_secure, path="/")
         perms, pos = resolve_user_access(db, user)
-        return public_user(user, venue, csrf, is_trial=is_demo_guest(user, venue), permissions=perms, position=pos)
+        return public_user(user, venue, csrf, is_trial=is_demo_guest(user, venue), permissions=perms, position=pos,
+                           today=today_local(clock()))
 
     def require_venue_roles(*roles: str) -> Callable:
         """Vai trò trong ĐÚNG quán của URL. Quản trị nền tảng không vận hành quán nên không nằm trong các vai trò này."""
@@ -400,6 +404,7 @@ def build_auth(
             is_trial=principal.is_trial,
             permissions=principal.permissions,
             position=principal.position,
+            today=today_local(clock()),
         )
 
     @auth_router.post("/logout")

@@ -24,6 +24,7 @@ from apps.manage_api.opening_hours import (MAX_CLOSE_MINUTE, STEP, DayHours, Sch
                                            fits_open_window, load_schedule, next_open_date, windows_for_date)
 from apps.manage_api.payments import PaymentProvider
 from apps.manage_api.trial import GuestTrial
+from apps.manage_api.plans import today_local, venue_plan_view
 
 DURATIONS = (30, 60, 90, 120, 180, 240)
 MAX_DAYS_AHEAD = 14
@@ -168,7 +169,8 @@ def build_booking_api(get_db: Callable, require_venue_roles: Callable, now_fn: C
         venue = db.scalar(select(Venue).where(Venue.slug == slug.strip().lower()))
         if venue is None or venue.status != "ACTIVE":
             raise HTTPException(404, "Không tìm thấy quán.")
-        return {"name": venue.name, "slug": venue.slug}
+        return {"name": venue.name, "slug": venue.slug,
+                "features": venue_plan_view(venue, today_local(now_fn(), timezone_name))["features"]}
 
     # ---------------- cài đặt đặt bàn ----------------
     @router.get("/booking-settings")

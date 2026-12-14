@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 from typing import Callable
 
 from typing import Annotated
@@ -33,6 +34,7 @@ from apps.manage_api.auth import GUEST_PREFIX, Principal, build_auth
 from apps.manage_api.textutil import fold
 from apps.manage_api.models import AuditLog, Base, User, Venue
 from apps.manage_api.schema_upgrade import upgrade_schema
+from apps.manage_api.plans import feature_for_path, has_feature, plan_required_body, today_local, venue_plan_view
 
 
 def create_app(settings: ManageSettings | None = None,
@@ -84,6 +86,20 @@ def create_app(settings: ManageSettings | None = None,
         with Session(engine) as db:
             yield db
 
+    venue_path = re.compile(r"^/api/venues/(\d+)/(.+)$")
+
+    @app.middleware("http")
+    async def plan_gate(request, call_next):
+        """Chặn tính năng ngoài gói của quán ở máy chủ, không chỉ ẩn trên web."""
+        match = venue_path.match(request.url.path)
+        feature = feature_for_path(match.group(2)) if match else None
+        if feature is not None:
+            with Session(engine) as db:
+                venue = db.get(Venue, int(match.group(1)))
+                if venue is not None and not has_feature(venue, feature, today_local(clock(), settings.timezone)):
+                    return JSONResponse(plan_required_body(feature), status_code=403)
+        return await call_next(request)
+
     auth_router, current_principal, require_roles, venue_scope, require_venue_roles, require_venue_permission = build_auth(
         get_db,
         clock,
@@ -97,7 +113,7 @@ def create_app(settings: ManageSettings | None = None,
     app.include_router(auth_router)
     trial = GuestTrial(clock, settings.timezone)
     app.include_router(build_trial_api(get_db, require_venue_roles, trial))
-    app.include_router(build_admin(get_db, require_roles, clock))
+    app.include_router(build_admin(get_db, require_roles, clock, settings.timezone))
     app.include_router(
         build_venue_api(
             get_db,
@@ -188,7 +204,8 @@ def create_app(settings: ManageSettings | None = None,
         venue = db.get(Venue, venue_id)
         if venue is None:
             raise HTTPException(404, "Không tìm thấy quán.")
-        return {"id": venue.id, "name": venue.name, "slug": venue.slug, "status": venue.status}
+        return {"id": venue.id, "name": venue.name, "slug": venue.slug, "status": venue.status,
+                **venue_plan_view(venue, today_local(clock(), settings.timezone))}
 
     def audit_rows(db: Session, query, limit: int, action: str | None, venue_id: int | None, q: str,
                    date_from: str | None, date_to: str | None) -> list[dict]:

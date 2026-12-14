@@ -50,6 +50,8 @@ import { GuestJoinPage } from './pages/GuestJoinPage';
 import { WheelDemoPage } from './pages/WheelDemoPage';
 import { LoginPage } from './pages/LoginPage';
 import { Skeleton, ToastProvider } from './ui/components';
+import { UpgradeCard } from './ui/UpgradeCard';
+import { hasFeature, routeFeature } from './plans';
 
 // Tải riêng: thư viện chuyển động chỉ cần cho trang giới thiệu.
 const LandingPage = lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
@@ -64,6 +66,8 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
     if (route.name === 'guest-wheel') return <AdminGuestWheelPage />;
     return <AdminOverviewPage />;
   }
+  const feature = routeFeature(route);
+  if (feature && !hasFeature(user, feature)) return <UpgradeCard feature={feature} />;
   if (route.name === 'audit' && user.role === 'owner' && user.venue) return <AdminAuditPage venueId={user.venue.id} />;
   if (route.name === 'my-shifts' && user.role === 'staff') return <MyShiftsPage />;
   if (route.name === 'history' && (hasPermission(user, 'view_today_revenue') || hasPermission(user, 'view_reports'))) return <HistoryPage />;
@@ -139,9 +143,11 @@ function Router() {
   if (state.user.role === 'customer') {
     const profileBack = { href: '#/my/profile', label: 'Cá nhân' };
     const showBack = route.name === 'my-bookings' || route.name === 'my-history' || route.name === 'my-rank' || route.name === 'my-matches' || route.name === 'my-highlights';
+    const missing = routeFeature(route);
     return (
       <CustomerShell page={customerPage(route)} back={showBack ? profileBack : undefined}>
-        {route.name === 'table-qr' ? <TableMatchEntryPage code={route.code} />
+        {missing && !hasFeature(state.user, missing) ? <UpgradeCard feature={missing} customer />
+          : route.name === 'table-qr' ? <TableMatchEntryPage code={route.code} />
           : route.name === 'my-match' ? <MatchLivePage matchId={route.id} />
           : route.name === 'my-rank' ? <LeaderboardPage />
           : route.name === 'my-matches' ? <MatchHistoryPage />
@@ -161,7 +167,7 @@ function Router() {
       {route.name === 'table-qr' ? <TableMatchEntryPage code={route.code} /> : <Page route={route} user={state.user} />}
     </AppShell>
   );
-  if (isDesktop && (state.user.role === 'owner' || state.user.role === 'staff') && state.user.venue) {
+  if (isDesktop && (state.user.role === 'owner' || state.user.role === 'staff') && state.user.venue && hasFeature(state.user, 'camera_ai')) {
     return (
       <CameraAiProvider
         key={state.user.venue.id}
