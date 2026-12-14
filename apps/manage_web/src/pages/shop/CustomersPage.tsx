@@ -8,12 +8,13 @@ import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Modal, Skeleton, useToast } from '../../ui/components';
 import { CredentialsDialog } from '../../ui/CredentialsDialog';
+import { shareUrl } from '../../router';
 
 const DEFAULT_PASSWORD = '1234567890';
 
 function CustomerLinkCard({ slug }: { slug: string }) {
   const toast = useToast();
-  const link = `${window.location.origin}${window.location.pathname}#/c/${slug}`;
+  const link = shareUrl(`#/c/${slug}`);
   const [qr, setQr] = useState('');
   useEffect(() => {
     let cancelled = false;

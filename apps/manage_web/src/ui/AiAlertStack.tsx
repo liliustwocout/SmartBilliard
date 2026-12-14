@@ -1,6 +1,7 @@
 import { useCameraAiContext } from '../cameraAiContext';
 import { Button } from './components';
 import { Mascot } from './Mascot';
+import { navigate } from '../router';
 
 const MAX_ALERT_CARDS = 3;
 
@@ -70,7 +71,7 @@ export function AiAlertStack() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => { window.location.hash = isOwner ? '#/camera-ai' : '#/'; }}
+              onClick={() => { navigate(isOwner ? '#/camera-ai' : '#/'); }}
             >
               Xem camera
             </Button>
@@ -104,7 +105,7 @@ export function AiAlertStack() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => { window.location.hash = '#/'; }}
+              onClick={() => { navigate('#/'); }}
             >
               Xem bàn
             </Button>

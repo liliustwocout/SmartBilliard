@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { ApiError, api, setCsrfToken } from './api';
 import type { AuthUser } from './api';
+import { currentHash, navigate } from './router';
 
 type AuthState = { status: 'loading' } | { status: 'anonymous'; offline?: string } | { status: 'ready'; user: AuthUser };
 
@@ -37,11 +38,11 @@ function consumePendingRoute(): string | null {
 function resetEntryHash() {
   const pending = consumePendingRoute();
   if (pending) {
-    window.location.hash = pending;
+    navigate(pending);
     return;
   }
-  if (window.location.hash === '#/login' || window.location.hash === '#/play') {
-    window.location.hash = '#/';
+  if (currentHash() === '#/login' || currentHash() === '#/play') {
+    navigate('#/');
   }
 }
 
@@ -84,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register: async (venueSlug, displayName, phone, password) => {
       const user = await api<AuthUser>('/auth/register', { body: { venue_slug: venueSlug, display_name: displayName, phone, password } });
       const pending = consumePendingRoute();
-      if (pending) window.location.hash = pending;
+      if (pending) navigate(pending);
       accept(user);
     },
     joinGuest: async (nickname, venueSlug) => {
@@ -101,9 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setCsrfToken('');
         if (current) {
           if (current.role === 'customer') {
-            window.location.hash = current.is_guest ? '#/' : current.venue?.slug ? `#/c/${current.venue.slug}` : '#/';
+            navigate(current.is_guest ? '#/' : current.venue?.slug ? `#/c/${current.venue.slug}` : '#/');
           } else {
-            window.location.hash = '#/login';
+            navigate('#/login');
           }
         }
         setState({ status: 'anonymous' });

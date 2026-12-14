@@ -102,14 +102,16 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export function mobileTabsFor(role: Role): string[] {
   if (role === 'platform_admin') return ['#/', '#/venues', '#/audit'];
-  if (role === 'owner' || role === 'staff') return ['#/', '#/bookings', '#/customers', '#/checkin-code'];
+  if (role === 'owner' || role === 'staff') return ['#/', '#/history', '#/reports'];
   return [];
 }
 
+/** Nhóm mục mở từ tab "Quản lý" trên điện thoại (chủ quán, nhân viên). */
+export const MANAGE_GROUP = 'Thiết lập quán';
+
 function mobileTabLabel(item: NavItem, role: Role): string {
   if (item.href === '#/' && role !== 'platform_admin') return 'Bàn';
-  if (item.href === '#/customers') return 'Khách';
-  if (item.href === '#/checkin-code') return 'Check-in';
+  if (item.href === '#/history') return 'Lịch sử';
   return item.label;
 }
 
@@ -150,6 +152,12 @@ function TabIcon({ href, role }: { href: string; role?: Role }) {
         <path d="M14 14h2.5v2.5M19.5 14v6h-5.5" />
       </>
     );
+  } else if (href === '#/history') {
+    glyph = <path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4zM9 8h6M9 11.5h6M9 15h3.5" />;
+  } else if (href === '#/reports') {
+    glyph = <path d="M4 20h16M6.5 20v-6M11 20V9M15.5 20v-8M20 20V5" />;
+  } else if (href === 'manage') {
+    glyph = <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />;
   } else if (href === '#/venues') {
     glyph = <path d="M4 9.5 5.5 4.5h13L20 9.5M5 9.5V20h14V9.5M9.5 20v-5.5h5V20" />;
   } else if (href === '#/audit') {
@@ -241,7 +249,9 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const { state, logout } = useAuth();
   const [muted, setMuted] = useMascotMuted();
   const isMobile = useMediaQuery('(max-width: 899px)');
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheet, setSheet] = useState<'more' | 'manage' | null>(null);
+  const sheetOpen = sheet !== null;
+  const setSheetOpen = (open: boolean) => { if (!open) setSheet(null); };
   const [pwdOpen, setPwdOpen] = useState(false);
   const sheetRef = useRef<HTMLDialogElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -262,11 +272,17 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const tabItems = tabHrefs
     .map(href => items.find(i => i.href === href))
     .filter((i): i is NavItem => Boolean(i));
-  const sheetItems = items.filter(i => !tabSet.has(i.href));
+  // Chủ quán/nhân viên: tab "Quản lý" gom nhóm Thiết lập quán; "Thêm" giữ mọi mục còn lại.
+  const operator = user?.role === 'owner' || user?.role === 'staff';
+  const manageItems = operator ? items.filter(i => i.group === MANAGE_GROUP && !tabSet.has(i.href)) : [];
+  const manageSet = new Set(manageItems.map(i => i.href));
+  const moreItems = items.filter(i => !tabSet.has(i.href) && !manageSet.has(i.href));
+  const sheetItems = sheet === 'manage' ? manageItems : moreItems;
   const activeItem = items.find(i => i.active(route));
   const activeTab = tabItems.find(i => i.active(route));
+  const manageActive = manageItems.some(i => i.active(route));
   const mobilePageLabel = activeTab && user ? mobileTabLabel(activeTab, user.role) : activeItem?.label;
-  const moreActive = !activeTab;
+  const moreActive = !activeTab && !manageActive;
   const routeKey = route.name === 'venue' ? `venue:${route.id}` : route.name === 'customer-entry' ? `c:${route.slug}` : route.name;
 
   useEffect(() => { setSheetOpen(false); }, [routeKey, isMobile]);
@@ -338,12 +354,24 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                 <span>{mobileTabLabel(item, user.role)}</span>
               </a>
             ))}
+            {manageItems.length > 0 && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={sheet === 'manage'}
+                aria-current={manageActive ? 'page' : undefined}
+                onClick={() => setSheet('manage')}
+              >
+                <TabIcon href="manage" />
+                <span>Quản lý</span>
+              </button>
+            )}
             <button
               type="button"
               aria-haspopup="dialog"
-              aria-expanded={sheetOpen}
+              aria-expanded={sheet === 'more'}
               aria-current={moreActive ? 'page' : undefined}
-              onClick={() => setSheetOpen(true)}
+              onClick={() => setSheet('more')}
             >
               <TabIcon href="more" />
               <span>Thêm</span>
@@ -352,7 +380,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
           <dialog
             ref={sheetRef}
             className="sheet"
-            aria-label="Thêm"
+            aria-label={sheet === 'manage' ? 'Quản lý' : 'Thêm'}
             onClose={closeSheet}
             onCancel={closeSheet}
             onClick={e => { if (e.target === e.currentTarget) closeSheet(); }}
@@ -361,15 +389,22 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
             {sheetOpen && (
               <div className="sheet-body">
                 <div className="sheet-head">
-                  <div className="sheet-user">
-                    <strong>{user.display_name}</strong>
-                    <span>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</span>
-                    {planLine && <span className="plan-line">{planLine}</span>}
-                  </div>
+                  {sheet === 'manage' ? (
+                    <div className="sheet-user">
+                      <strong>Quản lý quán</strong>
+                      {user.venue && <span>{user.venue.name}</span>}
+                    </div>
+                  ) : (
+                    <div className="sheet-user">
+                      <strong>{user.display_name}</strong>
+                      <span>{ROLE_LABEL[user.role]}{user.venue ? ` · ${user.venue.name}` : ''}</span>
+                      {planLine && <span className="plan-line">{planLine}</span>}
+                    </div>
+                  )}
                   <Button variant="ghost" className="sheet-close" aria-label="Đóng" onClick={closeSheet}>✕</Button>
                 </div>
                 {sheetItems.length > 0 && (
-                  <nav className="sheet-nav" aria-label="Mục khác">
+                  <nav className="sheet-nav" aria-label={sheet === 'manage' ? 'Quản lý quán' : 'Mục khác'}>
                     {buildSections(sheetItems).map(section => section.group ? (
                       <div key={section.group} className="sheet-group">
                         <div className="sheet-group-label">{section.group}</div>
@@ -388,15 +423,15 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
                     ))}
                   </nav>
                 )}
-                <InstallGuide />
-                <div className="sheet-settings">
+                {sheet === 'more' && <InstallGuide />}
+                {sheet === 'more' && <div className="sheet-settings">
                   <ThemeToggle />
                   <Button variant="ghost" aria-pressed={muted} onClick={() => setMuted(!muted)}>
                     {muted ? 'Bật Billy' : 'Tắt Billy'}
                   </Button>
                   <Button variant="ghost" onClick={() => { closeSheet(); setPwdOpen(true); }}>Đổi mật khẩu</Button>
                   <Button variant="ghost" onClick={() => { closeSheet(); void logout(); }}>Đăng xuất</Button>
-                </div>
+                </div>}
               </div>
             )}
           </dialog>

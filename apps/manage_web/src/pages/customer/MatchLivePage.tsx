@@ -7,6 +7,7 @@ import { dateTime } from '../../format';
 import { GAME_LABEL, MATCH_MODE_LABEL, MATCH_STATUS_LABEL, RATING_STATUS_LABEL } from '../../labels';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { shareUrl } from '../../router';
 
 const POLL_MS = 4000;
 
@@ -188,7 +189,7 @@ export function MatchLivePage({ matchId }: { matchId: string }) {
         body: { enabled: !clip.share_token },
       });
       if (updated.share_token) {
-        const link = `${window.location.origin}${window.location.pathname}#/h/${updated.share_token}`;
+        const link = shareUrl(`#/h/${updated.share_token}`);
         try { await navigator.clipboard.writeText(link); toast('success', 'Đã tạo & sao chép link chia sẻ Highlight.'); }
         catch { toast('success', 'Đã bật link chia sẻ Highlight.'); }
       } else {

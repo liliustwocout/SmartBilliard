@@ -5,6 +5,7 @@ import { useAuth } from '../../auth';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton, useToast } from '../../ui/components';
+import { shareUrl } from '../../router';
 
 export function MyHighlightsPage() {
   const { state } = useAuth();
@@ -31,7 +32,7 @@ export function MyHighlightsPage() {
         body: { enabled: !clip.share_token },
       });
       if (updated.share_token) {
-        const link = `${window.location.origin}${window.location.pathname}#/h/${updated.share_token}`;
+        const link = shareUrl(`#/h/${updated.share_token}`);
         try { await navigator.clipboard.writeText(link); toast('success', 'Đã sao chép link chia sẻ.'); }
         catch { toast('success', 'Đã bật link chia sẻ.'); }
       } else {

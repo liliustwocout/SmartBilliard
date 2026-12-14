@@ -44,8 +44,8 @@ function mock(routes: MockRoute[]) {
 
 describe('mobile layout and navigation', () => {
   it('mobileTabsFor gives operators and admins their main tabs', () => {
-    expect(mobileTabsFor('owner')).toEqual(['#/', '#/bookings', '#/customers', '#/checkin-code']);
-    expect(mobileTabsFor('staff')).toEqual(['#/', '#/bookings', '#/customers', '#/checkin-code']);
+    expect(mobileTabsFor('owner')).toEqual(['#/', '#/history', '#/reports']);
+    expect(mobileTabsFor('staff')).toEqual(['#/', '#/history', '#/reports']);
     expect(mobileTabsFor('platform_admin')).toEqual(['#/', '#/venues', '#/audit']);
   });
 
@@ -60,17 +60,45 @@ describe('mobile layout and navigation', () => {
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Điều hướng nhanh' });
     expect(within(nav).getByRole('link', { name: 'Bàn' }).getAttribute('href')).toBe('#/');
-    expect(within(nav).getByRole('link', { name: 'Đặt bàn' }).getAttribute('href')).toBe('#/bookings');
-    expect(within(nav).getByRole('link', { name: 'Khách' }).getAttribute('href')).toBe('#/customers');
-    expect(within(nav).getByRole('link', { name: 'Check-in' }).getAttribute('href')).toBe('#/checkin-code');
+    const history = within(nav).getByRole('link', { name: 'Lịch sử' });
+    expect(history.getAttribute('href')).toBe('#/history');
+    expect(history.getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Báo cáo' }).getAttribute('href')).toBe('#/reports');
+    expect(within(nav).getAllByRole('link').map(a => a.textContent)).toEqual(['Bàn', 'Lịch sử', 'Báo cáo']);
 
+    // Quản lý: chỉ nhóm thiết lập quán, không có phần tài khoản.
+    fireEvent.click(within(nav).getByRole('button', { name: 'Quản lý' }));
+    const manage = screen.getByRole('dialog', { name: 'Quản lý' });
+    expect(within(manage).getByRole('link', { name: 'Bàn và giá' })).toBeTruthy();
+    expect(within(manage).getByRole('link', { name: 'Nhân viên' })).toBeTruthy();
+    expect(within(manage).queryByRole('link', { name: 'Đặt bàn' })).toBeNull();
+    expect(within(manage).queryByRole('button', { name: 'Đăng xuất' })).toBeNull();
+    fireEvent.click(within(manage).getByRole('button', { name: 'Đóng' }));
+
+    // Thêm: mọi mục còn lại + tài khoản.
     const more = within(nav).getByRole('button', { name: 'Thêm' });
-    expect(more.getAttribute('aria-current')).toBe('page');
-
+    expect(more.getAttribute('aria-current')).toBeNull();
     fireEvent.click(more);
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('link', { name: 'Lịch sử phiên' })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Thêm' });
+    for (const name of ['Đặt bàn', 'Khách hàng', 'Mã check-in', 'Nhật ký']) {
+      expect(within(dialog).getByRole('link', { name })).toBeTruthy();
+    }
+    expect(within(dialog).queryByRole('link', { name: 'Bàn và giá' })).toBeNull();
+    expect(within(dialog).queryByRole('link', { name: 'Lịch sử phiên' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Đăng xuất' })).toBeTruthy();
+  });
+
+  it('Quản lý tab is highlighted on a settings page', async () => {
+    stubMobileMatchMedia();
+    window.location.hash = '#/staff';
+    mock([
+      ['GET /api/auth/me', () => json(owner)],
+      ['GET /api/hints', () => json({ server_time: '2026-11-30T12:00:00Z', hints: [] })],
+    ]);
+    render(<App />);
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng nhanh' });
+    expect(within(nav).getByRole('button', { name: 'Quản lý' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('button', { name: 'Thêm' }).getAttribute('aria-current')).toBeNull();
   });
 
   it('admin gets admin tabs', async () => {

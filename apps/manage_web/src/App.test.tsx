@@ -6,6 +6,7 @@ import { setCsrfToken } from './api';
 import type { AuthUser } from './api';
 import { applyTheme, currentTheme } from './theme';
 import { Badge, Button, DataTable, EmptyState, Field, TableCard } from './ui/components';
+import { currentHash } from './router';
 
 const owner: AuthUser = {
   id: 2, role: 'owner', login: 'owner-a', display_name: 'Chủ quán A', must_change_password: false,
@@ -76,11 +77,11 @@ describe('authentication flow', () => {
     expect(await screen.findByText('Chủ quán A')).toBeTruthy();
     expect(screen.getByText(/Chủ quán · Quán A/)).toBeTruthy();
     expect(await screen.findByText('Quán chưa có bàn nào')).toBeTruthy();
-    expect(window.location.hash).toBe('#/');
+    expect(currentHash()).toBe('#/');
 
     fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     expect(await screen.findByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
-    expect(window.location.hash).toBe('#/login');
+    expect(currentHash()).toBe('#/login');
     const logout = calls.find(c => c.key === 'POST /api/auth/logout');
     expect((logout?.init?.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-123');
   });
