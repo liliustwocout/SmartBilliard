@@ -21,12 +21,14 @@ export interface AuthUser {
   is_guest?: boolean; is_trial?: boolean;
   permissions?: StaffPermission[];
   position?: StaffPosition | null;
-  venue: { id: number; name: string; slug: string } | null; csrf_token: string;
+  venue: ({ id: number; name: string; slug: string } & Partial<VenuePlanInfo>) | null; csrf_token: string;
 }
+export type PlanCode = 'BASIC' | 'STANDARD' | 'PREMIUM';
+export interface VenuePlanInfo { plan: PlanCode; plan_expires_at: string | null; effective_plan: PlanCode; features: string[] }
 export interface PublicGuest { enabled: boolean; venue_name: string | null }
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
 let csrfToken = '';
@@ -44,7 +46,8 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new ApiError(typeof error.detail === 'string' ? error.detail : `Yêu cầu thất bại (${response.status})`, response.status);
+    throw new ApiError(typeof error.detail === 'string' ? error.detail : `Yêu cầu thất bại (${response.status})`, response.status,
+      typeof error.code === 'string' ? error.code : undefined);
   }
   return response.json() as Promise<T>;
 }
@@ -55,7 +58,7 @@ export async function fetchHealth(timeoutMs = 5000): Promise<Health> {
   return body;
 }
 
-export interface VenueSummary {
+export interface VenueSummary extends Partial<VenuePlanInfo> {
   id: number; name: string; slug: string; status: 'ACTIVE' | 'SUSPENDED'; created_at: string;
   counts: { owners: number; staff: number; customers: number };
   owner: { id: number; login: string; display_name: string; status: string; must_change_password: boolean } | null;
@@ -66,6 +69,15 @@ export interface AuditRow {
   id: number; at: string; actor_user_id: number | null; actor_login: string | null; venue_id: number | null; venue_name?: string | null; action: string; target: string | null; detail: Record<string, unknown>;
 }
 export interface Overview { venues: { active: number; suspended: number }; users: { owner: number; staff: number; customer: number } }
+export interface AnalyticsVenueBrief { id: number; name: string; plan: PlanCode; plan_expires_at: string | null }
+export interface AdminAnalytics {
+  days: number; today: string;
+  venues_by_plan: Record<PlanCode, number>; suspended: number; mrr: number;
+  expiring_soon: AnalyticsVenueBrief[]; expired: AnalyticsVenueBrief[];
+  inactive: Array<{ id: number; name: string; last_activity: string | null }>;
+  series: Array<{ date: string; new_venues: number; sessions: number; new_customers: number }>;
+  venues: Array<AnalyticsVenueBrief & { slug: string; status: 'ACTIVE' | 'SUSPENDED'; effective_plan: PlanCode; last_activity: string | null; sessions_30d: number }>;
+}
 export interface CreatedVenue { venue: VenueSummary; owner_temp_password: string }
 
 export type TableType = 'pool' | 'carom' | 'snooker' | 'other';

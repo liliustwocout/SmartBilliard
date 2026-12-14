@@ -25,6 +25,11 @@ const venue: VenueSummary = {
 };
 const customer: CustomerRow = { id: 21, login: '0901111111', display_name: 'An', status: 'ACTIVE', created_at: '2026-11-22T04:00:00Z' };
 
+export const analytics = {
+  days: 30, today: '2026-11-22', venues_by_plan: { BASIC: 1, STANDARD: 0, PREMIUM: 1 }, suspended: 1, mrr: 600000,
+  expiring_soon: [], expired: [], inactive: [], series: [{ date: '2026-11-22', new_venues: 0, sessions: 0, new_customers: 0 }], venues: [],
+};
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 function mock(routes: Array<[string, (init?: RequestInit) => Response]>) {
@@ -40,7 +45,8 @@ function mock(routes: Array<[string, (init?: RequestInit) => Response]>) {
 
 describe('navigation by role', () => {
   it('shows admin links to administrators only', async () => {
-    mock([['GET /api/auth/me', () => json(admin)], ['GET /api/admin/overview', () => json({ venues: { active: 2, suspended: 1 }, users: { owner: 3, staff: 4, customer: 5 } })]]);
+    mock([['GET /api/auth/me', () => json(admin)], ['GET /api/admin/overview', () => json({ venues: { active: 2, suspended: 1 }, users: { owner: 3, staff: 4, customer: 5 } })],
+      ['GET /api/admin/analytics', () => json(analytics)]]);
     render(<App />);
     expect(await screen.findByRole('link', { name: 'Quán' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Nhật ký' })).toBeTruthy();

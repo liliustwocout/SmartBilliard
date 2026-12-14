@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROLES = ("platform_admin", "owner", "staff", "customer")
@@ -19,6 +19,9 @@ class Venue(Base):
     slug: Mapped[str] = mapped_column(String(60), unique=True)
     status: Mapped[str] = mapped_column(String(12), default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime)
+    # Gói: BASIC / STANDARD / PREMIUM (xem plans.py). Hạn là ngày lịch giờ Việt Nam, rỗng = không hạn.
+    plan: Mapped[str] = mapped_column(String(12), default="PREMIUM", server_default="PREMIUM")
+    plan_expires_at: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class User(Base):

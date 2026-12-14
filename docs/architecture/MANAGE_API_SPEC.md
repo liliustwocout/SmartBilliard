@@ -35,13 +35,29 @@ OpenAPI sinh tự động tại `/docs` khi chạy. Tài liệu này ghi **vai t
 | Đường dẫn | Ghi chú |
 |---|---|
 | `GET /overview` | số quán/tài khoản |
-| `GET/POST /venues`, `GET/PATCH /venues/{id}` | tạo quán kèm chủ quán (mật khẩu tạm một lần); `PATCH` đổi tên/`ACTIVE`↔`SUSPENDED` (tạm ngưng thu hồi mọi phiên) |
+| `GET /analytics?days=7\|30\|90` | chỉ số tổng hợp: `venues_by_plan` (quán ACTIVE theo gói hiệu lực), `suspended`, `mrr` (tổng giá tháng theo gói của quán ACTIVE, chưa trừ giảm giá trả trước), `expiring_soon` (hạn trong 14 ngày), `expired`, `inactive` (không có phiên bắt đầu trong 7 ngày), `series` theo ngày giờ Việt Nam (`new_venues`, `sessions`, `new_customers`), `venues` (gói, hạn, phiên gần nhất, `sessions_30d`). Không trả tiền bán hàng của quán. `days` khác → `422` |
+| `GET/POST /venues`, `GET/PATCH /venues/{id}` | tạo quán kèm chủ quán (mật khẩu tạm một lần), nhận `plan` (`BASIC`/`STANDARD`/`PREMIUM`, bỏ trống = `PREMIUM`) và `plan_expires_at` (ngày `YYYY-MM-DD`, không bắt buộc); `PATCH` đổi tên/`ACTIVE`↔`SUSPENDED` (tạm ngưng thu hồi mọi phiên), `plan`, `plan_expires_at` (`null` = bỏ hạn; đổi gói ghi audit `venue_plan_changed`). Thông tin quán có thêm `plan`, `plan_expires_at`, `effective_plan`, `features` |
 | `POST /venues/{id}/owner/reset-password` | mật khẩu tạm mới, thu hồi phiên |
 | `GET /venues/{id}/customers?q=` | tìm không dấu |
 | `PATCH /users/{id}/status` | khoá/mở khoá chủ quán, nhân viên, khách (không áp dụng cho admin) |
 | `GET /audit?limit=` | nhật ký hoạt động |
 
 Quà chơi thử: `GET /api/admin/guest-wheel` trả `{enabled, venue_name, wheel_enabled, prizes, total_bp}`; `PUT` nhận `{wheel_enabled, prizes}` cùng luật với `PUT /wheel` của chủ quán, trả 404 khi chế độ chơi thử tắt.
+
+## Gói của quán
+
+Ba gói: `BASIC` (Cơ bản), `STANDARD` (Tiêu chuẩn), `PREMIUM` (Cao cấp); gói cao gồm gói thấp. Bảng tính năng ở `apps/manage_api/plans.py`. Gói hiệu lực = gói đã gán nếu chưa qua hết ngày `plan_expires_at` (giờ Việt Nam), ngược lại `BASIC`. CSDL cũ tự thêm cột với gói `PREMIUM`.
+
+| Feature | Gói tối thiểu | Đường dẫn sau `/api/venues/{id}/` bị chặn |
+|---|---|---|
+| `staff_ops` | STANDARD | `shifts*`, `attendance*`, `my/attendance*`, `reports/timesheet*`, `handovers*`, `staff-settings` |
+| `report_export` | STANDARD | `reports/export.csv` |
+| `loyalty` | STANDARD | `my/game`, `my/checkin`, `my/spins*`, `game-settings`, `networks`, `wheel`, `checkin-code`, `game-stats` |
+| `booking` | STANDARD | `booking-settings`, `opening-hours`, `availability`, `bookings*`, `my/bookings*` |
+| `matches` | STANDARD | `matches*`, `my/matches`, `leaderboard`, `match-settings`, `tables/{id}/qr*`, `tables/by-code/*` |
+| `camera_ai` | PREMIUM | `alert-settings`, `alerts*`, `highlights*`, `my/highlights`, `matches/{id}/highlights`, `edge-agents*`; Edge agent (`/api/edge/*`) của quán thiếu gói cũng bị chặn |
+
+Thiếu gói → `403` `{"detail": "...", "code": "plan_required", "feature": "...", "required_plan": "..."}`. Quầy (bàn, mở bàn, tính tiền, món, khách tại quầy, lịch sử, báo cáo doanh thu, tài khoản nhân viên) dùng được ở mọi gói; hạ gói không đụng phiên đang chơi. `GET /api/auth/me`, `GET /api/venues/{id}` có `venue.features`; `GET /api/public/venues/{slug}` có `features`.
 
 ## Vận hành quán (`/api/venues/{venue_id}`)
 

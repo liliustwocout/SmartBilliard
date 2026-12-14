@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
-import type { CustomerRow, Page, VenueSummary } from '../../api';
+import type { CustomerRow, Page, PlanCode, VenueSummary } from '../../api';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
-import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, Modal, Skeleton, useToast } from '../../ui/components';
+import { FEATURE_PHRASE, featuresLost, PLAN_LABEL } from '../../plans';
+import { isoToVn, PlanBadge, PlanPicker } from '../../ui/PlanPicker';
 import { CredentialsDialog } from '../../ui/CredentialsDialog';
 import { VenueStatusBadge } from './AdminVenuesPage';
 
@@ -23,6 +25,26 @@ export function AdminVenueDetailPage({ venueId }: { venueId: number }) {
   const [pending, setPending] = useState<Pending>(null);
   const [credentials, setCredentials] = useState<{ login: string; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [planDraft, setPlanDraft] = useState<PlanCode>('BASIC');
+  const [expiresDraft, setExpiresDraft] = useState('');
+  const [confirmDowngrade, setConfirmDowngrade] = useState(false);
+
+  function openPlan() {
+    setPlanDraft(venue.data?.plan ?? 'PREMIUM');
+    setExpiresDraft(venue.data?.plan_expires_at ?? '');
+    setPlanOpen(true);
+  }
+
+  async function savePlan() {
+    setConfirmDowngrade(false);
+    await run(async () => {
+      await api(`/admin/venues/${venueId}`, { method: 'PATCH', body: { plan: planDraft, plan_expires_at: expiresDraft || null } });
+      toast('success', `Đã chuyển sang gói ${PLAN_LABEL[planDraft]}.`);
+      setPlanOpen(false);
+      venue.reload();
+    });
+  }
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -82,6 +104,12 @@ export function AdminVenueDetailPage({ venueId }: { venueId: number }) {
           <div className="num muted">{v.owner?.login}</div>
           {v.owner?.must_change_password && <Badge tone="warn">Chưa đổi mật khẩu tạm</Badge>}
         </Card>
+        <Card flat>
+          <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Gói</span><Button size="sm" onClick={openPlan}>Đổi gói</Button></div>
+          {v.plan ? <PlanBadge venue={v} /> : <span className="muted">—</span>}
+          <div className="muted">{v.plan_expires_at ? `Hạn đến ${isoToVn(v.plan_expires_at)}` : 'Không giới hạn thời gian'}</div>
+          {v.effective_plan && v.plan && v.effective_plan !== v.plan && <Badge tone="warn">Đang chạy như gói {PLAN_LABEL[v.effective_plan]}</Badge>}
+        </Card>
         <Card flat><div className="muted">Nhân viên</div><div className="num stat">{v.counts.staff}</div></Card>
         <Card flat><div className="muted">Khách hàng</div><div className="num stat">{v.counts.customers}</div></Card>
       </div>
@@ -109,6 +137,21 @@ export function AdminVenueDetailPage({ venueId }: { venueId: number }) {
 
       <ConfirmDialog open={current !== null} title={current?.title ?? ''} description={current?.description ?? ''}
         confirmLabel={current?.label ?? ''} danger={current?.danger} onCancel={() => setPending(null)} onConfirm={() => void confirmAction()} />
+      <Modal open={planOpen} title={`Gói của ${v.name}`} onClose={() => setPlanOpen(false)}
+        actions={<>
+          <Button variant="ghost" onClick={() => setPlanOpen(false)}>Huỷ</Button>
+          <Button variant="primary" loading={busy}
+            onClick={() => (v.plan && featuresLost(v.plan, planDraft).length > 0 ? setConfirmDowngrade(true) : void savePlan())}>Lưu gói</Button>
+        </>}>
+        <div className="stack">
+          <PlanPicker value={planDraft} onChange={setPlanDraft} />
+          <Field label="Hạn gói (không bắt buộc)" type="date" value={expiresDraft} onChange={e => setExpiresDraft(e.target.value)}
+            hint="Sau ngày này quán tự chạy như gói Cơ bản. Xoá ngày để bỏ giới hạn." />
+        </div>
+      </Modal>
+      <ConfirmDialog open={confirmDowngrade} title={`Hạ ${v.name} xuống gói ${PLAN_LABEL[planDraft]}?`}
+        description={`Quán sẽ không dùng được: ${v.plan ? featuresLost(v.plan, planDraft).map(f => FEATURE_PHRASE[f]).join('; ') : ''}. Dữ liệu cũ và bàn đang chơi được giữ nguyên.`}
+        confirmLabel="Hạ gói" danger onCancel={() => setConfirmDowngrade(false)} onConfirm={() => void savePlan()} />
       <CredentialsDialog open={credentials !== null} title="Mật khẩu tạm mới" login={credentials?.login ?? ''}
         password={credentials?.password ?? ''} onClose={() => setCredentials(null)} />
     </>

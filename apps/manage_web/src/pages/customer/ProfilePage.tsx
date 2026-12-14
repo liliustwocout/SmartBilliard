@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from '../../api';
 import type { GameState, MyMatchesResponse } from '../../api';
 import { useAuth } from '../../auth';
+import { hasFeature } from '../../plans';
 import { eloTierTone } from '../../labels';
 import { useMascotMuted } from '../../mascotPrefs';
 import { useLoad } from '../../useLoad';
@@ -20,18 +21,20 @@ export function ProfilePage() {
   const isGuest = Boolean(user?.is_guest);
   const isTrial = Boolean(user?.is_guest && user?.is_trial !== false);
   const isQrGuest = Boolean(user?.is_guest && user?.is_trial === false);
-  const game = useLoad(() => api<GameState>(`/venues/${venueId}/my/game`), [venueId]);
+  const loyalty = hasFeature(user, 'loyalty');
+  const canMatch = hasFeature(user, 'matches');
+  const game = useLoad(() => (loyalty ? api<GameState>(`/venues/${venueId}/my/game`) : Promise.resolve(null)), [venueId, loyalty]);
   const [rating, setRating] = useState<MyMatchesResponse['rating']>(null);
   const [changing, setChanging] = useState(false);
 
   useEffect(() => {
-    if (!venueId || isGuest) { setRating(null); return; }
+    if (!venueId || isGuest || !canMatch) { setRating(null); return; }
     let cancelled = false;
     api<MyMatchesResponse>(`/venues/${venueId}/my/matches?limit=1`)
       .then(res => { if (!cancelled) setRating(res.rating); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [venueId, isGuest]);
+  }, [venueId, isGuest, canMatch]);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -96,10 +99,10 @@ export function ProfilePage() {
       )}
 
       <nav className="menu-list" aria-label="Tài khoản">
-        <a href="#/my/rank"><span>Bảng xếp hạng Elo</span><span aria-hidden="true">›</span></a>
-        <a href="#/my/matches"><span>Lịch sử thi đấu QR</span><span aria-hidden="true">›</span></a>
-        <a href="#/my/highlights"><span>Video Highlight của tôi</span><span aria-hidden="true">›</span></a>
-        {!isQrGuest && <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>}
+        {canMatch && <a href="#/my/rank"><span>Bảng xếp hạng Elo</span><span aria-hidden="true">›</span></a>}
+        {canMatch && <a href="#/my/matches"><span>Lịch sử thi đấu QR</span><span aria-hidden="true">›</span></a>}
+        {hasFeature(user, 'camera_ai') && <a href="#/my/highlights"><span>Video Highlight của tôi</span><span aria-hidden="true">›</span></a>}
+        {!isQrGuest && hasFeature(user, 'booking') && <a href="#/my/bookings"><span>Lịch đặt bàn</span><span aria-hidden="true">›</span></a>}
         {!isQrGuest && <a href="#/my/history"><span>Lịch sử chơi</span><span aria-hidden="true">›</span></a>}
         <a href="#/my/wallet"><span>Ví và voucher</span><span aria-hidden="true">›</span></a>
       </nav>

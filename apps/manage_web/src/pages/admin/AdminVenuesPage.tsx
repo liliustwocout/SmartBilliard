@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../../api';
-import type { CreatedVenue, Page, VenueSummary } from '../../api';
+import type { CreatedVenue, Page, PlanCode, VenueSummary } from '../../api';
 import { dateTime } from '../../format';
 import { useLoad } from '../../useLoad';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Modal, Skeleton, useToast } from '../../ui/components';
 import { CredentialsDialog } from '../../ui/CredentialsDialog';
+import { PlanBadge, PlanPicker } from '../../ui/PlanPicker';
 
 const PAGE = 20;
 
@@ -18,10 +19,12 @@ function CreateVenueModal({ open, onClose, onCreated }: { open: boolean; onClose
   const [slug, setSlug] = useState('');
   const [ownerLogin, setOwnerLogin] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [plan, setPlan] = useState<PlanCode>('BASIC');
+  const [expires, setExpires] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (open) { setName(''); setSlug(''); setOwnerLogin(''); setOwnerName(''); setError(''); } }, [open]);
+  useEffect(() => { if (open) { setName(''); setSlug(''); setOwnerLogin(''); setOwnerName(''); setPlan('BASIC'); setExpires(''); setError(''); } }, [open]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -29,7 +32,7 @@ function CreateVenueModal({ open, onClose, onCreated }: { open: boolean; onClose
     setBusy(true); setError('');
     try {
       onCreated(await api<CreatedVenue>('/admin/venues', {
-        body: { name, slug: slug.trim() || null, owner: { login: ownerLogin, display_name: ownerName } },
+        body: { name, slug: slug.trim() || null, owner: { login: ownerLogin, display_name: ownerName }, plan, plan_expires_at: expires || null },
       }));
     } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   }
@@ -42,6 +45,9 @@ function CreateVenueModal({ open, onClose, onCreated }: { open: boolean; onClose
           hint="Chữ thường, số, dấu gạch ngang. Để trống để tự tạo từ tên quán." />
         <Field label="Tên chủ quán" value={ownerName} onChange={e => setOwnerName(e.target.value)} />
         <Field label="Tên đăng nhập của chủ quán" value={ownerLogin} onChange={e => setOwnerLogin(e.target.value)} hint="Email hoặc số điện thoại." />
+        <PlanPicker value={plan} onChange={setPlan} />
+        <Field label="Hạn gói (không bắt buộc)" type="date" value={expires} onChange={e => setExpires(e.target.value)}
+          hint="Sau ngày này quán tự chạy như gói Cơ bản. Để trống nếu không giới hạn." />
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={onClose}>Huỷ</Button>
@@ -92,6 +98,7 @@ export function AdminVenuesPage() {
             columns={[
               { key: 'name', header: 'Quán', render: v => <a href={`#/venues/${v.id}`}><strong>{v.name}</strong></a> },
               { key: 'slug', header: 'Địa chỉ', render: v => <span className="num">{v.slug}</span> },
+              { key: 'plan', header: 'Gói', render: v => <PlanBadge venue={v} /> },
               { key: 'owner', header: 'Chủ quán', render: v => v.owner ? `${v.owner.display_name} (${v.owner.login})` : '—' },
               { key: 'staff', header: 'Nhân viên', align: 'right', render: v => <span className="num">{v.counts.staff}</span> },
               { key: 'customers', header: 'Khách', align: 'right', render: v => <span className="num">{v.counts.customers}</span> },

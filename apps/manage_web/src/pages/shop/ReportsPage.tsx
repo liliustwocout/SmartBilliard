@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api';
 import type { RevenueReport } from '../../api';
 import { useAuth } from '../../auth';
+import { hasFeature } from '../../plans';
 import { addDays, money, todayVN } from '../../format';
 import { useLoad } from '../../useLoad';
 import { BarChart } from '../../ui/BarChart';
@@ -53,7 +54,7 @@ export function ReportsPage() {
     <>
       <div className="page-head">
         <h1>Báo cáo doanh thu</h1>
-        {isOwner && <a className="btn btn-secondary" href={`/api/venues/${venueId}/reports/export.csv?${query}`} download>Xuất CSV hoá đơn</a>}
+        {isOwner && hasFeature(user, 'report_export') && <a className="btn btn-secondary" href={`/api/venues/${venueId}/reports/export.csv?${query}`} download>Xuất CSV hoá đơn</a>}
       </div>
 
       <div className="stack">
