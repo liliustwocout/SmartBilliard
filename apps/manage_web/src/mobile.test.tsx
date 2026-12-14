@@ -208,7 +208,7 @@ describe('mobile layout and navigation', () => {
 
     const footer = dialog.querySelector('.modal-actions') as HTMLElement;
     expect(footer).toBeTruthy();
-    expect(within(footer).getByRole('button', { name: /^Đã thu/ })).toBeTruthy();
+    expect(within(footer).getByRole('button', { name: /^Thanh toán/ })).toBeTruthy();
 
     const voidButton = within(dialog).getByRole('button', { name: 'Huỷ phiên mở nhầm…' });
     expect(voidButton.closest('.modal-actions')).toBeNull();

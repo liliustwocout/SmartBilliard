@@ -71,6 +71,7 @@ Ký hiệu: **O** chủ quán, **S** nhân viên, **C** khách.
 | `PATCH /sessions/{id}/items/{item_id}` | O / S(`operate_tables`) | `{quantity}` 0..99: đổi số lượng món đã gọi (0 = bỏ dòng), audit `item_quantity_changed` |
 | `POST /tables`, `PATCH /tables/{id}` | O | giá giờ 0–10.000.000; không ngừng dùng bàn đang chơi |
 | `POST /tables/{id}/open` | O / S(`operate_tables`) | chốt giá giờ (`rate_snapshot`); 409 nếu đã có phiên; truyền `prepaid > 0` yêu cầu thêm quyền `checkout`; kiểm tra đã vào ca nếu bật `require_clock_in_to_operate` |
+| `POST /sessions/{id}/move` | O / S(`operate_tables`) | `{table_id}`: chuyển phiên ACTIVE sang bàn trống cùng quán; giữ `started_at`, `rate_snapshot` (giá lúc mở bàn), món, trả trước; 400 cùng bàn, 409 bàn bận/ngừng/phiên đã chốt; audit `session_moved` |
 | `GET /sessions/{id}/quote?voucher_id=` | O / S(`operate_tables`) | xem trước tiền, món, cọc, voucher khả dụng |
 | `POST /sessions/{id}/checkout` | O / S(`checkout`) | `{payment_method: cash\|transfer, voucher_id?}`; làm tròn lên theo phút; trừ voucher rồi cọc |
 | `POST /sessions/{id}/void` | O / S(`void_session`) | chỉ phiên đang chơi, bắt buộc lý do; ghi audit và bắn Telegram nếu bật |

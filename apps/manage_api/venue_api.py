@@ -58,6 +58,10 @@ class StartTimeBody(BaseModel):
     started_at: datetime
 
 
+class MoveBody(BaseModel):
+    table_id: int
+
+
 class VoidBody(BaseModel):
     reason: str = Field(min_length=3, max_length=200)
 
@@ -324,6 +328,37 @@ def build_venue_api(
                 dedupe_key=f"backdate:{session.id}:{iso(new_start)}",
             )
         return session_view(session, table_name, now, items_sum(db, [session.id]).get(session.id, 0), item_lines(db, session.id))
+
+    @router.post("/sessions/{session_id}/move")
+    def move_session(venue_id: int, session_id: str, body: MoveBody, principal: OperateTables, db: Db):
+        """Chuyển phiên đang chơi sang một bàn trống. Giữ giờ bắt đầu, giá giờ đã chốt, món và tiền trả trước."""
+        session = session_or_404(db, venue_id, session_id)
+        if session.status != "ACTIVE":
+            raise HTTPException(409, "Chỉ chuyển được phiên đang chơi.")
+        target = table_or_404(db, venue_id, body.table_id)
+        if target.id == session.table_id:
+            raise HTTPException(400, "Phiên đang ở bàn này.")
+        if target.status != "ACTIVE":
+            raise HTTPException(409, "Bàn đang ngừng sử dụng.")
+        source = db.get(BilliardTable, session.table_id)
+        now = now_fn()
+        try:
+            moved = db.execute(update(PlaySession)
+                               .where(PlaySession.id == session.id, PlaySession.status == "ACTIVE",
+                                      PlaySession.table_id == source.id)
+                               .values(table_id=target.id))
+        except IntegrityError:  # một phiên ACTIVE mỗi bàn
+            db.rollback()
+            raise HTTPException(409, f"{target.name} đang có phiên chơi.")
+        if moved.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409, "Phiên vừa thay đổi, hãy tải lại.")
+        audit(db, now, "session_moved", actor=principal.user, venue_id=venue_id, target=target.name,
+              detail={"session_id": session.id, "from": source.name, "to": target.name, "rate": session.rate_snapshot})
+        db.commit()
+        db.refresh(session)
+        return session_view(session, target.name, now, items_sum(db, [session.id]).get(session.id, 0),
+                            item_lines(db, session.id), deposit=paid_deposit(db, session))
 
     @router.get("/sessions/{session_id}/quote")
     def session_quote(venue_id: int, session_id: str, _: ReadTables, db: Db, voucher_id: int | None = None):

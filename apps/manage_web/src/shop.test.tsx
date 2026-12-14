@@ -117,9 +117,31 @@ describe('table dashboard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     expect((await within(dialog).findByTestId('quote-amount')).textContent).toBe(money(63000));
     fireEvent.click(within(dialog).getByLabelText('Chuyển khoản'));
-    fireEvent.click(within(dialog).getByRole('button', { name: `Đã thu ${money(63000)}` }));
+    fireEvent.click(within(dialog).getByRole('button', { name: `Thanh toán ${money(63000)}` }));
     expect(await screen.findByText(`Đã thu ${money(64000)} · Bàn 2.`)).toBeTruthy(); // số tiền chốt lấy từ phản hồi
     expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/checkout')).toEqual({ payment_method: 'transfer', voucher_id: null });
+  });
+
+  it('moves a running session to a free table (only free, active tables are offered)', async () => {
+    const moved = { ...session, table_id: 1, table_name: 'Bàn 1' };
+    const calls = mock(staff, [
+      ['GET /api/venues/1/sessions/sess-1/quote', () => json(session)],
+      ['POST /api/venues/1/sessions/sess-1/move', () => json(moved)],
+    ]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
+    await within(dialog).findByTestId('quote-amount');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chuyển bàn' }));
+    const picker = await screen.findByRole('dialog', { name: 'Chuyển Bàn 2 sang bàn khác' });
+    const options = within(picker).getAllByRole('radio');
+    expect(options.map(o => o.querySelector('strong')?.textContent)).toEqual(['Bàn 1']); // không có bàn đang chơi, bàn ngừng
+    const go = within(picker).getByRole('button', { name: 'Chọn bàn' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.click(options[0]);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Chuyển sang Bàn 1' }));
+    expect(await screen.findByText('Đã chuyển Bàn 2 sang Bàn 1.')).toBeTruthy();
+    expect(bodyOf(calls, 'POST /api/venues/1/sessions/sess-1/move')).toEqual({ table_id: 1 });
   });
 
   it('only the owner can void a running session, and it needs a reason', async () => {

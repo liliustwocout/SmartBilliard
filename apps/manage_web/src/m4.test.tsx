@@ -131,7 +131,7 @@ describe('items and customer inside checkout', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Tính tiền Bàn/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết Bàn 2' });
     await within(dialog).findByTestId('quote-amount');
-    fireEvent.click(within(dialog).getByRole('button', { name: `Đã thu ${money(60000)}` }));
+    fireEvent.click(within(dialog).getByRole('button', { name: `Thanh toán ${money(60000)}` }));
     expect((await screen.findByTestId('invoice-total')).textContent).toBe(money(70000));
     expect(screen.getByText('Phấn × 2')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'In hoá đơn' })).toBeTruthy();

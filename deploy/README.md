@@ -50,7 +50,7 @@ cd /opt/smartbilliard/app && sudo -u smartbilliard env PYTHONPATH=. \
 `smartbilliard-update.timer` chạy mỗi 5 phút. VPS tự hỏi GitHub (repo công khai, không cần token):
 
 1. `main` có commit mới không.
-2. Ba job `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Manage API runtime` của GitHub Actions đã đạt hết chưa.
+2. Hai job `Tests (ubuntu-latest)`, `Manage API runtime` của GitHub Actions đã đạt hết chưa.
 3. Tải đúng commit đó, build web (`npm ci --ignore-scripts` khi `package-lock.json` đổi, rồi `vite build`), sao lưu cơ sở dữ liệu, kiểm schema, đổi symlink, khởi động lại, gọi `/api/health`. Web và API lên cùng lúc vì cùng nằm trong `releases/<sha>`.
 
 Build web, sao lưu hoặc kiểm schema lỗi thì bản cũ giữ nguyên. Bản mới không khởi động được thì quay về bản trước. Commit lỗi được ghi vào `failed_sha` và không thử lại; muốn thử lại thì xoá file này.
