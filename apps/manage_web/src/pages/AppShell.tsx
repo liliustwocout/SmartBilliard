@@ -13,7 +13,7 @@ import { MascotDock } from '../ui/MascotDock';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 export type Route =
-  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'my-shifts' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'alerts' } | { name: 'camera-ai'; tab?: 'live' | 'roi' | 'settings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' }
+  | { name: 'home' } | { name: 'login' } | { name: 'play' } | { name: 'wheel-demo' } | { name: 'venues' } | { name: 'venue'; id: number } | { name: 'audit' } | { name: 'guest-wheel' } | { name: 'tables' } | { name: 'history' } | { name: 'staff' } | { name: 'my-shifts' } | { name: 'menu' } | { name: 'customers' } | { name: 'bookings' } | { name: 'matches' } | { name: 'highlights' } | { name: 'alerts' } | { name: 'camera-ai'; tab?: 'live' | 'roi' | 'settings' } | { name: 'my-bookings' } | { name: 'my-history' } | { name: 'my-book' } | { name: 'my-spin' } | { name: 'my-wallet' } | { name: 'my-profile' } | { name: 'my-match'; id: string } | { name: 'my-rank' } | { name: 'my-matches' } | { name: 'my-highlights' } | { name: 'public-highlight'; token: string } | { name: 'table-qr'; code: string } | { name: 'game' } | { name: 'checkin-code' } | { name: 'reports' } | { name: 'tax' }
   | { name: 'customer-entry'; slug: string } | { name: 'design' };
 
 export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
@@ -59,6 +59,7 @@ export function parseRoute(hash: string, dev = import.meta.env.DEV): Route {
   if (path === '/staff') return { name: 'staff' };
   if (path === '/my-shifts') return { name: 'my-shifts' };
   if (path === '/menu') return { name: 'menu' };
+  if (path === '/tax') return { name: 'tax' };
   if (path === '/customers') return { name: 'customers' };
   if (dev && path === '/design') return { name: 'design' };
   return { name: 'home' };
@@ -90,6 +91,7 @@ const NAV: NavItem[] = [
   { href: '#/customers', group: 'Vận hành', label: 'Khách hàng', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_customers'), active: r => r.name === 'customers' },
   { href: '#/menu', group: 'Thiết lập quán', label: 'Menu dịch vụ', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'manage_menu'), active: r => r.name === 'menu' },
   { href: '#/staff', group: 'Thiết lập quán', label: 'Nhân viên', roles: ['owner'], active: r => r.name === 'staff' },
+  { href: '#/tax', group: 'Thiết lập quán', label: 'Thuế', roles: ['owner'], active: r => r.name === 'tax' },
   { href: '#/reports', label: 'Báo cáo', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'view_reports'), active: r => r.name === 'reports' },
   { href: '#/history', group: 'Vận hành', label: 'Lịch sử phiên', roles: ['owner', 'staff'], canAccess: u => hasPermission(u, 'view_today_revenue') || hasPermission(u, 'view_reports'), active: r => r.name === 'history' },
   { href: '#/audit', group: 'Hệ thống', label: 'Nhật ký', roles: ['platform_admin', 'owner'], active: r => r.name === 'audit' },

@@ -28,6 +28,7 @@ from apps.manage_api.payments import provider_for
 from apps.manage_api.payroll_api import build_payroll_api
 from apps.manage_api.shop_api import build_shop_api
 from apps.manage_api.staff_api import build_staff_api
+from apps.manage_api.tax_api import build_tax_api
 from apps.manage_api.telegram_client import TelegramClient
 from apps.manage_api.trial import GuestTrial, build_trial_api
 from apps.manage_api.venue_api import build_venue_api
@@ -138,6 +139,7 @@ def create_app(settings: ManageSettings | None = None,
         )
     )
     app.include_router(build_payroll_api(get_db, require_venue_roles, clock, settings.timezone))
+    app.include_router(build_tax_api(get_db, require_venue_roles, clock, settings.timezone))
     booking_router, public_router = build_booking_api(
         get_db,
         require_venue_roles,

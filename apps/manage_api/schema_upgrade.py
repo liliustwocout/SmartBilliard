@@ -8,7 +8,7 @@ SQLite không sửa được CHECK tại chỗ nên dựng lại bảng theo quy
 from sqlalchemy import Engine, Table
 from sqlalchemy.schema import CreateIndex, CreateTable
 
-from apps.manage_api.models import PlaySession, Venue, WheelPrize
+from apps.manage_api.models import PlaySession, Product, SessionItem, Venue, WheelPrize
 
 
 def _table_sql(conn, name: str) -> str | None:
@@ -34,6 +34,8 @@ ADDED_COLUMNS = [
     # Quán có từ trước khi có gói: Cao cấp, để không mất tính năng đang dùng.
     (Venue.__tablename__, "plan", "VARCHAR(12) NOT NULL DEFAULT 'PREMIUM'"),
     (Venue.__tablename__, "plan_expires_at", "DATE"),
+    (Product.__tablename__, "tax_group", "VARCHAR(16)"),
+    (SessionItem.__tablename__, "tax_group_snapshot", "VARCHAR(16)"),
 ]
 
 

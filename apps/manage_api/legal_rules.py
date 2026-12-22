@@ -26,6 +26,8 @@ class RuleNotFound(LookupError):
 
 _BLLD = "Bộ luật Lao động 2019"
 _INSURANCE = "Luật BHXH 2024, NĐ 188/2025, NĐ 374/2025"
+_HKD = "NĐ 68/2026, sửa bởi NĐ 141/2026"
+_INDUSTRY = "Danh mục ngành nghề hộ kinh doanh (chưa rõ số văn bản đang hiệu lực)"
 _EMPLOYER = {"pension": 1400, "sickness": 300, "accident": 50, "health": 300, "unemployment": 100}
 
 RULES: tuple[Rule, ...] = (
@@ -57,12 +59,27 @@ RULES: tuple[Rule, ...] = (
     Rule("flat_withholding", {"threshold": 5_000_000, "bp": 1000},
          date(2026, 7, 1), None, "NĐ 253/2026, Điều 50 khoản 2"),
     Rule("damage_deduction_cap_bp", 3000, date(2021, 1, 1), None, f"{_BLLD}, Điều 102"),
+    # Thuế hộ kinh doanh: chỉ tính từ kỳ 2027.
+    Rule("tax_threshold", 1_000_000_000, date(2026, 1, 1), None, _HKD),
+    Rule("vat_bp", {"SERVICE": 500, "FOOD_SERVICE": 300, "GOODS": 100}, date(2027, 1, 1), None, _INDUSTRY),
+    Rule("pit_revenue_bp", {"SERVICE": 200, "FOOD_SERVICE": 150, "GOODS": 50}, date(2027, 1, 1), None, _INDUSTRY),
+    Rule("pit_method_choice_max", 10_000_000_000, date(2027, 1, 1), None, "Luật 33/2026"),
+    Rule("pit_income_bp", [[3_000_000_000, 1500], [50_000_000_000, 1700], [None, 2000]],
+         date(2027, 1, 1), None, "NĐ 68/2026"),
+    Rule("pit_reduction", {"bp": 3000, "max_revenue": 10_000_000_000},
+         date(2026, 1, 1), date(2027, 12, 31), "NQ 43/2026, NĐ 398/2026"),
+    Rule("einvoice_register_days", 30, date(2026, 1, 1), None, _HKD),
 )
 
 PAYROLL_RULE_KEYS: tuple[str, ...] = (
     "min_wage_month", "min_wage_hour", "night_premium_bp", "overtime_bp", "night_overtime_extra_bp",
     "overtime_limit_minutes", "insurance_employee_bp", "insurance_employer_bp", "insurance_floor", "insurance_cap",
     "pit_brackets", "pit_deduction", "flat_withholding", "damage_deduction_cap_bp",
+)
+
+TAX_RULE_KEYS: tuple[str, ...] = (
+    "tax_threshold", "vat_bp", "pit_revenue_bp", "pit_method_choice_max", "pit_income_bp", "pit_reduction",
+    "einvoice_register_days",
 )
 
 

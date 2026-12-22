@@ -2,7 +2,7 @@ import type { AuthUser, PlanCode } from './api';
 import type { Route } from './pages/AppShell';
 
 export type { PlanCode };
-export type Feature = 'staff_ops' | 'report_export' | 'loyalty' | 'booking' | 'matches' | 'camera_ai';
+export type Feature = 'staff_ops' | 'report_export' | 'loyalty' | 'booking' | 'matches' | 'tax' | 'camera_ai';
 
 export const PLAN_CODES: PlanCode[] = ['BASIC', 'STANDARD', 'PREMIUM'];
 export const PLAN_LABEL: Record<PlanCode, string> = { BASIC: 'Cơ bản', STANDARD: 'Tiêu chuẩn', PREMIUM: 'Cao cấp' };
@@ -11,7 +11,7 @@ export const PLAN_PRICE: Record<PlanCode, number> = { BASIC: 100000, STANDARD: 2
 export const PLAN_TONE: Record<PlanCode, 'neutral' | 'info' | 'warn'> = { BASIC: 'neutral', STANDARD: 'info', PREMIUM: 'warn' };
 
 export const FEATURE_PLAN: Record<Feature, PlanCode> = {
-  staff_ops: 'STANDARD', report_export: 'STANDARD', loyalty: 'STANDARD', booking: 'STANDARD', matches: 'STANDARD', camera_ai: 'PREMIUM',
+  staff_ops: 'STANDARD', report_export: 'STANDARD', loyalty: 'STANDARD', booking: 'STANDARD', matches: 'STANDARD', tax: 'STANDARD', camera_ai: 'PREMIUM',
 };
 export const FEATURE_LABEL: Record<Feature, string> = {
   staff_ops: 'Ca làm, chấm công, giao ca',
@@ -19,6 +19,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   loyalty: 'Tích điểm, check-in, vòng quay',
   booking: 'Đặt bàn online',
   matches: 'Thi đấu QR',
+  tax: 'Thuế hộ kinh doanh',
   camera_ai: 'Camera AI, cảnh báo, highlight',
 };
 
@@ -29,6 +30,7 @@ export const FEATURE_PHRASE: Record<Feature, string> = {
   loyalty: 'tích điểm, check-in, vòng quay',
   booking: 'đặt bàn online',
   matches: 'thi đấu QR',
+  tax: 'ước tính thuế hộ kinh doanh',
   camera_ai: 'Camera AI, cảnh báo, highlight',
 };
 
@@ -58,6 +60,7 @@ export function routeFeature(route: Route): Feature | null {
     case 'game': case 'checkin-code': case 'my-spin': case 'my-wallet': return 'loyalty';
     case 'highlights': case 'alerts': case 'camera-ai': case 'my-highlights': return 'camera_ai';
     case 'my-shifts': return 'staff_ops';
+    case 'tax': return 'tax';
     default: return null;
   }
 }
@@ -65,7 +68,7 @@ export function routeFeature(route: Route): Feature | null {
 /** Mục menu (href) thuộc tính năng nào. */
 export const NAV_FEATURE: Record<string, Feature> = {
   '#/bookings': 'booking', '#/matches': 'matches', '#/checkin-code': 'loyalty', '#/game': 'loyalty',
-  '#/highlights': 'camera_ai', '#/camera-ai': 'camera_ai', '#/alerts': 'camera_ai', '#/my-shifts': 'staff_ops',
+  '#/highlights': 'camera_ai', '#/camera-ai': 'camera_ai', '#/alerts': 'camera_ai', '#/my-shifts': 'staff_ops', '#/tax': 'tax',
   '#/my/book': 'booking', '#/my/spin': 'loyalty', '#/my/wallet': 'loyalty',
 };
 

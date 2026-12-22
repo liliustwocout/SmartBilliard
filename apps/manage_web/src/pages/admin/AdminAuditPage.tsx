@@ -21,6 +21,7 @@ export const ACTION_LABEL: Record<string, string> = {
   payroll_settings_updated: 'Đổi vùng lương/ngày lễ', payroll_terms_updated: 'Đổi thông tin tính lương', payroll_entry_updated: 'Duyệt tăng ca/ngày nghỉ',
   payroll_adjusted: 'Thêm/xoá khoản lương', payroll_finalized: 'Chốt lương', payroll_reopened: 'Mở lại kỳ lương', payroll_paid: 'Đánh dấu đã trả lương',
   payroll_exported: 'Xuất bảng lương',
+  tax_entry_changed: 'Thêm/xoá số liệu thuế', tax_profile_updated: 'Đổi hồ sơ thuế', tax_exported: 'Xuất số liệu thuế',
   shift_handover_opened: 'Mở két giao ca', shift_handover_closed: 'Chốt két giao ca', shift_handover_reviewed: 'Duyệt biên bản giao ca',
   customer_created: 'Quầy tạo khách', customer_registered: 'Khách tự đăng ký', customer_status_changed: 'Khoá/mở khoá khách',
   customer_password_reset: 'Đặt lại mật khẩu khách', table_created: 'Thêm bàn', table_updated: 'Sửa bàn',

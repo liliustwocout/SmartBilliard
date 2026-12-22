@@ -150,7 +150,7 @@ def run(base: str) -> tuple[int, str]:
     v = f"/api/venues/{vid}"
     table = owner.call("POST", f"{v}/tables", {"name": "Bàn 1", "hourly_rate": 60000})
     owner.call("PUT", f"{v}/opening-hours", {"days": [{"weekday": w, "closed": False, "open_minute": 0, "close_minute": 1440} for w in range(7)]})
-    product = owner.call("POST", f"{v}/products", {"name": "Nước suối", "price": 10000})
+    product = owner.call("POST", f"{v}/products", {"name": "Nước suối", "price": 10000, "tax_group": "FOOD_SERVICE"})
     owner.call("PUT", f"{v}/networks", {"networks": [{"cidr": "127.0.0.1", "label": "Máy smoke"}]})
     settings = owner.call("GET", f"{v}/game-settings")
     owner.call("PUT", f"{v}/game-settings", {**settings, "min_daily_prizes": 1, "max_daily_prizes": 2})
@@ -203,6 +203,14 @@ def run(base: str) -> tuple[int, str]:
     assert [s["net_vnd"] for s in slips] == [final["totals"]["net_vnd"]]
     staff.call("GET", f"{v}/payroll/{pay_month}", expect=403)
     step("chủ quán chốt lương tháng, xuất Excel; nhân viên thấy phiếu lương của mình")
+
+    tax_year = datetime.now(timezone(timedelta(hours=7))).year
+    tax = owner.call("GET", f"{v}/tax/{tax_year}")
+    assert tax["total_vnd"] == paid["amount_vnd"] and tax["unclassified"]["amount_vnd"] == 0
+    assert tax["revenue"]["FOOD_SERVICE"] == 20000 and tax["revenue"]["SERVICE"] == paid["table_amount"]
+    assert owner.call("GET", f"{v}/tax/{tax_year}/export.xlsx").startswith("PK")
+    staff.call("GET", f"{v}/tax/{tax_year}", expect=403)
+    step("trang thuế khớp tiền vừa thu theo nhóm món, xuất Excel, nhân viên không xem được")
 
     customer = Client(base)
     customer.call("POST", "/api/auth/register", {"venue_slug": slug, "display_name": "Khách smoke", "phone": "0912345678", "password": "Khach-Smoke-2026"})

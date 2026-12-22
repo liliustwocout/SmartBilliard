@@ -23,6 +23,7 @@ FEATURE_MIN_PLAN = {
     "loyalty": "STANDARD",
     "booking": "STANDARD",
     "matches": "STANDARD",
+    "tax": "STANDARD",
     "camera_ai": "PREMIUM",
 }
 FEATURE_LABELS = {
@@ -31,6 +32,7 @@ FEATURE_LABELS = {
     "loyalty": "Tích điểm, check-in, vòng quay",
     "booking": "Đặt bàn online",
     "matches": "Thi đấu QR",
+    "tax": "Thuế hộ kinh doanh",
     "camera_ai": "Camera AI, cảnh báo, highlight",
 }
 
@@ -46,6 +48,7 @@ _PATH_RULES: list[tuple[re.Pattern[str], str]] = [
         (r"^my/attendance(/|$)", "staff_ops"),
         (r"^reports/timesheet", "staff_ops"),
         (r"^(payroll|my/payslips)(/|$)", "staff_ops"),
+        (r"^tax(/|$)", "tax"),
         (r"^reports/export\.csv$", "report_export"),
         (r"^my/(game|checkin|spins)(/|$)", "loyalty"),
         (r"^(game-settings|networks|wheel|checkin-code|game-stats)(/|$)", "loyalty"),
