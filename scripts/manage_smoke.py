@@ -192,6 +192,18 @@ def run(base: str) -> tuple[int, str]:
     assert "Nhân viên smoke" in ts_csv and tpl["name"] == "Ca sáng"
     step("mở bàn, gọi món, thu tiền, chốt két giao ca khớp, tan ca và xuất bảng công CSV")
 
+    pay_month = att_out["work_date"][:7]
+    draft = owner.call("GET", f"{v}/payroll/{pay_month}")
+    assert draft["status"] == "DRAFT" and draft["items"][0]["base_vnd"] == 150000
+    assert owner.call("POST", f"{v}/payroll/{pay_month}/finalize", {}, expect=409)["code"] == "payroll_warnings"
+    final = owner.call("POST", f"{v}/payroll/{pay_month}/finalize", {"acknowledged": [i["id"] for i in draft["issues"]]})
+    assert final["status"] == "FINALIZED" and final["totals"]["net_vnd"] == draft["totals"]["net_vnd"]
+    assert owner.call("GET", f"{v}/payroll/{pay_month}/export.xlsx").startswith("PK")
+    slips = staff.call("GET", f"{v}/my/payslips")["items"]
+    assert [s["net_vnd"] for s in slips] == [final["totals"]["net_vnd"]]
+    staff.call("GET", f"{v}/payroll/{pay_month}", expect=403)
+    step("chủ quán chốt lương tháng, xuất Excel; nhân viên thấy phiếu lương của mình")
+
     customer = Client(base)
     customer.call("POST", "/api/auth/register", {"venue_slug": slug, "display_name": "Khách smoke", "phone": "0912345678", "password": "Khach-Smoke-2026"})
     me = customer.call("GET", "/api/auth/me")

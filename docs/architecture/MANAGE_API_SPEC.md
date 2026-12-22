@@ -50,7 +50,7 @@ Ba gói: `BASIC` (Cơ bản), `STANDARD` (Tiêu chuẩn), `PREMIUM` (Cao cấp);
 
 | Feature | Gói tối thiểu | Đường dẫn sau `/api/venues/{id}/` bị chặn |
 |---|---|---|
-| `staff_ops` | STANDARD | `shifts*`, `attendance*`, `my/attendance*`, `reports/timesheet*`, `handovers*`, `staff-settings` |
+| `staff_ops` | STANDARD | `shifts*`, `attendance*`, `my/attendance*`, `reports/timesheet*`, `handovers*`, `staff-settings`, `payroll*`, `my/payslips*` |
 | `report_export` | STANDARD | `reports/export.csv` |
 | `loyalty` | STANDARD | `my/game`, `my/checkin`, `my/spins*`, `game-settings`, `networks`, `wheel`, `checkin-code`, `game-stats` |
 | `booking` | STANDARD | `booking-settings`, `opening-hours`, `availability`, `bookings*`, `my/bookings*` |
@@ -100,8 +100,17 @@ Ký hiệu: **O** chủ quán, **S** nhân viên, **C** khách.
 | `GET/POST /shifts/templates`, `PATCH /shifts/templates/{tid}` | đọc: O S; ghi: O | khung ca mẫu hỗ trợ qua nửa đêm (`end_minute <= 1800`) |
 | `GET/POST /shifts/schedules`, `POST /shifts/schedules/copy-week`, `DELETE /shifts/schedules/{sid}` | đọc: O S; ghi: O | phân ca tuần, chống trùng giờ kể cả ca qua đêm, chép lịch từ tuần trước; chặn xoá ca đã chấm công |
 | `GET /my/attendance/status`, `POST /my/attendance/clock-in`, `POST /my/attendance/clock-out` | S (đọc: O S) | chấm công vào/tan ca; xác minh IP qua `VenueNetwork` khi `attendance_mode=wifi`; tối đa 1 ca `OPEN`/nhân viên (unique partial index + atomic `UPDATE`) |
-| `GET /attendance`, `POST /attendance/manual`, `PATCH /attendance/{aid}` | đọc: O S; ghi: O | chủ quán xem toàn bộ, chấm công hộ hoặc sửa giờ (bắt buộc `adjust_reason`, ghi audit) |
-| `GET /reports/timesheet`, `GET /reports/timesheet.csv` | O | tổng hợp bảng công & tạm tính lương; CSV UTF-8 BOM chống chèn công thức |
+| `GET /attendance`, `POST /attendance/manual`, `PATCH /attendance/{aid}` | đọc: O S; ghi: O | chủ quán xem toàn bộ, chấm công hộ hoặc sửa giờ (bắt buộc `adjust_reason`, ghi audit); ghi trả thêm `payroll_locked` khi kỳ lương của ngày đó đã chốt |
+| `GET /reports/timesheet`, `GET /reports/timesheet.csv` | O | tổng hợp bảng công & tạm tính lương chính (lương tháng = đơn giá ÷ ngày công chuẩn × số ngày làm); CSV UTF-8 BOM chống chèn công thức |
+| `GET/PUT /payroll/settings` | O | `region` (`"1"`..`"4"`), `holidays` (danh sách `YYYY-MM-DD`, tối đa 60) |
+| `GET/PUT /payroll/staff/{uid}` | O | thông tin tính lương: `contract` (`none`\|`lt1m`\|`m1_3`\|`ge3m`), `full_time`, `standard_days`, `insured`, `insurance_salary`, `dependants`, `no_withholding`, `night_included`; mức đóng dưới mức tối thiểu → 400 |
+| `GET /payroll/{yyyy-mm}` | O | kỳ `DRAFT` tính lại từ chấm công, không ghi CSDL; kỳ `FINALIZED`/`PAID` đọc bản chụp. Trả `totals`, `issues` (`block`\|`warn`), `items`, `rules`, `rules_verified`. Trước `2026-07` hoặc tháng chưa tới → 400 |
+| `PATCH /payroll/{yyyy-mm}/entries/{uid}` | O | chỉ gửi phần đổi: `paid_leave_days`, `add_rest_dates`, `remove_rest_dates`, `approve`, `unapprove` (khoá `log_id:loại:ngày:phút_đêm:phút`, lấy nguyên từ `overtime[].key`; sửa giờ công làm khoá cũ hết hiệu lực) |
+| `POST /payroll/{yyyy-mm}/adjustments`, `DELETE .../{id}` | O | `kind`: `BONUS`, `ALLOWANCE`, `CORRECTION` (được âm), `ADVANCE`, `DAMAGE`; hai loại `CORRECTION`, `DAMAGE` bắt buộc ghi lý do. Không có loại phạt tiền |
+| `POST /payroll/{yyyy-mm}/finalize` | O | `{acknowledged: [issues[].id]}` là các lưu ý chủ quán đã xem; còn việc phải xử lý → 409 `payroll_blocked`, còn lưu ý chưa xác nhận → 409 `payroll_warnings`, đều kèm `issues`; gọi đồng thời chỉ một lần thành công |
+| `POST /payroll/{yyyy-mm}/reopen`, `.../mark-paid` | O | mở lại kỳ `FINALIZED` cần `reason`; kỳ `PAID` không mở lại; chưa hết tháng thì `mark-paid` → 409. Mọi thao tác ghi audit, không ghi số tiền |
+| `GET /payroll/{yyyy-mm}/export.xlsx`, `export.docx`, `payslips.docx?user_id=` | O | bảng lương Excel (3 trang), bảng ký nhận A4 ngang, phiếu lương mỗi người một trang; kỳ nháp có dòng "BẢN NHÁP"; `Cache-Control: no-store` |
+| `GET /my/payslips`, `GET /my/payslips/{yyyy-mm}.docx` | S | chỉ phiếu đã chốt của chính mình, không có phần quán đóng |
 | `GET /handovers/current`, `POST /handovers/open`, `POST /handovers/{hid}/close`, `GET /handovers`, `POST /handovers/{hid}/review` | mở/chốt/xem: O / S(`checkout`); duyệt: O | mô hình **1 két thu ngân chung theo quán** (unique partial index `status = 'OPEN'` theo `venue_id`); tự tổng hợp tiền mặt/chuyển khoản trong ca; phát cảnh báo Telegram `SHIFT_CASH_VARIANCE` nếu `|variance_vnd| > handover_variance_alert_vnd` |
 
 ## Đặt bàn và cọc giả lập

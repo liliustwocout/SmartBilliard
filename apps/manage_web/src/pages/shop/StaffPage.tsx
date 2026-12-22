@@ -11,10 +11,11 @@ import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, 
 import { CredentialsDialog } from '../../ui/CredentialsDialog';
 import { StaffAttendanceTab } from './StaffAttendanceTab';
 import { StaffHandoverTab } from './StaffHandoverTab';
+import { StaffPayrollTab } from './StaffPayrollTab';
 import { StaffScheduleTab } from './StaffScheduleTab';
 import { StaffTimesheetTab } from './StaffTimesheetTab';
 
-type StaffTab = 'roster' | 'schedule' | 'attendance' | 'timesheet' | 'handover';
+type StaffTab = 'roster' | 'schedule' | 'attendance' | 'timesheet' | 'payroll' | 'handover';
 
 function StaffFormModal({
   venueId,
@@ -322,6 +323,7 @@ export function StaffPage() {
             { id: 'schedule' as const, label: 'Ca & Phân ca' },
             { id: 'attendance' as const, label: 'Chấm công' },
             { id: 'timesheet' as const, label: 'Bảng công' },
+            { id: 'payroll' as const, label: 'Bảng lương' },
             { id: 'handover' as const, label: 'Giao ca' },
           ] : []),
         ]}
@@ -452,6 +454,7 @@ export function StaffPage() {
 
       {tab === 'schedule' && <StaffScheduleTab venueId={venueId} staffList={allStaff} />}
       {tab === 'attendance' && <StaffAttendanceTab venueId={venueId} staffList={allStaff} />}
+      {tab === 'payroll' && <StaffPayrollTab venueId={venueId} />}
       {tab === 'timesheet' && <StaffTimesheetTab venueId={venueId} />}
       {tab === 'handover' && <StaffHandoverTab venueId={venueId} />}
 

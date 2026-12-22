@@ -25,6 +25,7 @@ from apps.manage_api.hints_api import build_hints_api
 from apps.manage_api.match_api import build_match_api
 from apps.manage_api.report_api import build_report_api
 from apps.manage_api.payments import provider_for
+from apps.manage_api.payroll_api import build_payroll_api
 from apps.manage_api.shop_api import build_shop_api
 from apps.manage_api.staff_api import build_staff_api
 from apps.manage_api.telegram_client import TelegramClient
@@ -136,6 +137,7 @@ def create_app(settings: ManageSettings | None = None,
             on_alert=alert_service.emit_async,
         )
     )
+    app.include_router(build_payroll_api(get_db, require_venue_roles, clock, settings.timezone))
     booking_router, public_router = build_booking_api(
         get_db,
         require_venue_roles,

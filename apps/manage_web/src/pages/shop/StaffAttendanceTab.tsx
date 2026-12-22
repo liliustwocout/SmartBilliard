@@ -36,7 +36,7 @@ function AttendanceModal({
   staffList: StaffRow[];
   open: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (payrollLocked: boolean) => void;
 }) {
   const [userId, setUserId] = useState('');
   const [clockIn, setClockIn] = useState('');
@@ -85,9 +85,10 @@ function AttendanceModal({
       payVal = parsed;
     }
     setBusy(true); setError('');
+    let saved: { payroll_locked?: boolean };
     try {
       if (editing) {
-        await api(`/venues/${venueId}/attendance/${editing.id}`, {
+        saved = await api(`/venues/${venueId}/attendance/${editing.id}`, {
           method: 'PATCH',
           body: {
             clock_in_at: cinIso,
@@ -98,7 +99,7 @@ function AttendanceModal({
           },
         });
       } else {
-        await api(`/venues/${venueId}/attendance/manual`, {
+        saved = await api(`/venues/${venueId}/attendance/manual`, {
           body: {
             user_id: Number(userId),
             clock_in_at: cinIso,
@@ -109,7 +110,7 @@ function AttendanceModal({
           },
         });
       }
-      onSaved();
+      onSaved(Boolean(saved.payroll_locked));
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -326,7 +327,12 @@ export function StaffAttendanceTab({ venueId, staffList }: { venueId: number; st
         staffList={staffList}
         open={modal.open}
         onClose={() => setModal({ open: false, editing: null })}
-        onSaved={() => { setModal({ open: false, editing: null }); attendance.reload(); toast('success', 'Đã cập nhật chấm công.'); }}
+        onSaved={locked => {
+          setModal({ open: false, editing: null });
+          attendance.reload();
+          toast('success', 'Đã cập nhật chấm công.');
+          if (locked) toast('info', 'Kỳ lương tháng này đã chốt. Số lương không đổi; muốn tính lại hãy mở lại kỳ lương.');
+        }}
       />
     </div>
   );

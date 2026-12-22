@@ -29,12 +29,15 @@ from apps.manage_api.models import (
     VenueStaffSettings,
 )
 from apps.manage_api.netutil import client_ip as resolve_client_ip, ip_in_networks
+from apps.manage_api.payroll_api import estimated_base, payroll_status, standard_days_by_user
 from apps.manage_api.report_api import csv_safe
 from apps.manage_api.security import hash_password
 from apps.manage_api.staff_ops import (
     ALL_PERMISSIONS,
     DEFAULT_STAFF_SETTINGS,
+    POSITION_LABEL,
     POSITION_PRESETS,
+    WAGE_LABEL,
     compute_early_leave_minutes,
     compute_estimated_pay,
     compute_late_minutes,
@@ -57,19 +60,6 @@ MAX_WAGE = 100_000_000
 MAX_CASH = 1_000_000_000
 MAX_RANGE_DAYS = 366
 MAX_SCHEDULE_RANGE_DAYS = 62
-
-POSITION_LABEL = {
-    "attendant": "Phục vụ",
-    "cashier": "Thu ngân",
-    "shift_manager": "Quản lý ca",
-    "custom": "Tuỳ chỉnh",
-}
-
-WAGE_LABEL = {
-    "per_shift": "Theo ca",
-    "monthly": "Theo tháng",
-    "hourly": "Theo giờ",
-}
 
 
 class StaffCreate(BaseModel):
@@ -1094,8 +1084,7 @@ def build_staff_api(
         profile = db.get(StaffProfile, principal.user.id)
         wage_type = profile.wage_type if profile else "per_shift"
         wage_rate = profile.wage_rate if profile else 0
-        shift_pay = sum(l.estimated_pay_vnd for l in month_logs)
-        monthly_ref = wage_rate if wage_type == "monthly" else 0
+        standard_days = standard_days_by_user(db, venue_id).get(principal.user.id, 26)
         return {
             "is_staff": True,
             "attendance_mode": cfg["attendance_mode"],
@@ -1113,7 +1102,7 @@ def build_staff_api(
                 "late_minutes": sum(l.late_minutes for l in month_logs),
                 "wage_type": wage_type,
                 "wage_rate": wage_rate,
-                "estimated_pay_vnd": monthly_ref if (wage_type == "monthly" and len(month_logs) > 0) else shift_pay,
+                "estimated_pay_vnd": estimated_base(month_logs, zone, standard_days),
             },
         }
 
@@ -1329,6 +1318,10 @@ def build_staff_api(
             "items": [attendance_view(r, now_naive, user_names, sched_map) for r in rows],
         }
 
+    def payroll_locked(db: Session, venue_id: int, *work_dates: str) -> bool:
+        """Kỳ lương của ngày công đã chốt: vẫn sửa được chấm công nhưng số lương không đổi."""
+        return any(payroll_status(db, venue_id, month) != "DRAFT" for month in {d[:7] for d in work_dates})
+
     @router.post("/attendance/manual", status_code=201)
     def create_manual_attendance(venue_id: int, body: ManualAttendanceBody, principal: OwnerOnly, db: Db):
         staff_user = staff_or_404(db, venue_id, body.user_id)
@@ -1402,13 +1395,14 @@ def build_staff_api(
         )
         db.commit()
         names = {staff_user.id: staff_user.display_name, principal.user.id: principal.user.display_name}
-        return attendance_view(log, naive_now, names, sched_map)
+        return {**attendance_view(log, naive_now, names, sched_map), "payroll_locked": payroll_locked(db, venue_id, work_date)}
 
     @router.patch("/attendance/{log_id}")
     def adjust_attendance(venue_id: int, log_id: str, body: AdjustAttendanceBody, principal: OwnerOnly, db: Db):
         log = db.get(AttendanceLog, log_id)
         if log is None or log.venue_id != venue_id:
             raise HTTPException(404, "Không tìm thấy bản ghi chấm công.")
+        old_work_date = log.work_date
         reason = body.adjust_reason.strip()
         if len(reason) < 3:
             raise HTTPException(400, "Nhập lý do chỉnh sửa công (tối thiểu 3 ký tự).")
@@ -1470,7 +1464,8 @@ def build_staff_api(
             log.user_id: staff_user.display_name if staff_user else "",
             principal.user.id: principal.user.display_name,
         }
-        return attendance_view(log, utc_naive(now), names, sched_map)
+        locked = payroll_locked(db, venue_id, old_work_date, log.work_date)
+        return {**attendance_view(log, utc_naive(now), names, sched_map), "payroll_locked": locked}
 
     def build_timesheet_data(db: Session, venue_id: int, start_day: date, end_day: date) -> dict:
         staff_users = db.scalars(
@@ -1491,6 +1486,7 @@ def build_staff_api(
         by_user: dict[int, list[AttendanceLog]] = {}
         for log in logs:
             by_user.setdefault(log.user_id, []).append(log)
+        standard_days = standard_days_by_user(db, venue_id)
 
         items = []
         for u in staff_users:
@@ -1510,7 +1506,7 @@ def build_staff_api(
             early_min = sum(l.early_leave_minutes for l in closed)
             shift_pay = sum(l.estimated_pay_vnd for l in closed)
             monthly_ref = wage_rate if wage_type == "monthly" else 0
-            total_est = monthly_ref if (wage_type == "monthly" and len(closed) > 0) else shift_pay
+            total_est = estimated_base(closed, zone, standard_days.get(u.id, 26))
             items.append({
                 "user_id": u.id,
                 "display_name": u.display_name,
