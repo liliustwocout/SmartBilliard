@@ -17,8 +17,14 @@ Ngày: 22/12/2026. Trạng thái: đã chấp nhận. Thiết kế: [lương và
 5. **Lương là dữ liệu của quán:** chỉ chủ quán xem; admin nền tảng không có API đọc và nhật ký kỳ lương không ghi số tiền.
 6. **Thêm `openpyxl` và `python-docx`** (kéo theo `lxml`, `et_xmlfile`). Thư viện chuẩn không tạo được hai định dạng này một cách hợp lý. File dựng trong bộ nhớ từ chính kết quả API, không lưu đĩa.
 
+7. **Thuế hộ kinh doanh cũng là hàm thuần** (`tax.py`) đọc cùng bảng mức luật; số liệu tính lại mỗi lần xem từ hoá đơn đã thu và các khoản chủ quán nhập, không lưu số thuế.
+8. **Nhóm thuế gắn với món và chụp vào dòng hoá đơn lúc thêm.** Còn doanh thu chưa phân nhóm thì không hiện số thuế, thay vì đoán nhóm.
+9. **Chỉ tính từ kỳ 2027.** Năm 2026 chỉ hiện tổng doanh thu. App đặt hai cách tính TNCN cạnh nhau và không khuyên chọn cách nào.
+10. **Bảng kê, không phải tờ khai.** Mẫu chính thức chỉ thêm khi có file mẫu từ nguồn chính thức.
+
 ## Hệ quả
 
-- Chỉ thêm bảng mới, không đổi cột bảng cũ.
+- Phần lương chỉ thêm bảng mới. Phần thuế thêm 4 bảng và 2 cột cho phép trống (`products.tax_group`, `session_items.tax_group_snapshot`), CSDL cũ tự nâng cấp khi khởi động.
+- Chưa có: khai theo tháng khi doanh thu trên 50 tỷ, quyết toán năm của cách tính theo thu nhập.
 - Luật đổi thì thêm một dòng mức mới kèm test ngày chuyển, không sửa dòng cũ.
 - Mức luật đang lấy từ nguồn thứ cấp. Trước khi quán dùng thật cần kế toán hoặc cơ quan thuế xác nhận rồi mới đổi `verified=True`.

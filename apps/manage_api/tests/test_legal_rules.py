@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from apps.manage_api.legal_rules import PAYROLL_RULE_KEYS, RULES, RuleNotFound, rule_on, rules_snapshot
+from apps.manage_api.legal_rules import PAYROLL_RULE_KEYS, RULES, TAX_RULE_KEYS, RuleNotFound, rule_on, rules_snapshot
 
 
 def test_rules_switch_on_effective_date():
@@ -34,6 +34,14 @@ def test_no_overlap_and_snapshot_is_json():
 def test_every_payroll_month_from_july_2026_has_all_rules():
     for year, month in [(2026, 7), (2026, 12), (2027, 1), (2027, 2), (2028, 1)]:
         assert set(rules_snapshot(PAYROLL_RULE_KEYS, date(year, month, 1))) == set(PAYROLL_RULE_KEYS)
+
+
+def test_tax_year_2027_has_all_rules():
+    snap = rules_snapshot(TAX_RULE_KEYS, date(2027, 1, 1))
+    assert (snap["tax_threshold"]["value"], snap["vat_bp"]["value"]["FOOD_SERVICE"]) == (1_000_000_000, 300)
+    assert snap["pit_revenue_bp"]["value"] == {"SERVICE": 200, "FOOD_SERVICE": 150, "GOODS": 50}
+    with pytest.raises(RuleNotFound):
+        rule_on("pit_reduction", date(2028, 1, 1))
 
 
 def test_callers_cannot_change_the_table():

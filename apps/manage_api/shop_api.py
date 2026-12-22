@@ -15,17 +15,20 @@ from apps.manage_api.textutil import PHONE_RE, fold, normalize_phone
 
 DEFAULT_CUSTOMER_PASSWORD = "1234567890"
 MAX_PRICE = 10_000_000
+TaxGroup = Literal["SERVICE", "FOOD_SERVICE", "GOODS"]
 
 
 class ProductCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     price: int = Field(ge=0, le=MAX_PRICE)
+    tax_group: TaxGroup | None = None
 
 
 class ProductUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     price: int | None = Field(default=None, ge=0, le=MAX_PRICE)
     status: Literal["ACTIVE", "INACTIVE"] | None = None
+    tax_group: TaxGroup | None = None  # gửi null để bỏ phân nhóm; không gửi thì giữ nguyên
 
 
 class ItemAdd(BaseModel):
@@ -76,7 +79,7 @@ def build_shop_api(
 
     # ---------------- menu dịch vụ ----------------
     def product_view(p: Product) -> dict:
-        return {"id": p.id, "name": p.name, "price": p.price, "status": p.status}
+        return {"id": p.id, "name": p.name, "price": p.price, "status": p.status, "tax_group": p.tax_group}
 
     @router.get("/products")
     def list_products(venue_id: int, _: Operator, db: Db):
@@ -89,7 +92,7 @@ def build_shop_api(
         if not name:
             raise HTTPException(400, "Tên món không được để trống.")
         now = now_fn()
-        product = Product(venue_id=venue_id, name=name, price=body.price, created_at=utc_naive(now))
+        product = Product(venue_id=venue_id, name=name, price=body.price, tax_group=body.tax_group, created_at=utc_naive(now))
         db.add(product)
         try:
             db.flush()
@@ -112,6 +115,9 @@ def build_shop_api(
             if value is not None and value != getattr(product, field):
                 changes[field] = [getattr(product, field), value]
                 setattr(product, field, value)
+        if "tax_group" in body.model_fields_set and body.tax_group != product.tax_group:
+            changes["tax_group"] = [product.tax_group, body.tax_group]
+            product.tax_group = body.tax_group
         if changes:
             if not product.name:
                 db.rollback()
@@ -151,7 +157,8 @@ def build_shop_api(
         lock_active_session(db, venue_id, session_id)
         now = now_fn()
         existing = db.scalar(select(SessionItem).where(SessionItem.session_id == session_id, SessionItem.product_id == product.id,
-                                                       SessionItem.unit_price == product.price))
+                                                       SessionItem.unit_price == product.price,
+                                                       SessionItem.tax_group_snapshot.is_not_distinct_from(product.tax_group)))
         if existing:
             if existing.quantity + body.quantity > 99:
                 db.rollback()
@@ -160,7 +167,7 @@ def build_shop_api(
         else:
             db.add(SessionItem(session_id=session_id, venue_id=venue_id, product_id=product.id, name_snapshot=product.name,
                                unit_price=product.price, quantity=body.quantity, created_by=principal.user.id,
-                               created_at=utc_naive(now)))
+                               created_at=utc_naive(now), tax_group_snapshot=product.tax_group))
         audit(db, now, "item_added", actor=principal.user, venue_id=venue_id, target=product.name,
               detail={"session_id": session_id, "quantity": body.quantity, "unit_price": product.price})
         db.commit()

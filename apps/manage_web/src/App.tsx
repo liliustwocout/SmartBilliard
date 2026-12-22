@@ -41,6 +41,7 @@ import { MenuPage } from './pages/shop/MenuPage';
 import { MyShiftsPage } from './pages/shop/MyShiftsPage';
 import { ShopMatchesPage } from './pages/shop/ShopMatchesPage';
 import { StaffPage } from './pages/shop/StaffPage';
+import { TaxPage } from './pages/shop/TaxPage';
 import { HistoryPage } from './pages/shop/HistoryPage';
 import { ShopDashboardPage } from './pages/shop/ShopDashboardPage';
 import { TablesManagePage } from './pages/shop/TablesManagePage';
@@ -84,6 +85,7 @@ function Page({ route, user }: { route: Route; user: AuthUser }) {
   if (route.name === 'tables' && user.role === 'owner') return <TablesManagePage />;
   if (route.name === 'menu' && hasPermission(user, 'manage_menu')) return <MenuPage />;
   if (route.name === 'staff' && user.role === 'owner') return <StaffPage />;
+  if (route.name === 'tax' && user.role === 'owner') return <TaxPage />;
   return <ShopDashboardPage />;
 }
 

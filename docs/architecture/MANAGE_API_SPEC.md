@@ -52,6 +52,7 @@ Ba gói: `BASIC` (Cơ bản), `STANDARD` (Tiêu chuẩn), `PREMIUM` (Cao cấp);
 |---|---|---|
 | `staff_ops` | STANDARD | `shifts*`, `attendance*`, `my/attendance*`, `reports/timesheet*`, `handovers*`, `staff-settings`, `payroll*`, `my/payslips*` |
 | `report_export` | STANDARD | `reports/export.csv` |
+| `tax` | STANDARD | `tax/*` |
 | `loyalty` | STANDARD | `my/game`, `my/checkin`, `my/spins*`, `game-settings`, `networks`, `wheel`, `checkin-code`, `game-stats` |
 | `booking` | STANDARD | `booking-settings`, `opening-hours`, `availability`, `bookings*`, `my/bookings*` |
 | `matches` | STANDARD | `matches*`, `my/matches`, `leaderboard`, `match-settings`, `tables/{id}/qr*`, `tables/by-code/*` |
@@ -80,8 +81,8 @@ Ký hiệu: **O** chủ quán, **S** nhân viên, **C** khách.
 | `GET /sessions/{id}/invoice` | O / S(`checkout`) | chỉ phiên đã thanh toán |
 | `GET /sessions` | O / S(`view_today_revenue`\|`view_reports`) | nhân viên chỉ thấy hôm nay (trừ khi có `view_reports`); kèm `opened_by_name`, `closed_by_name`; hỗ trợ lọc `staff_id`, `status`, `table_id`, `date_from`, `date_to` |
 | `GET /revenue/today` | O / S(`view_today_revenue`) | doanh thu hôm nay (giờ của quán) |
-| `GET /products` | O S | |
-| `POST /products`, `PATCH /products/{id}` | O / S(`manage_menu`) | |
+| `GET /products` | O S | có `tax_group` |
+| `POST /products`, `PATCH /products/{id}` | O / S(`manage_menu`) | `tax_group`: `SERVICE`\|`FOOD_SERVICE`\|`GOODS`\|`null`; PATCH gửi `null` là bỏ nhóm. Nhóm được chụp vào dòng hoá đơn lúc thêm món; dòng cũ chưa có bản chụp dùng nhóm hiện tại của món |
 | `GET /customers`, `POST /customers`, `PATCH /customers/{id}/status`, `POST /customers/{id}/reset-password` | đọc: O S; tạo: O / S(`manage_customers`); khoá/reset: O | khách tạo tại quầy nhận mật khẩu tạm |
 
 ## Quản lý nhân viên, phân quyền, ca làm, chấm công & giao ca (`/api/venues/{venue_id}`)
@@ -111,6 +112,12 @@ Ký hiệu: **O** chủ quán, **S** nhân viên, **C** khách.
 | `POST /payroll/{yyyy-mm}/reopen`, `.../mark-paid` | O | mở lại kỳ `FINALIZED` cần `reason`; kỳ `PAID` không mở lại; chưa hết tháng thì `mark-paid` → 409. Mọi thao tác ghi audit, không ghi số tiền |
 | `GET /payroll/{yyyy-mm}/export.xlsx`, `export.docx`, `payslips.docx?user_id=` | O | bảng lương Excel (3 trang), bảng ký nhận A4 ngang, phiếu lương mỗi người một trang; kỳ nháp có dòng "BẢN NHÁP"; `Cache-Control: no-store` |
 | `GET /my/payslips`, `GET /my/payslips/{yyyy-mm}.docx` | S | chỉ phiếu đã chốt của chính mình, không có phần quán đóng |
+| `GET/PUT /tax/profile` | O | `taxpayer_name`, `tax_code`, `business_address`, `pit_method` (`REVENUE`\|`INCOME`), `reduction_confirmed` |
+| `GET /tax/{year}` | O | ước tính thuế hộ kinh doanh, từ 2026 tới năm hiện tại, ngoài khoảng → 400. Năm 2026 `computed=false`, chỉ có tổng doanh thu. Trả `months`, `revenue` (theo nhóm thuế), `total_vnd`, `threshold_vnd`, `estimate`, `projected_estimate`, `forecast`, `paid`, `due` (âm là nộp thừa), `deadlines` (trong tháng 1 gồm cả hạn chưa qua của năm trước), `forecast.deadlines` (hạn của quý dự kiến vượt mốc), `rules_verified`. Còn món chưa phân nhóm thì `estimate` và `due` là `null`, món nằm trong `unclassified` |
+| `POST /tax/revenue-entries`, `DELETE .../{id}` | O | doanh thu ngoài app: `month`, `tax_group`, `amount` (được 0), `note`; trả lại số liệu cả năm |
+| `POST /tax/cost-entries`, `DELETE .../{id}` | O | chi phí: `month`, `category` (`RENT`\|`UTILITIES`\|`PURCHASE`\|`REPAIR`\|`OTHER`), `amount`, `has_invoice`, `note`; chỉ chi phí có hoá đơn và lương đã chốt được trừ |
+| `POST /tax/payments`, `DELETE .../{id}` | O | thuế đã nộp, chỉ ghi lại, không chuyển tiền: `year`, `quarter`, `tax` (`VAT`\|`PIT`), `amount`, `paid_on`, `note` |
+| `GET /tax/{year}/export.xlsx`, `export.docx?quarter=1..4` | O | Excel 3 trang (doanh thu theo tháng, cách tính, hoá đơn) và bảng kê Word; quý chưa tới → 400. **Không phải tờ khai chính thức**; app không nộp thay. `Cache-Control: no-store`. Audit `tax_entry_changed`, `tax_profile_updated`, `tax_exported` không ghi số tiền |
 | `GET /handovers/current`, `POST /handovers/open`, `POST /handovers/{hid}/close`, `GET /handovers`, `POST /handovers/{hid}/review` | mở/chốt/xem: O / S(`checkout`); duyệt: O | mô hình **1 két thu ngân chung theo quán** (unique partial index `status = 'OPEN'` theo `venue_id`); tự tổng hợp tiền mặt/chuyển khoản trong ca; phát cảnh báo Telegram `SHIFT_CASH_VARIANCE` nếu `|variance_vnd| > handover_variance_alert_vnd` |
 
 ## Đặt bàn và cọc giả lập
@@ -174,6 +181,7 @@ nKhách chơi thử không dùng và không làm đổi kế hoạch thưởng t
 | O | `setup_menu` | `info` / `guide` | quán đã có bàn nhưng chưa có món nào trong menu |
 | O | `staff_open_shift_long` | `warn` / `warn` | nhân viên có ca chấm công `OPEN` quá **14 giờ** nghi quên tan ca |
 | O | `handover_pending_review` | `remind` / `remind` | biên bản giao ca `SUBMITTED` bị lệch tiền két chờ chủ quán đối soát |
+| O | `tax_threshold` | `info` (70%), `remind` (90%), `warn` (100%) | từ năm 2027, gói có `tax`: doanh thu năm chạm **70%**, **90%**, **100%** mốc phải nộp thuế; mở `#/tax` |
 | O | `staff_temp_password` | `info` / `guide` | nhân viên `ACTIVE` chưa đổi mật khẩu tạm |
 | S | `shift_clock_in_due` | `remind` / `remind` | có lịch phân ca sắp tới (trước 15 phút – sau 120 phút) chưa chấm công vào ca |
 | S | `shift_clock_out_due` | `remind` / `remind` | ca chấm công `OPEN` đã quá giờ kết thúc ca phân ≥ 15 phút (hoặc mở ≥ 12 giờ) |

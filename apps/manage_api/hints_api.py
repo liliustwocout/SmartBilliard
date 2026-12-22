@@ -39,7 +39,10 @@ from apps.manage_api.models import (
     Voucher,
     WheelPrize,
 )
+from apps.manage_api.legal_rules import rule_on
+from apps.manage_api.plans import has_feature
 from apps.manage_api.staff_ops import shift_utc_bounds
+from apps.manage_api.tax_api import FIRST_TAX_YEAR, year_revenue_total
 
 CUSTOMER_BOOKING_SOON_MIN = 60
 STAFF_BOOKING_DUE_BEFORE_MIN = 15
@@ -52,6 +55,8 @@ SHIFT_CLOCK_OUT_GRACE_MIN = 15
 VOUCHER_EXPIRING_HOURS = 24
 PLEAD_FROM_HOUR = 18
 MAX_HINTS = 5
+# Doanh thu năm so với mốc phải nộp thuế: (phần trăm, mức nhắc, vẻ mặt).
+TAX_THRESHOLD_STEPS = ((100, "warn", "warn"), (90, "remind", "remind"), (70, "info", "guide"))
 SEVERITY_ORDER = {"warn": 0, "remind": 1, "info": 2}
 
 
@@ -634,6 +639,28 @@ def operator_hints(db: Session, user: User, now: datetime, zone: ZoneInfo) -> li
                         action={"label": "Xem nhân viên", "href": "#/staff"},
                     )
                 )
+
+            today_local = _to_local(now, zone).date()
+            if today_local.year >= FIRST_TAX_YEAR and has_feature(db.get(Venue, venue_id), "tax", today_local):
+                revenue = year_revenue_total(db, venue_id, today_local.year, zone)
+                threshold = rule_on("tax_threshold", today_local).value
+                step = next((s for s in TAX_THRESHOLD_STEPS if revenue * 100 >= threshold * s[0]), None)
+                if step:
+                    percent, severity, mood = step
+                    hints.append(
+                        Hint(
+                            id=f"tax-threshold-{today_local.year}-{percent}",
+                            kind="tax_threshold",
+                            severity=severity,
+                            mood=mood,
+                            message=(
+                                f"Doanh thu năm {today_local.year} đã tới mốc phải nộp thuế. Xem số thuế ước tính và hạn nộp."
+                                if percent == 100
+                                else f"Doanh thu năm {today_local.year} đã đạt {percent}% mốc phải nộp thuế."
+                            ),
+                            action={"label": "Xem thuế", "href": "#/tax"},
+                        )
+                    )
 
         # 4. Nhắc chấm công cho nhân viên (chỉ staff)
         if user.role == "staff":

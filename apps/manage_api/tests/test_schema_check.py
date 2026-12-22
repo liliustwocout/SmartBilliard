@@ -274,3 +274,28 @@ def test_missing_unregistered_column_still_fails_alongside_upgradable(tmp_path):
     assert report.missing_columns == ("play_sessions.void_reason",)
     assert report.upgradable_columns == ("play_sessions.prepaid_amount",)
     assert main(["--db", str(db_path)]) == 1
+
+
+def test_old_menu_gets_tax_group_columns_and_keeps_its_rows(tmp_path):
+    db_path = tmp_path / "pre-tax.db"
+    _create_full_db(db_path)
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.execute("ALTER TABLE products DROP COLUMN tax_group")
+        conn.execute("ALTER TABLE session_items DROP COLUMN tax_group_snapshot")
+        conn.execute("INSERT INTO products (id, venue_id, name, price, status, created_at) "
+                     "VALUES (7, 1, 'Nước', 10000, 'ACTIVE', '2026-12-10 10:00:00')")
+        conn.commit()
+
+    report = check_schema(db_path)
+    assert report.ok
+    assert report.upgradable_columns == ("products.tax_group", "session_items.tax_group_snapshot")
+
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        upgrade_schema(engine)
+        upgrade_schema(engine)
+    finally:
+        engine.dispose()
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("SELECT id, name, price, tax_group FROM products").fetchall() == [(7, "Nước", 10000, None)]
+    assert check_schema(db_path).upgradable_columns == ()

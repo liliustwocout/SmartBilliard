@@ -151,6 +151,8 @@ class Product(Base):
     price: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(10), default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime)
+    # Nhóm tính thuế: SERVICE / FOOD_SERVICE / GOODS (xem tax.py); rỗng = chưa phân nhóm.
+    tax_group: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class SessionItem(Base):
@@ -166,6 +168,8 @@ class SessionItem(Base):
     quantity: Mapped[int] = mapped_column(Integer)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime)
+    # Nhóm thuế lúc gọi món, để đổi nhóm sau này không đổi doanh thu cũ. Rỗng thì lấy nhóm hiện tại của món.
+    tax_group_snapshot: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class VenueBookingSettings(Base):
@@ -857,6 +861,79 @@ class PayrollAdjustment(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     kind: Mapped[str] = mapped_column(String(12))
     amount: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+# ---------------- Thuế hộ kinh doanh ----------------
+
+class VenueTaxProfile(Base):
+    """Thông tin người nộp thuế và cách tính chủ quán đã chọn."""
+    __tablename__ = "venue_tax_profiles"
+    __table_args__ = (CheckConstraint("pit_method IN ('REVENUE', 'INCOME')"),)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    taxpayer_name: Mapped[str] = mapped_column(String(120), default="")
+    tax_code: Mapped[str] = mapped_column(String(14), default="")
+    business_address: Mapped[str] = mapped_column(String(200), default="")
+    pit_method: Mapped[str] = mapped_column(String(8), default="REVENUE")
+    reduction_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TaxRevenueEntry(Base):
+    """Doanh thu ngoài app của cùng mã số thuế (cơ sở khác, các tháng trước khi dùng app)."""
+    __tablename__ = "tax_revenue_entries"
+    __table_args__ = (
+        CheckConstraint("tax_group IN ('SERVICE', 'FOOD_SERVICE', 'GOODS')"),
+        CheckConstraint("amount >= 0"),
+        Index("ix_tax_revenue_venue_month", "venue_id", "month"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"))
+    month: Mapped[str] = mapped_column(String(7))
+    tax_group: Mapped[str] = mapped_column(String(16))
+    amount: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TaxCostEntry(Base):
+    """Chi phí theo tháng, chỉ dùng khi tính thuế theo thu nhập. Quỹ lương lấy từ kỳ lương đã chốt."""
+    __tablename__ = "tax_cost_entries"
+    __table_args__ = (
+        CheckConstraint("category IN ('RENT', 'UTILITIES', 'PURCHASE', 'REPAIR', 'OTHER')"),
+        CheckConstraint("amount > 0"),
+        Index("ix_tax_cost_venue_month", "venue_id", "month"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"))
+    month: Mapped[str] = mapped_column(String(7))
+    category: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[int] = mapped_column(Integer)
+    has_invoice: Mapped[bool] = mapped_column(Boolean)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TaxPayment(Base):
+    """Số thuế chủ quán tự ghi là đã nộp. App không nộp thay."""
+    __tablename__ = "tax_payments"
+    __table_args__ = (
+        CheckConstraint("quarter BETWEEN 1 AND 4"),
+        CheckConstraint("tax IN ('VAT', 'PIT')"),
+        CheckConstraint("amount > 0"),
+        Index("ix_tax_payments_venue_year", "venue_id", "year"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"))
+    year: Mapped[int] = mapped_column(Integer)
+    quarter: Mapped[int] = mapped_column(Integer)
+    tax: Mapped[str] = mapped_column(String(3))
+    amount: Mapped[int] = mapped_column(Integer)
+    paid_on: Mapped[date] = mapped_column(Date)
     note: Mapped[str] = mapped_column(String(200), default="")
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime)

@@ -10,7 +10,7 @@ import { formatMinutes } from '../../staffMeta';
 import { useLoad } from '../../useLoad';
 import { Button, ErrorState, Field, Modal, SelectField, Skeleton, Switch, useToast } from '../../ui/components';
 
-const digits = (text: string) => Number(text.replace(/\D/g, '')) || 0;
+export const digits = (text: string) => Number(text.replace(/\D/g, '')) || 0;
 
 /** Danh sách dòng tiền, dùng chung cho chủ quán và nhân viên. */
 export function PayslipLines({ slip, action }: { slip: Payslip; action?: (adjustmentId: number, label: string) => ReactNode }) {

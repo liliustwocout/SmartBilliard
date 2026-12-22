@@ -310,7 +310,7 @@ dialog.modal::backdrop { background: var(--overlay); }
 
 /* ---- App shell ---- */
 .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
-.sidebar { min-width: 0; position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5) var(--space-4);
+.sidebar { min-width: 0; position: sticky; top: 0; height: 100dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .3) transparent; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5) var(--space-4);
   background: var(--cloth-deep); color: #e8f2f0; border-right: 4px solid var(--wood); }
 .brand { display: flex; align-items: center; gap: var(--space-3); font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; }
 .brand-ball { width: 30px; height: 30px; flex: none; }
@@ -2350,3 +2350,13 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
 .pay-actions .btn { text-align: center; }
 .pay-actions a.btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (min-width: 600px) { .pay-actions { display: flex; flex-wrap: wrap; } }
+
+/* ---------- Thuế ---------- */
+.tax-plain > div:first-child dd { font-size: inherit; color: inherit; }
+.tax-bar { height: 12px; margin: var(--space-3) 0; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.tax-bar > span { display: block; height: 100%; background: var(--brand); }
+.tax-bar[data-over] > span { background: var(--warn); }
+.tax-methods { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-top: var(--space-3); }
+.tax-method { display: grid; gap: 2px; align-content: start; justify-items: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.tax-method[data-chosen] { border-color: var(--brand); }
+.tax-method small { color: var(--ink-soft); }

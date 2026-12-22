@@ -28,6 +28,7 @@ def set_plan(p, plan, expires=None, venue="a"):
     ("shifts/templates", "staff_ops"), ("my/attendance/clock-in", "staff_ops"), ("attendance/manual", "staff_ops"),
     ("reports/timesheet.csv", "staff_ops"), ("payroll/2027-01", "staff_ops"), ("my/payslips", "staff_ops"),
     ("handovers/current", "staff_ops"), ("staff-settings", "staff_ops"),
+    ("tax/2027", "tax"), ("tax/profile", "tax"), ("tax/2027/export.xlsx", "tax"),
     ("reports/export.csv", "report_export"),
     ("my/game", "loyalty"), ("my/spins/5/spin", "loyalty"), ("wheel", "loyalty"), ("checkin-code", "loyalty"),
     ("bookings", "booking"), ("my/bookings/3/cancel", "booking"), ("availability", "booking"), ("opening-hours", "booking"),
@@ -42,7 +43,7 @@ def test_feature_for_path(rest, feature):
 
 def test_plans_include_lower_plans_and_expiry_falls_back_to_basic():
     assert features_for("BASIC") == []
-    assert set(features_for("STANDARD")) == {"staff_ops", "report_export", "loyalty", "booking", "matches"}
+    assert set(features_for("STANDARD")) == {"staff_ops", "report_export", "loyalty", "booking", "matches", "tax"}
     assert set(features_for("PREMIUM")) == set(features_for("STANDARD")) | {"camera_ai"}
     venue = Venue(name="x", slug="x", plan="PREMIUM", plan_expires_at=TODAY)
     assert effective_plan(venue, TODAY) == "PREMIUM"  # còn hết ngày hôm nay

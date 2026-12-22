@@ -1,3 +1,5 @@
+import type { TaxGroup } from './tax';
+
 export interface Health { status: string; app: string; time: string }
 
 export type Role = 'platform_admin' | 'owner' | 'staff' | 'customer';
@@ -293,7 +295,7 @@ export interface HandoverCurrent {
   suggested_opening_cash_vnd: number;
   operators: Array<{ id: number; display_name: string; role: Role }>;
 }
-export interface ProductRow { id: number; name: string; price: number; status: 'ACTIVE' | 'INACTIVE' }
+export interface ProductRow { id: number; name: string; price: number; status: 'ACTIVE' | 'INACTIVE'; tax_group?: TaxGroup | null }
 export interface Invoice {
   venue_name: string; invoice_no: string; table_name: string; started_at: string; ended_at: string; billable_minutes: number; rate: number;
   table_amount: number; items: ItemLine[]; items_amount: number; total: number; voucher_discount: number; deposit_applied: number; amount_due: number; payment_method: PaymentMethod | null;
