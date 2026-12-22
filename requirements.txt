@@ -8,3 +8,5 @@ pytest-xdist>=3.6,<4
 tzdata>=2025.2
 opencv-python-headless>=4.10.0,<6
 numpy>=2.0,<3
+openpyxl==3.1.5
+python-docx==1.2.0

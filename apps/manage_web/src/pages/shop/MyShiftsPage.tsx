@@ -7,6 +7,7 @@ import { formatMinutes, formatShiftRange, hasPermission, POSITION_LABEL, WAGE_TY
 import { useLoad } from '../../useLoad';
 import { useNow } from '../../useNow';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Skeleton, useToast } from '../../ui/components';
+import { MyPayslips } from './MyPayslips';
 import { CashDrawerCard } from './StaffHandoverTab';
 
 export function MyShiftsPage() {
@@ -118,6 +119,8 @@ export function MyShiftsPage() {
                 )}
               </div>
             )}
+
+            <MyPayslips venueId={venueId} />
 
             {canCheckout && <CashDrawerCard venueId={venueId} />}
 

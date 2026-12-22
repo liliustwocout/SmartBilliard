@@ -2316,3 +2316,37 @@ button.wheel-hub:disabled { cursor: progress; opacity: 1; }
   .tile { aspect-ratio: 5 / 4; min-height: 0; }
   .tile-no { font-size: clamp(2rem, 9vw, 2.6rem); }
 }
+
+/* ---------- Bảng lương ---------- */
+.pay-month { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.pay-month h2 { margin: 0; white-space: nowrap; }
+.pay-month .btn { min-width: 44px; padding: 0; font-size: var(--text-xl); }
+.pay-totals { display: grid; gap: var(--space-2); margin: 0; }
+.pay-totals > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.pay-totals dt { color: var(--ink-soft); }
+.pay-totals dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.pay-totals > div:first-child dd { font-size: var(--text-xl); color: var(--brand); }
+.pay-list, .pay-lines, .pay-issues { list-style: none; margin: 0; padding: 0; }
+.pay-list { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.pay-list li + li { border-top: 1px solid var(--line); }
+.pay-list button { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-4);
+  border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pay-list button:hover { background: var(--surface-2); }
+.pay-list button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.pay-list small { display: block; color: var(--ink-soft); }
+.pay-list .num { font-weight: 700; white-space: nowrap; }
+.pay-lines li { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; border-bottom: 1px solid var(--line); }
+.pay-lines li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pay-lines .num { white-space: nowrap; }
+.pay-lines .is-strong { font-weight: 600; }
+.pay-lines .is-net { border-bottom: 0; font-size: var(--text-lg); font-weight: 700; }
+.pay-lines .is-net .num { color: var(--brand); }
+.pay-remove { min-width: 44px; padding: 0 var(--space-2); }
+.pay-issues { display: grid; gap: var(--space-2); }
+.pay-issues li { padding: var(--space-2) var(--space-3); border-left: 4px solid var(--warn); border-radius: var(--radius-sm); background: var(--warn-bg); font-size: var(--text-sm); }
+.pay-issues li[data-level="block"] { border-left-color: var(--danger); }
+.pay-issue-name { display: block; min-height: 44px; padding: 0; border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; }
+.pay-actions { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pay-actions .btn { text-align: center; }
+.pay-actions a.btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 600px) { .pay-actions { display: flex; flex-wrap: wrap; } }

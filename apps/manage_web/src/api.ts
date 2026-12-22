@@ -28,11 +28,19 @@ export interface VenuePlanInfo { plan: PlanCode; plan_expires_at: string | null;
 export interface PublicGuest { enabled: boolean; venue_name: string | null }
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public code?: string) { super(message); }
+  constructor(message: string, public status: number, public code?: string, public issues?: unknown) { super(message); }
 }
 
 let csrfToken = '';
 export const setCsrfToken = (token: string) => { csrfToken = token; };
+
+/** Lỗi kiểm dữ liệu (422) trả danh sách; lấy câu tiếng Việt do máy chủ viết, còn câu tiếng Anh mặc định thì thay bằng lời chung. */
+function errorMessage(detail: unknown, status: number): string {
+  if (typeof detail === 'string') return detail;
+  if (!Array.isArray(detail)) return `Yêu cầu thất bại (${status})`;
+  const own = detail.map(item => String((item as { msg?: unknown } | null)?.msg ?? '')).find(msg => msg.startsWith('Value error, '));
+  return own?.slice('Value error, '.length) ?? 'Thông tin nhập chưa hợp lệ. Kiểm tra lại các ô rồi thử lại.';
+}
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
@@ -46,8 +54,8 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new ApiError(typeof error.detail === 'string' ? error.detail : `Yêu cầu thất bại (${response.status})`, response.status,
-      typeof error.code === 'string' ? error.code : undefined);
+    throw new ApiError(errorMessage(error.detail, response.status), response.status,
+      typeof error.code === 'string' ? error.code : undefined, Array.isArray(error.issues) ? error.issues : undefined);
   }
   return response.json() as Promise<T>;
 }

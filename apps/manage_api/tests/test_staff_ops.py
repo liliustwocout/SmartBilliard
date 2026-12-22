@@ -344,7 +344,7 @@ def test_manual_adjust_timesheet_and_csv_escape(env):
     )
     assert m1.status_code == 201 and m1.json()["estimated_pay_vnd"] == 130_000
 
-    # Bổ sung công 1 ca cho full-time -> tổng bảng công hiện lương tháng 6.000.000 ₫
+    # Bổ sung công 1 ca cho full-time -> bảng công tính 1/26 của 6.000.000 ₫
     m2 = env["owner"].post(
         u(env, "/attendance/manual"),
         json={
@@ -366,8 +366,8 @@ def test_manual_adjust_timesheet_and_csv_escape(env):
     sheet = env["owner"].get(u(env, "/reports/timesheet?date_from=2026-11-01&date_to=2026-11-30")).json()
     by_id = {r["user_id"]: r for r in sheet["items"]}
     assert by_id[hourly_info["id"]]["total_estimated_vnd"] == 100_000
-    assert by_id[monthly_info["id"]]["total_estimated_vnd"] == 6_000_000
-    assert sheet["totals"]["total_estimated_vnd"] == 6_100_000
+    assert by_id[monthly_info["id"]]["total_estimated_vnd"] == 230_769  # 1 công / 26
+    assert sheet["totals"]["total_estimated_vnd"] == 330_769
 
     csv_resp = env["owner"].get(u(env, "/reports/timesheet.csv?date_from=2026-11-01&date_to=2026-11-30"))
     assert csv_resp.status_code == 200

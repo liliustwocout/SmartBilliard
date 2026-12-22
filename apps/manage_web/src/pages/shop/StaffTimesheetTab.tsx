@@ -119,7 +119,7 @@ export function StaffTimesheetTab({ venueId }: { venueId: number }) {
                 },
               ]}
             />
-            <p className="muted">Tiền công chỉ mang tính tạm tính dựa trên cấu hình lương tại thời điểm chốt ca (theo ca cố định, lương tháng tham chiếu hoặc theo giờ làm tròn tới 1.000 ₫). Hệ thống không tự trừ phạt đi trễ.</p>
+            <p className="muted">Lương tháng tính theo số ngày công. Phụ cấp đêm, tăng ca, bảo hiểm và thuế nằm trong Bảng lương. Hệ thống không tự trừ phạt đi trễ.</p>
           </>
         )}
     </div>

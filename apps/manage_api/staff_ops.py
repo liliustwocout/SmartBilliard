@@ -21,6 +21,18 @@ ALL_PERMISSIONS: tuple[str, ...] = (
 POSITIONS: tuple[str, ...] = ("attendant", "cashier", "shift_manager", "custom")
 WAGE_TYPES: tuple[str, ...] = ("per_shift", "monthly", "hourly")
 
+POSITION_LABEL = {
+    "attendant": "Phục vụ",
+    "cashier": "Thu ngân",
+    "shift_manager": "Quản lý ca",
+    "custom": "Tuỳ chỉnh",
+}
+WAGE_LABEL = {
+    "per_shift": "Theo ca",
+    "monthly": "Theo tháng",
+    "hourly": "Theo giờ",
+}
+
 DEFAULT_STAFF_SETTINGS: dict = {
     "attendance_mode": "any",
     "late_grace_minutes": 10,

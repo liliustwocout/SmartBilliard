@@ -780,3 +780,83 @@ class ShiftHandover(Base):
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     review_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class VenuePayrollSettings(Base):
+    """Vùng lương tối thiểu và ngày lễ hưởng lương của quán."""
+    __tablename__ = "venue_payroll_settings"
+    __table_args__ = (CheckConstraint("region IN ('1', '2', '3', '4')"),)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), primary_key=True)
+    region: Mapped[str] = mapped_column(String(1), default="1")
+    holidays: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class StaffPayrollProfile(Base):
+    """Thông tin tính lương của nhân viên, tách khỏi hồ sơ vì chỉ chủ quán được xem."""
+    __tablename__ = "staff_payroll_profiles"
+    __table_args__ = (
+        CheckConstraint("contract IN ('none', 'lt1m', 'm1_3', 'ge3m')"),
+        CheckConstraint("standard_days BETWEEN 1 AND 31"),
+        CheckConstraint("insurance_salary >= 0 AND dependants >= 0"),
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"), index=True)
+    contract: Mapped[str] = mapped_column(String(8), default="none")
+    full_time: Mapped[bool] = mapped_column(Boolean, default=False)
+    standard_days: Mapped[int] = mapped_column(Integer, default=26)
+    insured: Mapped[bool] = mapped_column(Boolean, default=False)
+    insurance_salary: Mapped[int] = mapped_column(Integer, default=0)
+    dependants: Mapped[int] = mapped_column(Integer, default=0)
+    no_withholding: Mapped[bool] = mapped_column(Boolean, default=False)
+    night_included: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class PayrollRun(Base):
+    """Kỳ lương tháng của quán. Khi chốt, số liệu nằm ở PayrollEntry.snapshot và không tính lại."""
+    __tablename__ = "payroll_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('DRAFT', 'FINALIZED', 'PAID')"),
+        Index("uq_payroll_run_month", "venue_id", "month", unique=True),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"))
+    month: Mapped[str] = mapped_column(String(7))
+    status: Mapped[str] = mapped_column(String(12), default="DRAFT")
+    rules_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finalized_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paid_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reopen_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class PayrollEntry(Base):
+    """Phần chủ quán nhập cho một nhân viên trong kỳ, và phiếu lương đã chốt (snapshot)."""
+    __tablename__ = "payroll_entries"
+    __table_args__ = (CheckConstraint("paid_leave_days BETWEEN 0 AND 31"),)
+    run_id: Mapped[int] = mapped_column(ForeignKey("payroll_runs.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+    paid_leave_days: Mapped[int] = mapped_column(Integer, default=0)
+    rest_dates: Mapped[list] = mapped_column(JSON, default=list)
+    approved_overtime: Mapped[list] = mapped_column(JSON, default=list)
+    snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+
+
+class PayrollAdjustment(Base):
+    """Khoản cộng/trừ trong kỳ. Không có loại phạt tiền: luật không cho phạt tiền thay kỷ luật."""
+    __tablename__ = "payroll_adjustments"
+    __table_args__ = (
+        CheckConstraint("kind IN ('BONUS', 'ALLOWANCE', 'CORRECTION', 'ADVANCE', 'DAMAGE')"),
+        CheckConstraint("kind = 'CORRECTION' OR amount > 0"),
+        Index("ix_payroll_adjustments_run_user", "run_id", "user_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("payroll_runs.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(12))
+    amount: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
