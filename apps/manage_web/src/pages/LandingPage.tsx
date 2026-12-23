@@ -214,11 +214,10 @@ export function LandingPage() {
 
       <section className="lp-section lp-camera" id="camera">
         <div className="lp-wrap">
-          <div className="lp-head lp-head-wide">
+          <CameraStory items={CAMERA_FLOW} shots={CAMERA_SHOTS} head={<>
             <h2 className="lp-h2"><RiseWords text="Nhận diện bằng camera" /></h2>
             <p className="lp-lead">Máy tại quán nhìn bàn và báo khi có người chơi. Chủ quán vẫn là người quyết định.</p>
-          </div>
-          <CameraStory items={CAMERA_FLOW} shots={CAMERA_SHOTS} />
+          </>} />
         </div>
       </section>
 
