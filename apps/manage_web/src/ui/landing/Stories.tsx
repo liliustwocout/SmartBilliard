@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'motion/react';
+import { motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'motion/react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { MotionValue } from 'motion/react';
 import { Art } from '../Illustrations';
@@ -48,22 +48,26 @@ function StackItem({ item, i, n, p }: { item: Item; i: number; n: number; p: Mot
 
 type Shot = { src: string; alt: string };
 
-export function CameraStory({ items, shots }: { items: Item[]; shots: Shot[] }) {
+/** head (tiêu đề) nằm trong khung ghim, nên vẫn ở trên màn hình khi cuộn qua các bước. */
+export function CameraStory({ items, shots, head }: { items: Item[]; shots: Shot[]; head: ReactNode }) {
   const live = useLively();
-  if (live) return <LiveCamera items={items} shots={shots} />;
+  if (live) return <LiveCamera items={items} shots={shots} head={head} />;
   return (
-    <ol className="lp-cam-list">
-      {items.map(([, title, text], i) => (
-        <li key={title}>
-          <img src={shots[i].src} alt={shots[i].alt} loading="lazy" />
-          <div><span className="lp-step-no">Bước {i + 1}</span><h3>{title}</h3><p>{text}</p></div>
-        </li>
-      ))}
-    </ol>
+    <>
+      <div className="lp-head lp-head-wide">{head}</div>
+      <ol className="lp-cam-list">
+        {items.map(([, title, text], i) => (
+          <li key={title}>
+            <img src={shots[i].src} alt={shots[i].alt} loading="lazy" />
+            <div><span className="lp-step-no">Bước {i + 1}</span><h3>{title}</h3><p>{text}</p></div>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
-function LiveCamera({ items, shots }: { items: Item[]; shots: Shot[] }) {
+function LiveCamera({ items, shots, head }: { items: Item[]; shots: Shot[]; head: ReactNode }) {
   const n = items.length;
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
@@ -80,6 +84,7 @@ function LiveCamera({ items, shots }: { items: Item[]; shots: Shot[] }) {
   return (
     <div className="lp-cam" ref={ref} style={{ height: `${n * 90}svh` }}>
       <div className="lp-cam-pin">
+        <div className="lp-cam-head">{head}</div>
         <figure className="lp-cam-view">
           {shots.map((s, i) => <img key={s.src} src={s.src} alt={i === step ? s.alt : ''} aria-hidden={i !== step} className={i === step ? 'on' : undefined} />)}
           <span className="lp-cam-corner tl" aria-hidden="true" /><span className="lp-cam-corner tr" aria-hidden="true" />
@@ -97,13 +102,12 @@ function LiveCamera({ items, shots }: { items: Item[]; shots: Shot[] }) {
             ))}
           </ol>
           <div className="lp-cam-bar" aria-hidden="true"><motion.span style={{ scaleX: bar }} /></div>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={step} className="lp-cam-copy" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </motion.div>
-          </AnimatePresence>
+          {/* Không chờ chữ cũ biến mất: lướt nhanh qua lại sẽ làm chữ kẹt ở bước trước. */}
+          <motion.div key={step} className="lp-cam-copy" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </motion.div>
         </div>
       </div>
     </div>
